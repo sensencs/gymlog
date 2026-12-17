@@ -27,6 +27,8 @@ object ExerciseMediaRepository {
     private const val ASSET_NAME = "exercise_media.json"
     private const val RAW_BASE = "https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/"
     private const val CDN_BASE = "https://cdn.jsdelivr.net/gh/hasaneyldrm/exercises-dataset@main/"
+    /** jsDelivr 国内镜像，在手机当前网络可达，作为首选。 */
+    private const val CN_CDN_BASE = "https://cdn.jsdmirror.com/gh/hasaneyldrm/exercises-dataset@main/"
     /**
      * raw.githubusercontent.com / cdn.jsdelivr.net 在部分国内网络不可达。
      * gh-proxy.com 可以直接代理 raw 文件；把它放在首位，同时保留原地址供已有磁盘缓存和海外网络使用。
@@ -76,7 +78,7 @@ object ExerciseMediaRepository {
 
     private fun mediaUrls(path: String): List<String> {
         val raw = RAW_BASE + path
-        return listOf(MIRROR_PREFIX + raw, raw, CDN_BASE + path)
+        return listOf(CN_CDN_BASE + path, MIRROR_PREFIX + raw, raw, CDN_BASE + path)
     }
 
     private fun mediaKey(exercise: ExerciseEntity): String =

@@ -5,7 +5,7 @@
 ## 当前进度
 
 - 包名：`com.example.gymlog`
-- 版本：`0.5.1`（versionCode 7），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
+- 版本：`0.5.2`（versionCode 8），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
 - 底部导航：**主页**、**日历**、**动作库**、**统计** 四个 Tab；设置从主页右上角齿轮进入独立全屏页面（带返回）
 - **主页**（默认首页）：
   - 顶部横版「今日训练项目」卡片：显示今天动作名称、动作数、已完成/总组数、正式容量；点击进入今天训练详情页
@@ -47,8 +47,8 @@
   - 顶部搜索：匹配动作名、肌群（含中文标签）、器械，支持多关键词
   - 动作库与日历的动作选择列表中，每个动作左侧显示来自数据集的静态缩略图，右侧有「看动图」小按钮
   - 点击缩略图或「看动图」才弹出 GIF 预览（Coil + coil-gif，循环播放、带关闭按钮）；列表不自动播放 GIF
-  - GIF/静态图使用数据集媒体地址（gh-proxy.com 代理镜像优先，GitHub raw 与 jsDelivr 作为备用），由 Coil 做内存与磁盘缓存，第二次可快速打开；加载失败回退静态图，全部失败时显示占位图并提示「暂无动图」，不崩溃
-  - 网络可达性修复：`GymLogApplication` 显式实现 `ImageLoaderFactory` 并注册 `coil.decode.GifDecoder`（coil-gif 2.7.0），磁盘缓存固定使用 `cacheDir/image_cache`（保留已有缓存）；媒体地址顺序为 `gh-proxy.com` 代理镜像 → GitHub raw → jsDelivr，静态图与 GIF 都逐个尝试候选地址，全部失败时回退占位图/静态图
+  - GIF/静态图使用数据集媒体地址（cdn.jsdmirror.com 国内镜像优先，gh-proxy.com、GitHub raw 与 jsDelivr 作为备用），由 Coil 做内存与磁盘缓存，第二次可快速打开；加载失败回退静态图，全部失败时显示占位图并提示「暂无动图」，不崩溃
+  - 网络可达性修复：`GymLogApplication` 显式实现 `ImageLoaderFactory` 并注册 `coil.decode.GifDecoder`（coil-gif 2.7.0），磁盘缓存固定使用 `cacheDir/image_cache`（保留已有缓存）；媒体地址顺序为 `cdn.jsdmirror.com`（jsDelivr 国内镜像，真机网络实测可达）→ `gh-proxy.com` 代理镜像 → GitHub raw → jsDelivr，静态图与 GIF 都逐个尝试候选地址，全部失败时回退占位图/静态图
   - GIF 预览弹窗内可「更换动图」从相册选一张本地图片（复制到私有 `filesDir/exercise_media`，不申请存储权限），可「恢复默认动图」；有替换入口的地方同时提供「更换动作」
   - 计划动作列表与日历当天训练卡片都显示动作库静态缩略图，点击缩略图/看动图才播放一个 GIF；动作详情弹窗自动播放一个 GIF；加载失败回退静态图
   - 添加自定义动作：名称必填，分类可选
