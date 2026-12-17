@@ -217,150 +217,92 @@ fun PlanRulesDialog(
     )
 }
 
+/** 某天计划的紧凑标题/规则入口；不再重复列出整个“今日计划”下拉区。 */
 @Composable
-fun DayPlanSection(
+fun DayPlanHeader(
     planName: String,
-    days: List<PlanDayEntity>,
-    entries: List<PlanEntryEntity>,
-    actualGroups: List<ExerciseGroup>,
-    exercises: List<ExerciseEntity>,
+    focusText: String,
     rulesAvailable: Boolean,
-    onFillAll: () -> Unit,
-    onFillEntry: (PlanEntryEntity) -> Unit,
-    onToggleCompleted: (PlanEntryEntity) -> Unit,
-    onPreviewMedia: (ExerciseEntity) -> Unit,
-    onReplacePlanAction: (PlanEntryEntity) -> Unit,
     onViewRules: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val focusLines = days.flatMap { day ->
-        listOfNotNull(
-            day.focus?.takeIf { it.isNotBlank() }?.let {
-                stringResource(R.string.plan_focus_line, it)
-            },
-            day.notes?.takeIf { it.isNotBlank() }?.let {
-                stringResource(R.string.plan_focus_note_line, it)
-            },
-        )
-    }.distinct()
-    val actualByKey = actualGroups.associateBy { PlanTextParsing.normalizeName(it.exerciseName) }
-    val exercisesById = exercises.associateBy { it.id }
-    val missingCount = entries.count { entry ->
-        actualByKey[PlanTextParsing.normalizeName(entry.exerciseName)]?.sets.isNullOrEmpty()
-    }
-    ElevatedCard(
+    if (planName.isBlank()) return
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+            .padding(horizontal = 20.dp, vertical = 6.dp),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.plan_day_section_title),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = planName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (focusText.isNotBlank()) {
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = planName,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (rulesAvailable) {
-                    TextButton(onClick = onViewRules) {
-                        Text(stringResource(R.string.plan_rules_button))
-                    }
-                }
-            }
-            focusLines.forEach { line ->
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = line,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            entries.forEachIndexed { index, entry ->
-                val actual = actualByKey[PlanTextParsing.normalizeName(entry.exerciseName)]
-                PlanEntryRow(
-                    entry = entry,
-                    actualGroup = actual,
-                    libraryExercise = entry.exerciseId?.let { exercisesById[it] },
-                    onFill = { onFillEntry(entry) },
-                    onToggleCompleted = { onToggleCompleted(entry) },
-                    onPreviewMedia = onPreviewMedia,
-                    onReplaceAction = { onReplacePlanAction(entry) },
-                )
-                if (index < entries.lastIndex) {
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        text = focusText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            if (missingCount > 0) {
-                Button(
-                    onClick = onFillAll,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp),
-                ) {
-                    Text(stringResource(R.string.plan_fill_today))
+            if (rulesAvailable) {
+                TextButton(onClick = onViewRules) {
+                    Text(stringResource(R.string.plan_rules_button))
                 }
-            } else {
-                Text(
-                    text = stringResource(R.string.plan_all_filled),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
             }
         }
     }
 }
 
+/** 只有计划、尚未生成实际组的动作卡片。 */
 @Composable
-private fun PlanEntryRow(
-    entry: PlanEntryEntity,
-    actualGroup: ExerciseGroup?,
-    libraryExercise: ExerciseEntity?,
+fun PlannedActionCard(
+    action: CalendarDayAction,
     onFill: () -> Unit,
     onToggleCompleted: () -> Unit,
     onPreviewMedia: (ExerciseEntity) -> Unit,
     onReplaceAction: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val actualSets = actualGroup?.sets?.size ?: 0
-    val actualDone = actualGroup?.sets?.count { it.done } ?: 0
-    val actualVolume = actualGroup?.sets
-        ?.filter { it.setType == SetType.DEFAULT }
-        ?.sumOf { it.weightKg * it.reps } ?: 0.0
-    val targetCore = entry.targetRaw?.takeIf { it.isNotBlank() } ?: run {
-        val parts = mutableListOf<String>()
-        entry.targetSets?.let { parts.add("$it 组") }
-        entry.targetReps?.let { reps ->
-            parts.add(
-                if (entry.targetRepsMax != null) "$reps–${entry.targetRepsMax} 次" else "$reps 次",
-            )
-        }
-        entry.targetDurationSeconds?.let { parts.add("$it 秒") }
-        entry.targetDistanceMeters?.let { parts.add("$it 米") }
-        parts.joinToString(" × ").ifBlank { "按计划" }
+    if (action.planEntry == null) return
+    ElevatedCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+    ) {
+        PlanEntryRow(
+            action = action,
+            onFill = onFill,
+            onToggleCompleted = onToggleCompleted,
+            onPreviewMedia = onPreviewMedia,
+            onReplaceAction = onReplaceAction,
+            modifier = Modifier.padding(16.dp),
+        )
     }
-    val targetWeight = entry.targetWeightText?.takeIf { it.isNotBlank() }
-    val targetLine = buildString {
-        append(targetCore)
-        if (targetWeight != null) append(" · ").append(targetWeight)
-    }
+}
+
+@Composable
+private fun PlanEntryRow(
+    action: CalendarDayAction,
+    onFill: () -> Unit,
+    onToggleCompleted: () -> Unit,
+    onPreviewMedia: (ExerciseEntity) -> Unit,
+    onReplaceAction: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val entry = action.planEntry ?: return
+    val libraryExercise = action.libraryExercise
+    val actualSets = action.actualSets
+    val actualDone = action.actualDone
+    val targetLine = action.targetText.orEmpty()
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp),
     ) {
@@ -440,10 +382,10 @@ private fun PlanEntryRow(
             text = stringResource(R.string.plan_target_line, targetLine),
             style = MaterialTheme.typography.bodySmall,
         )
-        if (!entry.notes.isNullOrBlank()) {
+        if (!action.notes.isNullOrBlank()) {
             Spacer(Modifier.height(2.dp))
             Text(
-                text = stringResource(R.string.plan_entry_notes, entry.notes),
+                text = stringResource(R.string.plan_entry_notes, action.notes),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -460,9 +402,9 @@ private fun PlanEntryRow(
                     stringResource(
                         R.string.plan_actual_progress,
                         actualSets,
-                        (entry.targetSets ?: actualSets).coerceAtLeast(1),
+                        action.targetSets,
                         actualDone,
-                        formatAmount(actualVolume),
+                        formatAmount(action.actualVolume),
                     )
                 },
                 modifier = Modifier.weight(1f),

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
@@ -86,6 +87,8 @@ import java.util.Locale
 
 private val weekdayLabels = listOf("一", "二", "三", "四", "五", "六", "日")
 private val DoneDotBlue = Color(0xFF2F80ED)
+/** 打勾时只用于右侧对号按钮的绿色高亮，不影响重量/次数/组号等其它字段。 */
+private val DoneCheckGreen = Color(0xFF2EAD5B)
 private val PlanMarkerBlue = Color(0xFF2F80ED)
 private const val DAY_CELL_ASPECT = 0.82f
 
@@ -125,33 +128,10 @@ fun CalendarScreen(
         if (openPickerOnStart) pickerVisible = true
     }
 
-    val selectedGroups = uiState.selectedGroups
-    val allSets = selectedGroups.flatMap { it.sets }
-    val formalSets = allSets.count { it.setType == SetType.DEFAULT }
-    val warmupSets = allSets.count { it.setType == SetType.WARMUP }
-    val dropSets = allSets.count { it.setType == SetType.DROP }
-    val doneSets = allSets.count { it.done }
-    val totalVolume = allSets
-        .filter { it.setType == SetType.DEFAULT }
-        .sumOf { it.weightKg * it.reps }
     val selectedPlanEntries = uiState.selectedPlanEntries
     val selectedRestDay = uiState.selectedRestDay
-    val selectedPlans = uiState.plans.filter { plan ->
-        selectedPlanEntries.any { it.planId == plan.id }
-    }
-    val selectedPlanTitle = when {
-        selectedPlans.isNotEmpty() -> selectedPlans.joinToString(" / ") { it.name }
-        else -> selectedPlanEntries.firstOrNull()?.planName.orEmpty()
-    }
-    val selectedPlanRules = selectedPlans.mapNotNull { plan ->
-        plan.notes?.takeIf { it.isNotBlank() }?.let { notes ->
-            if (selectedPlans.size > 1) "【${plan.name}】\n$notes" else notes
-        }
-    }.joinToString("\n\n")
-
-    fun startRestTimer(restSecondsOverride: Int? = null) {
-        timerViewModel.start(restSecondsOverride)
-    }
+    val selectedPlanTitle = uiState.selectedPlanTitle
+    val selectedPlanRules = uiState.selectedPlanRules
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
@@ -198,14 +178,14 @@ fun CalendarScreen(
                         date = selectedDate,
                         title = customTitle ?: fallbackTitle,
                         hasCustomTitle = customTitle != null,
-                        totalVolume = totalVolume,
-                        totalSets = allSets.size,
-                        doneSets = doneSets,
-                        formalSets = formalSets,
-                        warmupSets = warmupSets,
-                        dropSets = dropSets,
-                        exerciseCount = selectedGroups.size,
-                        hasRecords = allSets.isNotEmpty(),
+                        totalVolume = uiState.selectedTotalVolume,
+                        totalSets = uiState.selectedTotalSets,
+                        doneSets = uiState.selectedDoneSets,
+                        formalSets = uiState.selectedFormalSets,
+                        warmupSets = uiState.selectedWarmupSets,
+                        dropSets = uiState.selectedDropSets,
+                        exerciseCount = uiState.selectedGroups.size,
+                        hasRecords = uiState.selectedHasRecords,
                         onEditTitle = { editingDayTitle = true },
                     )
                 }
@@ -219,22 +199,11 @@ fun CalendarScreen(
                     }
                 }
                 if (selectedPlanEntries.isNotEmpty()) {
-                    item(key = "plan-section") {
-                        DayPlanSection(
+                    item(key = "plan-header") {
+                        DayPlanHeader(
                             planName = selectedPlanTitle,
-                            days = uiState.selectedPlanDays,
-                            entries = selectedPlanEntries,
-                            actualGroups = selectedGroups,
-                            exercises = uiState.exercises,
+                            focusText = uiState.selectedPlanFocusText,
                             rulesAvailable = selectedPlanRules.isNotBlank(),
-                            onFillAll = { viewModel.fillPlanEntries(selectedDate, selectedPlanEntries) },
-                            onFillEntry = { entry -> viewModel.fillPlanEntries(selectedDate, listOf(entry)) },
-                            onToggleCompleted = { entry -> viewModel.togglePlanEntryCompleted(entry) },
-                            onPreviewMedia = { exercise ->
-                                previewMediaReplaceGroup = null
-                                previewMediaExercise = exercise
-                            },
-                            onReplacePlanAction = { entry -> replacingPlanEntry = entry },
                             onViewRules = {
                                 if (selectedPlanRules.isNotBlank()) {
                                     planRulesDialog = selectedPlanTitle to selectedPlanRules
@@ -242,9 +211,24 @@ fun CalendarScreen(
                             },
                         )
                     }
+                    if (uiState.selectedPlanUnfilledCount > 0) {
+                        item(key = "plan-fill-all") {
+                            Button(
+                                onClick = {
+                                    viewModel.fillPlanEntries(selectedDate, selectedPlanEntries)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                            ) {
+                                Text(stringResource(R.string.plan_fill_today))
+                            }
+                        }
+                    }
                 }
-                if (selectedGroups.isEmpty()) {
-                    if (selectedPlanEntries.isEmpty() && selectedRestDay == null) {
+                val dayActions = uiState.selectedDayActions
+                if (dayActions.isEmpty()) {
+                    if (uiState.selectedRestDay == null) {
                         item(key = "empty-day") {
                             CalendarEmptyState(
                                 date = selectedDate,
@@ -262,76 +246,94 @@ fun CalendarScreen(
                                 onAddRestDay = { restDayEditorInitialDate = selectedDate },
                             )
                         }
-                    } else if (selectedPlanEntries.isNotEmpty()) {
-                        item(key = "plan-actual-empty-hint") {
-                            Text(
-                                text = stringResource(R.string.plan_actual_empty_hint),
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
                     }
                 } else {
-                    selectedGroups.forEachIndexed { groupIndex, group ->
-                        val expanded = group.exerciseId in expandedExerciseIds
-                        val libraryExercise = uiState.exercises.firstOrNull { it.id == group.exerciseId }
-                        item(key = "group-${group.exerciseId}") {
-                            ExerciseCard(
-                                group = group,
-                                libraryExercise = libraryExercise,
-                                expanded = expanded,
-                                canMoveUp = groupIndex > 0,
-                                canMoveDown = groupIndex < selectedGroups.lastIndex,
-                                onToggleExpanded = {
-                                    expandedExerciseIds = if (expanded) {
-                                        expandedExerciseIds - group.exerciseId
-                                    } else {
-                                        expandedExerciseIds + group.exerciseId
-                                    }
-                                },
-                                onPreviewMedia = {
-                                    if (libraryExercise != null) {
-                                        previewMediaReplaceGroup = group
-                                        previewMediaExercise = libraryExercise
-                                    }
-                                },
-                                onAddSet = { viewModel.addSetToExercise(group) },
-                                onBatchFill = { batchFillGroup = group },
-                                onShowDetail = { detailGroup = group },
-                                onSetRest = { restSettingGroup = group },
-                                onSetRecordType = { recordTypeGroup = group },
-                                onMoveUp = { viewModel.moveExercise(group, -1) },
-                                onMoveDown = { viewModel.moveExercise(group, 1) },
-                                onReplace = {
-                                    replacingGroup = group
-                                    pickerForCardio = false
-                                    pickerVisible = true
-                                },
-                                onClearGroup = { pendingDeleteGroup = group },
-                                onSetTypeChange = { set, type ->
-                                    viewModel.updateSetType(set.id, type)
-                                },
-                                onSetDoneClick = { set ->
-                                    if (set.done) {
-                                        viewModel.updateSetDone(set.id, false)
-                                    } else {
-                                        viewModel.updateSetDone(set.id, true)
-                                        startRestTimer(group.restSeconds)
-                                    }
-                                },
-                                onManualRest = { startRestTimer(group.restSeconds) },
-                                onDuplicateSet = { set -> viewModel.duplicateSet(set.id) },
-                                onSetWeightChange = { set, weightKg ->
-                                    viewModel.updateSetWeight(set.id, weightKg)
-                                },
-                                onSetRepsChange = { set, reps ->
-                                    viewModel.updateSetReps(set.id, reps)
-                                },
-                                onEditNote = { set, index -> editingNote = set to index },
-                                onEditRpe = { set, index -> editingRpe = set to index },
-                                onDeleteSet = { set, index -> pendingDeleteSet = set to index },
-                            )
+                    dayActions.forEach { action ->
+                        val actualGroup = action.actualGroup
+                        if (actualGroup == null) {
+                            val entry = action.planEntry ?: return@forEach
+                            item(key = "day-action-${action.key}") {
+                                PlannedActionCard(
+                                    action = action,
+                                    onFill = {
+                                        viewModel.fillPlanEntries(selectedDate, listOf(entry))
+                                    },
+                                    onToggleCompleted = {
+                                        viewModel.togglePlanEntryCompleted(entry)
+                                    },
+                                    onPreviewMedia = { exercise ->
+                                        previewMediaReplaceGroup = null
+                                        previewMediaExercise = exercise
+                                    },
+                                    onReplaceAction = { replacingPlanEntry = entry },
+                                )
+                            }
+                        } else {
+                            val expanded = actualGroup.exerciseId in expandedExerciseIds
+                            val libraryExercise = uiState.exercises.firstOrNull {
+                                it.id == actualGroup.exerciseId
+                            }
+                            item(key = "day-action-${action.key}") {
+                                ExerciseCard(
+                                    group = actualGroup,
+                                    libraryExercise = libraryExercise,
+                                    plannedAction = action,
+                                    expanded = expanded,
+                                    canMoveUp = action.canMoveUp,
+                                    canMoveDown = action.canMoveDown,
+                                    onToggleExpanded = {
+                                        expandedExerciseIds = if (expanded) {
+                                            expandedExerciseIds - actualGroup.exerciseId
+                                        } else {
+                                            expandedExerciseIds + actualGroup.exerciseId
+                                        }
+                                    },
+                                    onPreviewMedia = {
+                                        if (libraryExercise != null) {
+                                            previewMediaReplaceGroup = actualGroup
+                                            previewMediaExercise = libraryExercise
+                                        }
+                                    },
+                                    onAddSet = { viewModel.addSetToExercise(actualGroup) },
+                                    onBatchFill = { batchFillGroup = actualGroup },
+                                    onShowDetail = { detailGroup = actualGroup },
+                                    onSetRest = { restSettingGroup = actualGroup },
+                                    onSetRecordType = { recordTypeGroup = actualGroup },
+                                    onMoveUp = { viewModel.moveExercise(actualGroup, -1) },
+                                    onMoveDown = { viewModel.moveExercise(actualGroup, 1) },
+                                    onReplace = {
+                                        replacingGroup = actualGroup
+                                        pickerForCardio = false
+                                        pickerVisible = true
+                                    },
+                                    onClearGroup = { pendingDeleteGroup = actualGroup },
+                                    onSetTypeChange = { set, type ->
+                                        viewModel.updateSetType(set.id, type)
+                                    },
+                                    onSetDoneClick = { set ->
+                                        viewModel.toggleSetDone(set, actualGroup.restSeconds)
+                                    },
+                                    onManualRest = {
+                                        timerViewModel.start(actualGroup.restSeconds)
+                                    },
+                                    onDuplicateSet = { set -> viewModel.duplicateSet(set.id) },
+                                    onSetWeightChange = { set, weightKg ->
+                                        viewModel.updateSetWeight(set.id, weightKg)
+                                    },
+                                    onSetRepsChange = { set, reps ->
+                                        viewModel.updateSetReps(set.id, reps)
+                                    },
+                                    onEditNote = { set, index -> editingNote = set to index },
+                                    onEditRpe = { set, index -> editingRpe = set to index },
+                                    onDeleteSet = { set, index -> pendingDeleteSet = set to index },
+                                    onReplacePlanAction = action.planEntry?.let { entry ->
+                                        { replacingPlanEntry = entry }
+                                    },
+                                    onTogglePlanCompleted = action.planEntry?.let { entry ->
+                                        { viewModel.togglePlanEntryCompleted(entry) }
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -958,6 +960,7 @@ private fun EmptyDayMessage() {
 private fun ExerciseCard(
     group: ExerciseGroup,
     libraryExercise: ExerciseEntity?,
+    plannedAction: CalendarDayAction? = null,
     expanded: Boolean,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
@@ -981,11 +984,10 @@ private fun ExerciseCard(
     onEditNote: (WorkoutSetEntity, Int) -> Unit,
     onEditRpe: (WorkoutSetEntity, Int) -> Unit,
     onDeleteSet: (WorkoutSetEntity, Int) -> Unit,
+    onReplacePlanAction: (() -> Unit)? = null,
+    onTogglePlanCompleted: (() -> Unit)? = null,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    val formalVolume = group.sets
-        .filter { it.setType == SetType.DEFAULT }
-        .sumOf { it.weightKg * it.reps }
 
     ElevatedCard(
         modifier = Modifier
@@ -1035,7 +1037,7 @@ private fun ExerciseCard(
                         text = stringResource(
                             R.string.group_summary,
                             group.sets.size,
-                            formatAmount(formalVolume),
+                            formatAmount(group.formalVolume),
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1115,6 +1117,65 @@ private fun ExerciseCard(
                                 onClearGroup()
                             },
                         )
+                    }
+                }
+            }
+
+            if (plannedAction?.planEntry != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 8.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(
+                                R.string.plan_target_line,
+                                plannedAction.targetText.orEmpty(),
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        if (!plannedAction.notes.isNullOrBlank()) {
+                            Text(
+                                text = stringResource(R.string.plan_entry_notes, plannedAction.notes),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (onReplacePlanAction != null) {
+                        TextButton(
+                            onClick = onReplacePlanAction,
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.plan_change_action),
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                    }
+                    if (onTogglePlanCompleted != null) {
+                        TextButton(
+                            onClick = onTogglePlanCompleted,
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (plannedAction.planEntry.completed) {
+                                        R.string.plan_marked_done
+                                    } else {
+                                        R.string.plan_mark_done
+                                    },
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (plannedAction.planEntry.completed) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -1369,12 +1430,12 @@ private fun SetRow(
                 modifier = Modifier.size(38.dp),
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = if (set.done) {
-                        MaterialTheme.colorScheme.primary
+                        DoneCheckGreen
                     } else {
                         MaterialTheme.colorScheme.surfaceVariant
                     },
                     contentColor = if (set.done) {
-                        MaterialTheme.colorScheme.onPrimary
+                        Color.White
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },

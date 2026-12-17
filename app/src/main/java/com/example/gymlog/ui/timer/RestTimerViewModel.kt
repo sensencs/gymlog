@@ -2,8 +2,8 @@ package com.example.gymlog.ui.timer
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
-import com.example.gymlog.data.GymLogSettings
 import com.example.gymlog.timer.RestTimerController
+import com.example.gymlog.timer.RestTimerStarter
 import com.example.gymlog.timer.RestTimerState
 import kotlinx.coroutines.flow.StateFlow
 
@@ -15,13 +15,7 @@ class RestTimerViewModel(application: Application) : AndroidViewModel(applicatio
     val uiState: StateFlow<RestTimerState> = RestTimerController.state
 
     fun start(secondsOverride: Int? = null) {
-        val context = getApplication<Application>()
-        RestTimerController.start(
-            context = context,
-            seconds = secondsOverride ?: GymLogSettings.restSeconds(context),
-            vibrationEnabled = GymLogSettings.vibrationEnabled(context),
-            soundEnabled = GymLogSettings.soundEnabled(context),
-        )
+        RestTimerStarter(getApplication()).start(secondsOverride)
     }
 
     fun adjust(deltaSeconds: Int) = RestTimerController.adjust(deltaSeconds)

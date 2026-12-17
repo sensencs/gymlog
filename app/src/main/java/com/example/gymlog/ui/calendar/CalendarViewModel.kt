@@ -15,6 +15,8 @@ import com.example.gymlog.data.local.RestDayEntity
 import com.example.gymlog.data.local.SetType
 import com.example.gymlog.data.local.TrainingPlanEntity
 import com.example.gymlog.data.local.WorkoutSetEntity
+import com.example.gymlog.data.plan.PlanTextParsing
+import com.example.gymlog.timer.RestTimerStarter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -32,12 +34,32 @@ data class ExerciseGroup(
     val restSeconds: Int? = null,
     val recordType: ExerciseRecordType = ExerciseRecordType.WEIGHT_REPS,
     val actionOrder: Int = Int.MAX_VALUE,
+    val formalVolume: Double = 0.0,
 )
 
 data class ExerciseHistorySummary(
     val totalSets: Int,
     val maxWeightKg: Double,
     val estimatedOneRm: Double,
+)
+
+/**
+ * 日历某天实际展示的一行动作：可以只有计划、只有实际记录，或计划+实际合并。
+ * 所有合并、目标文案与进度统计都在 ViewModel 完成，Composable 只负责渲染。
+ */
+data class CalendarDayAction(
+    val key: String,
+    val planEntry: PlanEntryEntity? = null,
+    val actualGroup: ExerciseGroup? = null,
+    val libraryExercise: ExerciseEntity? = null,
+    val targetText: String? = null,
+    val notes: String? = null,
+    val actualSets: Int = 0,
+    val actualDone: Int = 0,
+    val actualVolume: Double = 0.0,
+    val targetSets: Int = 1,
+    val canMoveUp: Boolean = false,
+    val canMoveDown: Boolean = false,
 )
 
 data class CalendarUiState(
@@ -56,6 +78,18 @@ data class CalendarUiState(
     val selectedPlanDays: List<PlanDayEntity> = emptyList(),
     val selectedRestDay: RestDayEntity? = null,
     val plans: List<TrainingPlanEntity> = emptyList(),
+    val selectedDayActions: List<CalendarDayAction> = emptyList(),
+    val selectedPlanTitle: String = "",
+    val selectedPlanRules: String = "",
+    val selectedPlanFocusText: String = "",
+    val selectedPlanUnfilledCount: Int = 0,
+    val selectedTotalVolume: Double = 0.0,
+    val selectedTotalSets: Int = 0,
+    val selectedDoneSets: Int = 0,
+    val selectedFormalSets: Int = 0,
+    val selectedWarmupSets: Int = 0,
+    val selectedDropSets: Int = 0,
+    val selectedHasRecords: Boolean = false,
 )
 
 private sealed interface SeedState {
@@ -95,6 +129,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     private val trainingPlanRepository = GymLogRepositories.trainingPlan(application)
     private val dayTitleRepository = GymLogRepositories.dayTitle(application)
     private val daySettingRepository = GymLogRepositories.exerciseDaySettings(application)
+    private val restTimerStarter = RestTimerStarter(application)
 
     private val visibleMonth = MutableStateFlow(YearMonth.now())
     private val selectedDate = MutableStateFlow<LocalDate?>(LocalDate.now())
@@ -181,6 +216,9 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                         restSeconds = setting?.restSeconds,
                         recordType = setting?.recordType ?: ExerciseRecordType.WEIGHT_REPS,
                         actionOrder = setting?.orderIndex ?: Int.MAX_VALUE,
+                        formalVolume = orderedSets
+                            .filter { it.setType == SetType.DEFAULT }
+                            .sumOf { it.weightKg * it.reps },
                     )
                 }
                 .sortedWith(
@@ -192,6 +230,10 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         val selectedTitle = date?.let { selected ->
             content.titles.firstOrNull { it.date == selected.toEpochDay() }?.title
         }
+        val selectedAllSets = selectedGroups.flatMap { it.sets }
+        val selectedTotalVolume = selectedAllSets
+            .filter { it.setType == SetType.DEFAULT }
+            .sumOf { it.weightKg * it.reps }
 
         val histories = records.groupBy { it.exerciseId }.mapValues { (_, sets) ->
             val formalSets = sets.filter { it.setType == SetType.DEFAULT }
@@ -217,6 +259,83 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         } else {
             content.planDays.filter { it.date == epochDay }
         }
+        val selectedPlans = content.plans.filter { plan ->
+            selectedPlanEntries.any { it.planId == plan.id }
+        }
+        val selectedPlanTitle = when {
+            selectedPlans.isNotEmpty() -> selectedPlans.joinToString(" / ") { it.name }
+            else -> selectedPlanEntries.firstOrNull()?.planName.orEmpty()
+        }
+        val selectedPlanRules = selectedPlans.mapNotNull { plan ->
+            plan.notes?.takeIf { it.isNotBlank() }?.let { notes ->
+                if (selectedPlans.size > 1) "【${plan.name}】\n$notes" else notes
+            }
+        }.joinToString("\n\n")
+        val selectedPlanFocusText = selectedPlanDays.flatMap { day ->
+            listOfNotNull(
+                day.focus?.takeIf { it.isNotBlank() }?.let { "训练重点：$it" },
+                day.notes?.takeIf { it.isNotBlank() }?.let { "备注：$it" },
+            )
+        }.distinct().joinToString("\n")
+        val exercisesById = content.exercises.associateBy { it.id }
+        val actualByExerciseId = selectedGroups.associateBy { it.exerciseId }
+        val groupIndexById = selectedGroups.withIndex().associate { it.value.exerciseId to it.index }
+        val actualByName = selectedGroups.associateBy {
+            PlanTextParsing.normalizeName(it.exerciseName)
+        }
+        val usedActualIds = mutableSetOf<Long>()
+        val selectedDayActions = buildList {
+            for (entry in selectedPlanEntries) {
+                val actual = entry.exerciseId?.let { actualByExerciseId[it] }
+                    ?: actualByName[PlanTextParsing.normalizeName(entry.exerciseName)]
+                if (actual != null) usedActualIds += actual.exerciseId
+                val sets = actual?.sets.orEmpty()
+                val groupIndex = actual?.let { groupIndexById[it.exerciseId] }
+                val libraryExercise = entry.exerciseId?.let { exercisesById[it] }
+                    ?: actual?.let { exercisesById[it.exerciseId] }
+                add(
+                    CalendarDayAction(
+                        key = "plan-${entry.id}",
+                        planEntry = entry,
+                        actualGroup = actual,
+                        libraryExercise = libraryExercise,
+                        targetText = planTargetText(entry),
+                        notes = entry.notes,
+                        actualSets = sets.size,
+                        actualDone = sets.count { it.done },
+                        actualVolume = sets
+                            .filter { it.setType == SetType.DEFAULT }
+                            .sumOf { it.weightKg * it.reps },
+                        targetSets = (entry.targetSets ?: sets.size).coerceAtLeast(1),
+                        canMoveUp = groupIndex != null && groupIndex > 0,
+                        canMoveDown = groupIndex != null && groupIndex < selectedGroups.lastIndex,
+                    ),
+                )
+            }
+            for (group in selectedGroups) {
+                if (group.exerciseId in usedActualIds) continue
+                val sets = group.sets
+                val groupIndex = groupIndexById[group.exerciseId]
+                add(
+                    CalendarDayAction(
+                        key = "actual-${group.exerciseId}",
+                        actualGroup = group,
+                        libraryExercise = exercisesById[group.exerciseId],
+                        actualSets = sets.size,
+                        actualDone = sets.count { it.done },
+                        actualVolume = sets
+                            .filter { it.setType == SetType.DEFAULT }
+                            .sumOf { it.weightKg * it.reps },
+                        targetSets = sets.size.coerceAtLeast(1),
+                        canMoveUp = groupIndex != null && groupIndex > 0,
+                        canMoveDown = groupIndex != null && groupIndex < selectedGroups.lastIndex,
+                    ),
+                )
+            }
+        }
+        val selectedPlanUnfilledCount = selectedDayActions.count {
+            it.planEntry != null && it.actualGroup == null
+        }
 
         CalendarUiState(
             visibleMonth = month,
@@ -234,6 +353,18 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
             selectedPlanDays = selectedPlanDays,
             selectedRestDay = date?.let { restDays[it] },
             plans = content.plans,
+            selectedDayActions = selectedDayActions,
+            selectedPlanTitle = selectedPlanTitle,
+            selectedPlanRules = selectedPlanRules,
+            selectedPlanFocusText = selectedPlanFocusText,
+            selectedPlanUnfilledCount = selectedPlanUnfilledCount,
+            selectedTotalVolume = selectedTotalVolume,
+            selectedTotalSets = selectedAllSets.size,
+            selectedDoneSets = selectedAllSets.count { it.done },
+            selectedFormalSets = selectedAllSets.count { it.setType == SetType.DEFAULT },
+            selectedWarmupSets = selectedAllSets.count { it.setType == SetType.WARMUP },
+            selectedDropSets = selectedAllSets.count { it.setType == SetType.DROP },
+            selectedHasRecords = selectedAllSets.isNotEmpty(),
         )
     }.stateIn(
         scope = viewModelScope,
@@ -301,6 +432,18 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     fun updateSetDone(id: Long, done: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
             workoutRepository.updateSetDone(id, done)
+        }
+    }
+
+    /**
+     * 打勾/取消打勾的业务规则：只有从未完成变为完成时启动组间休息倒计时；
+     * 取消打勾不启动、不重置计时。倒计时实际状态仍由 RestTimerService/Controller 持有。
+     */
+    fun toggleSetDone(set: WorkoutSetEntity, restSecondsOverride: Int? = null) {
+        val done = !set.done
+        viewModelScope.launch {
+            workoutRepository.updateSetDone(set.id, done)
+            if (done) restTimerStarter.start(restSecondsOverride)
         }
     }
 
@@ -430,5 +573,25 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch(Dispatchers.IO) {
             trainingPlanRepository.fillPlanEntriesToWorkout(date.toEpochDay(), entries)
         }
+    }
+}
+
+private fun planTargetText(entry: PlanEntryEntity): String {
+    val core = entry.targetRaw?.takeIf { it.isNotBlank() } ?: run {
+        val parts = mutableListOf<String>()
+        entry.targetSets?.let { parts.add("$it 组") }
+        entry.targetReps?.let { reps ->
+            parts.add(
+                if (entry.targetRepsMax != null) "$reps–${entry.targetRepsMax} 次" else "$reps 次",
+            )
+        }
+        entry.targetDurationSeconds?.let { parts.add("$it 秒") }
+        entry.targetDistanceMeters?.let { parts.add("$it 米") }
+        parts.joinToString(" × ").ifBlank { "按计划" }
+    }
+    val weight = entry.targetWeightText?.takeIf { it.isNotBlank() }
+    return buildString {
+        append(core)
+        if (weight != null) append(" · ").append(weight)
     }
 }
