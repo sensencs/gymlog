@@ -88,3 +88,21 @@ val MIGRATION_10_11: Migration = object : Migration(10, 11) {
         db.execSQL("ALTER TABLE `diet_record` ADD COLUMN `proteinGrams` REAL")
     }
 }
+
+/** v11 -> v12：新增单行用户信息表，不改任何既有表。 */
+val MIGRATION_11_12: Migration = object : Migration(11, 12) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `user_profile` (
+                `id` INTEGER NOT NULL,
+                `name` TEXT,
+                `age` INTEGER,
+                `heightCm` REAL,
+                `weightKg` REAL,
+                PRIMARY KEY(`id`)
+            )
+            """.trimIndent(),
+        )
+    }
+}

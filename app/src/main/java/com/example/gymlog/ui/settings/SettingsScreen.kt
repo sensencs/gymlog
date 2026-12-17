@@ -51,11 +51,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.gymlog.R
 import com.example.gymlog.data.GymLogSettings
 import com.example.gymlog.data.HomeImageStore
+import com.example.gymlog.ui.profile.UserProfileSummaryViewModel
 import com.example.gymlog.ui.timer.RestTimerViewModel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -68,12 +70,15 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     onImportPlan: () -> Unit = {},
     onOpenExerciseLibrary: () -> Unit = {},
+    onOpenUserProfile: () -> Unit = {},
     onBack: (() -> Unit)? = null,
     viewModel: SettingsViewModel = viewModel(),
     timerViewModel: RestTimerViewModel = viewModel(),
+    profileViewModel: UserProfileSummaryViewModel = viewModel(),
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val profileUiState by profileViewModel.uiState.collectAsStateWithLifecycle()
     var isWorking by remember { mutableStateOf(false) }
 
     val initialRestSeconds = remember { GymLogSettings.restSeconds(context) }
@@ -160,6 +165,28 @@ fun SettingsScreen(
                 fontWeight = FontWeight.SemiBold,
             )
         }
+
+        Text(
+            text = stringResource(R.string.settings_user_profile_title),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        OutlinedButton(
+            onClick = onOpenUserProfile,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = profileUiState.summary
+                    ?: stringResource(R.string.user_profile_summary_empty),
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Text(
+            text = stringResource(R.string.settings_user_profile_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
 
         Text(
             text = stringResource(R.string.settings_home_image_title),

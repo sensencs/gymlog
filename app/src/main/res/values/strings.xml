@@ -426,4 +426,14 @@
     <string name="diet_protein_label">蛋白质（g，可选）</string>
     <string name="diet_estimated_from">已按本地食物表「%1$s」估算，可手动修正</string>
     <string name="diet_not_estimated_hint">本地食物表未找到，可手动填写卡路里和蛋白质</string>
+    <string name="settings_user_profile_title">用户信息</string>
+    <string name="settings_user_profile_hint">填写名字、年龄、身高、体重，数据仅保存在本机。</string>
+    <string name="user_profile_title">用户信息</string>
+    <string name="user_profile_summary_empty">点击填写</string>
+    <string name="user_profile_hint">名字、年龄、身高、体重仅保存在本机；身高 cm、体重 kg 支持小数。</string>
+    <string name="user_profile_name_label">名字</string>
+    <string name="user_profile_age_label">年龄</string>
+    <string name="user_profile_height_label">身高（cm）</string>
+    <string name="user_profile_weight_label">体重（kg）</string>
+    <string name="user_profile_saving">保存中…</string>
 </resources>

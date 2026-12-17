@@ -5,7 +5,7 @@
 ## 当前进度
 
 - 包名：`com.example.gymlog`
-- 版本：`0.8.0`（versionCode 13），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
+- 版本：`0.9.0`（versionCode 14），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
 - 底部导航：**主页**、**日历**、**统计** 三个 Tab；设置从主页右上角齿轮进入独立全屏页面（带返回）；动作库页面保留，可从设置「动作库管理」或添加/更换动作选择器底部「动作库管理」进入
 - **主页**（默认首页）：
   - 顶部「今日训练项目」与「今日饮食分析」统一为圆角紧凑磁贴（`HomeTileCard`，圆角 20dp、统一内边距、水波纹点击反馈）；训练磁贴显示训练主题/当天标题（无标题时显示中文动作名）、**总时长**、**已完成组数/总组数**、**进度百分比**与进度条；点击仍进入今天训练详情页
@@ -59,8 +59,9 @@
   - 新增自定义动作：中文名必填，分类（部位）、器械、肌群可选，可从相册选择图片/GIF（复制到私有 `filesDir/exercise_media`，不申请存储权限）
   - 编辑/删除仅对 `isCustom=true` 的自定义动作开放，Repository 二次校验；系统预置 1324 动作不可编辑/删除，删除自定义动作会清理其本地图片/GIF，跨重启保留
 - **设置**：
-  - 仅通过主页齿轮进入；全屏 Settings 页面保留底部导航栏/状态栏安全边距和返回按钮
-  - 主页图片入口「更换主页图片」（与其他主页图片入口相同，复制到私有目录）
+- 仅通过主页齿轮进入；全屏 Settings 页面保留底部导航栏/状态栏安全边距和返回按钮
+- **用户信息**：设置页顶部入口，显示摘要（未填显示「点击填写」）；点击进入全屏编辑页，可编辑名字、年龄、身高 cm、体重 kg（身高体重支持小数）；输入校验在 `UserProfileValidator`，非法值显示字段级错误不保存不崩溃；数据保存到 Room `user_profile` 单行表，重启保留
+- 主页图片入口「更换主页图片」（与其他主页图片入口相同，复制到私有目录）
   - 默认组间休息时长（分/秒）、倒计时结束「铃声提醒」和「震动提醒」开关
   - 「显示在其他应用上层」悬浮窗权限引导入口与当前授权状态
   - 训练计划导入入口（主页、日历无安排空状态、设置页均可进入）
@@ -92,7 +93,7 @@
   - `ObserveDietDayUseCase` 计算每餐小计与全天总卡路里/总蛋白质(g)；`DietViewModel.uiState` 只暴露 `selectedDate/meals/totalCalories/totalProteinGrams/foodForm/formError/error`，Composable 只渲染与发起事件
   - 日期可前一天/后一天切换并「回到今天」；Room 本地持久化，重启保留
   - DAO/Repository 额外支持按日期区间查询、按天聚合卡路里、单餐/全天/区间总卡路里，供后续周/月饮食统计使用
-- **Room 数据库 v11**：保留 v10 全部表；`diet_record` 新增可空 `proteinGrams REAL`（旧饮食记录 proteinGrams 保持 NULL）；新增 `MIGRATION_10_11` 只 ALTER 加列，不清空/重写旧数据；`workout_session` 与其它表保持不变；迁移链 1→2→…→9→10→11；架构约定、Repository 接口与文件职责见 `docs/ARCHITECTURE.md`
+- **Room 数据库 v12**：保留 v11 全部表；新增单行 `user_profile` 表（id、name、age、heightCm、weightKg，均可空），`MIGRATION_11_12` 只新建该表，不改旧表；此前 v11 已为 `diet_record` 新增可空 `proteinGrams REAL`；迁移链 1→2→…→10→11→12；架构约定、Repository 接口与文件职责见 `docs/ARCHITECTURE.md`
 - 技术栈：Kotlin 2.0.21、Jetpack Compose（BOM 2024.12.01）、Room 2.7.2 + KSP、Coil 2.7.0（coil-compose + coil-gif）、AGP 8.7.3、Gradle 8.11.1
 
 ## 环境

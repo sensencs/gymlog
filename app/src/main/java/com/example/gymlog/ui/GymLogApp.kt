@@ -41,6 +41,7 @@ import com.example.gymlog.ui.exercises.ExerciseLibraryScreen
 import com.example.gymlog.ui.home.HomeScreen
 import com.example.gymlog.ui.home.TodayWorkoutDetailScreen
 import com.example.gymlog.ui.plan.PlanImportScreen
+import com.example.gymlog.ui.profile.UserProfileScreen
 import com.example.gymlog.ui.settings.SettingsScreen
 import com.example.gymlog.ui.stats.StatsScreen
 import com.example.gymlog.ui.timer.RestTimerScreen
@@ -63,6 +64,7 @@ fun GymLogApp() {
     var settingsVisible by rememberSaveable { mutableStateOf(false) }
     var exerciseLibraryVisible by rememberSaveable { mutableStateOf(false) }
     var dietVisible by rememberSaveable { mutableStateOf(false) }
+    var userProfileVisible by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     viewModel<AppStartupViewModel>()
     val timerViewModel: RestTimerViewModel = viewModel()
@@ -105,6 +107,14 @@ fun GymLogApp() {
                     .navigationBarsPadding(),
                 onBack = { dietVisible = false },
             )
+        } else if (userProfileVisible) {
+            UserProfileScreen(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
+                onBack = { userProfileVisible = false },
+            )
         } else if (settingsVisible) {
             SettingsScreen(
                 modifier = Modifier
@@ -113,6 +123,7 @@ fun GymLogApp() {
                     .navigationBarsPadding(),
                 onImportPlan = { planImportVisible = true },
                 onOpenExerciseLibrary = { exerciseLibraryVisible = true },
+                onOpenUserProfile = { userProfileVisible = true },
                 onBack = { settingsVisible = false },
             )
         } else if (todayDetailVisible) {
