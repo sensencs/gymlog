@@ -28,14 +28,12 @@ object RestTimerController : RestTimerStateSource {
     ) {
         val duration = seconds.coerceIn(MIN_SECONDS, MAX_SECONDS)
         val appContext = context.applicationContext
-        _state.value = _state.value.copy(
-            active = true,
-            remainingSeconds = duration,
-            totalSeconds = duration,
+        _state.value = startRestTimerState(
+            current = _state.value,
+            durationSeconds = duration,
             endAtElapsedRealtime = SystemClock.elapsedRealtime() + duration * 1000L,
             vibrationEnabled = vibrationEnabled,
             soundEnabled = soundEnabled,
-            minimized = false,
         )
         val intent = Intent(appContext, RestTimerService::class.java)
             .setAction(RestTimerService.ACTION_START)

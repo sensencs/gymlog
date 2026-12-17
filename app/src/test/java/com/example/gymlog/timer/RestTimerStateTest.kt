@@ -7,16 +7,44 @@ import org.junit.Test
 
 class RestTimerStateTest {
     @Test
-    fun inAppCardShowsOnlyWhenActiveInForegroundAndNotMinimized() {
+    fun inAppCardShowsWhenActiveAndNotMinimizedEvenIfForegroundFlagIsStale() {
         val active = RestTimerState(active = true, totalSeconds = 120, remainingSeconds = 45, appInForeground = true)
         assertTrue(active.showFullScreen)
         assertFalse(active.showOverlay)
+        assertTrue(active.copy(appInForeground = false).showFullScreen)
 
         assertFalse(active.copy(minimized = true).showFullScreen)
         assertTrue(active.copy(minimized = true).showOverlay)
-        assertFalse(active.copy(appInForeground = false).showFullScreen)
+        // 只有 minimized 或 App 确实在后台时才显示悬浮窗；刚打勾时 minimized=false。
+        assertFalse(active.copy(appInForeground = true, minimized = false).showOverlay)
         assertTrue(active.copy(appInForeground = false).showOverlay)
         assertFalse(active.copy(active = false).showOverlay)
+    }
+
+    @Test
+    fun checkingASetStartsCardInsteadOfMinimizedOverlay() {
+        val started = startRestTimerState(
+            current = RestTimerState(active = false, appInForeground = false, minimized = true),
+            durationSeconds = 90,
+            endAtElapsedRealtime = 123_456L,
+            vibrationEnabled = true,
+            soundEnabled = true,
+        )
+        assertTrue(started.active)
+        assertFalse(started.minimized)
+        assertTrue(started.appInForeground)
+        assertTrue(started.showFullScreen)
+        assertFalse(started.showOverlay)
+        assertEquals(90, started.remainingSeconds)
+        assertEquals(90, started.totalSeconds)
+
+        // 只有点击遮罩/最小化后才进入后台悬浮窗状态。
+        assertFalse(started.copy(minimized = true).showFullScreen)
+        assertTrue(started.copy(minimized = true).showOverlay)
+        // 倒计时结束清理状态。
+        val finished = started.copy(active = false, remainingSeconds = 0, minimized = false)
+        assertFalse(finished.showFullScreen)
+        assertFalse(finished.showOverlay)
     }
 
     @Test
