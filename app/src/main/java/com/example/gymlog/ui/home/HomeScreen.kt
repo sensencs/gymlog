@@ -328,10 +328,10 @@ private fun HomeImageSection(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.35f)),
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.65f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CircularProgressIndicator(color = Color.White)
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 }
             }
             FilledTonalButton(

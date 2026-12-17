@@ -11,12 +11,25 @@ object GymLogSettings {
     private const val KEY_SOUND_ENABLED = "sound_enabled"
     private const val KEY_HOME_IMAGE_PATH = "home_image_path"
     private const val KEY_CUSTOM_REST_REASONS = "custom_rest_reasons"
+    private const val KEY_THEME_MODE = "theme_mode"
     private const val PREFS_MEDIA = "gymlog_exercise_media"
     private const val KEY_LOCAL_EXERCISE_IMAGE_PREFIX = "exercise_image_"
 
     const val DEFAULT_REST_SECONDS = 180
     const val MIN_REST_SECONDS = 10
     const val MAX_REST_SECONDS = 1800
+
+    /** 主题模式：light / dark / system（默认跟随系统）。 */
+    fun themeMode(context: Context): String =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_THEME_MODE, "system") ?: "system"
+
+    fun setThemeMode(context: Context, value: String) {
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_THEME_MODE, value)
+            .apply()
+    }
 
     fun restSeconds(context: Context): Int {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

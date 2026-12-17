@@ -6,19 +6,24 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
 import com.example.gymlog.ui.GymLogApp
 import com.example.gymlog.ui.theme.GymLogTheme
+import com.example.gymlog.ui.theme.ThemeViewModel
 import com.example.gymlog.ui.timer.RestTimerViewModel
 
 class MainActivity : ComponentActivity() {
     private val timerViewModel: RestTimerViewModel by viewModels()
+    private val themeViewModel: ThemeViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         handleCountdownIntent(intent)
         enableEdgeToEdge()
         setContent {
-            GymLogTheme {
+            val themeUiState by themeViewModel.uiState.collectAsStateWithLifecycle()
+            GymLogTheme(themeMode = themeUiState.mode) {
                 GymLogApp()
             }
         }

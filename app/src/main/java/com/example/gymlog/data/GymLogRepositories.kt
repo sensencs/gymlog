@@ -10,6 +10,7 @@ import com.example.gymlog.domain.repository.FoodNutritionRepository
 import com.example.gymlog.domain.repository.UserProfileRepository
 import com.example.gymlog.domain.repository.AiConfigRepository
 import com.example.gymlog.domain.repository.AiChatRepository
+import com.example.gymlog.domain.repository.ThemeRepository
 
 /**
  * 应用内 Repository 组合入口。ViewModel 通过这里获取仓库，不直接接触 Room/DAO。
@@ -53,6 +54,8 @@ object GymLogRepositories {
         RoomAiConfigRepository(database(context).aiConfigDao())
 
     fun aiChat(): AiChatRepository = OpenAiCompatibleChatRepository()
+
+    fun theme(context: Context): ThemeRepository = SharedPreferencesThemeRepository(context)
 
     fun exerciseAliases(context: Context): ExerciseAliasRepository =
         RoomExerciseAliasRepository(context.applicationContext, database(context))

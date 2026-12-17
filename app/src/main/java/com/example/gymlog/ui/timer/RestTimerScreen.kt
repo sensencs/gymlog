@@ -75,7 +75,7 @@ fun RestTimerScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.52f))
+            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.52f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,

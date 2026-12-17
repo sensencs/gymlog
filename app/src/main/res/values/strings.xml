@@ -524,4 +524,9 @@
     <string name="settings_summary_plan">导入或更新训练计划</string>
     <string name="settings_summary_data">CSV 导出 / 导入历史</string>
     <string name="day_detail_title">训练详情</string>
+    <string name="settings_theme_title">主题模式</string>
+    <string name="settings_theme_hint">选择后立即全局生效并保存到本机；跟随系统会随系统深浅色自动切换。</string>
+    <string name="theme_mode_light">日间模式</string>
+    <string name="theme_mode_dark">夜间模式</string>
+    <string name="theme_mode_system">跟随系统</string>
 </resources>

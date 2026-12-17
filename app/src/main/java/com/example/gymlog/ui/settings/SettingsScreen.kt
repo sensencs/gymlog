@@ -31,6 +31,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -67,6 +68,8 @@ import com.example.gymlog.data.GymLogSettings
 import com.example.gymlog.data.HomeImageStore
 import com.example.gymlog.ui.profile.UserProfileSummaryViewModel
 import com.example.gymlog.ui.ai.AiConfigViewModel
+import com.example.gymlog.domain.model.ThemeMode
+import com.example.gymlog.ui.theme.ThemeViewModel
 import com.example.gymlog.ui.timer.RestTimerViewModel
 import com.example.gymlog.timer.formatRemaining
 import java.time.LocalDate
@@ -87,11 +90,13 @@ fun SettingsScreen(
     timerViewModel: RestTimerViewModel = viewModel(),
     profileViewModel: UserProfileSummaryViewModel = viewModel(),
     aiConfigViewModel: AiConfigViewModel = viewModel(key = "ai-config-settings"),
+    themeViewModel: ThemeViewModel = viewModel(),
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val profileUiState by profileViewModel.uiState.collectAsStateWithLifecycle()
     val aiConfigUiState by aiConfigViewModel.uiState.collectAsStateWithLifecycle()
+    val themeUiState by themeViewModel.uiState.collectAsStateWithLifecycle()
     var isWorking by remember { mutableStateOf(false) }
     var expandedKey by rememberSaveable { mutableStateOf<String?>(null) }
     var hasHomeImage by remember { mutableStateOf(HomeImageStore.currentFile(context) != null) }
@@ -293,6 +298,40 @@ fun SettingsScreen(
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
+            )
+        }
+
+        CollapsibleSettingSection(
+            title = stringResource(R.string.settings_theme_title),
+            summary = stringResource(
+                when (themeUiState.mode) {
+                    ThemeMode.LIGHT -> R.string.theme_mode_light
+                    ThemeMode.DARK -> R.string.theme_mode_dark
+                    ThemeMode.SYSTEM -> R.string.theme_mode_system
+                },
+            ),
+            expanded = expandedKey == "theme",
+            onToggle = { expandedKey = if (expandedKey == "theme") null else "theme" },
+        ) {
+            Text(
+                text = stringResource(R.string.settings_theme_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            ThemeOptionRow(
+                label = stringResource(R.string.theme_mode_light),
+                selected = themeUiState.mode == ThemeMode.LIGHT,
+                onClick = { themeViewModel.setThemeMode(ThemeMode.LIGHT) },
+            )
+            ThemeOptionRow(
+                label = stringResource(R.string.theme_mode_dark),
+                selected = themeUiState.mode == ThemeMode.DARK,
+                onClick = { themeViewModel.setThemeMode(ThemeMode.DARK) },
+            )
+            ThemeOptionRow(
+                label = stringResource(R.string.theme_mode_system),
+                selected = themeUiState.mode == ThemeMode.SYSTEM,
+                onClick = { themeViewModel.setThemeMode(ThemeMode.SYSTEM) },
             )
         }
 
@@ -634,6 +673,31 @@ fun SettingsScreen(
 
     if (showHistoryImport) {
         HistoryImportDialog(onDismiss = { showHistoryImport = false })
+    }
+}
+
+@Composable
+private fun ThemeOptionRow(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(
+            selected = selected,
+            onClick = onClick,
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+        )
     }
 }
 

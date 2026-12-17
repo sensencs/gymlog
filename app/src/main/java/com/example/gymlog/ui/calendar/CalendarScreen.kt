@@ -88,10 +88,6 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 private val weekdayLabels = listOf("一", "二", "三", "四", "五", "六", "日")
-private val DoneDotBlue = Color(0xFF2F80ED)
-/** 打勾时只用于右侧对号按钮的绿色高亮，不影响重量/次数/组号等其它字段。 */
-private val DoneCheckGreen = Color(0xFF2EAD5B)
-private val PlanMarkerBlue = Color(0xFF2F80ED)
 private const val DAY_CELL_ASPECT = 0.64f
 
 @Composable
@@ -829,14 +825,24 @@ private fun DayCell(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .clip(RoundedCornerShape(3.dp))
-                            .background(if (isSelected) Color.White.copy(alpha = 0.9f) else PlanMarkerBlue)
+                            .background(
+                                if (isSelected) {
+                                    MaterialTheme.colorScheme.onPrimary
+                                } else {
+                                    MaterialTheme.colorScheme.tertiary
+                                },
+                            )
                             .padding(horizontal = 2.dp, vertical = 0.5.dp),
                     ) {
                         Text(
                             text = stringResource(R.string.plan_marker_short),
                             fontSize = 7.sp,
                             lineHeight = 8.sp,
-                            color = if (isSelected) MaterialTheme.colorScheme.primary else Color.White,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onTertiary
+                            },
                         )
                     }
                 }
@@ -847,7 +853,11 @@ private fun DayCell(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(3.dp))
                         .background(
-                            if (isSelected) Color.White.copy(alpha = 0.9f) else MaterialTheme.colorScheme.primary,
+                            if (isSelected) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
                         )
                         .padding(vertical = 1.dp),
                     contentAlignment = Alignment.Center,
@@ -1270,7 +1280,7 @@ private fun ExerciseCard(
                                 .size(8.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (set.done) DoneDotBlue else MaterialTheme.colorScheme.outlineVariant,
+                                    if (set.done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                                 ),
                         )
                     }
@@ -1522,12 +1532,12 @@ private fun SetRow(
                 modifier = Modifier.size(38.dp),
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = if (set.done) {
-                        DoneCheckGreen
+                        MaterialTheme.colorScheme.primary
                     } else {
                         MaterialTheme.colorScheme.surfaceVariant
                     },
                     contentColor = if (set.done) {
-                        Color.White
+                        MaterialTheme.colorScheme.onPrimary
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
