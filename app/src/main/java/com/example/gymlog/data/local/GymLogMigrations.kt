@@ -81,3 +81,10 @@ val MIGRATION_9_10: Migration = object : Migration(9, 10) {
         )
     }
 }
+
+/** v10 -> v11：饮食记录新增可空蛋白质列；旧记录保留且 proteinGrams 为 NULL。 */
+val MIGRATION_10_11: Migration = object : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `diet_record` ADD COLUMN `proteinGrams` REAL")
+    }
+}

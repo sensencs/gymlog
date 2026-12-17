@@ -75,7 +75,9 @@ interface DietRecordDao {
 
     @Query(
         """
-        SELECT date AS date, COALESCE(SUM(calories), 0) AS calories
+        SELECT date AS date,
+            COALESCE(SUM(calories), 0) AS calories,
+            COALESCE(SUM(proteinGrams), 0.0) AS proteinGrams
         FROM diet_record
         WHERE date BETWEEN :startDate AND :endDate
         GROUP BY date
@@ -98,4 +100,19 @@ interface DietRecordDao {
             "WHERE date BETWEEN :startDate AND :endDate",
     )
     suspend fun totalCaloriesBetween(startDate: Long, endDate: Long): Int
+
+    @Query("SELECT COALESCE(SUM(proteinGrams), 0.0) FROM diet_record WHERE date = :date")
+    suspend fun totalProteinForDate(date: Long): Double
+
+    @Query(
+        "SELECT COALESCE(SUM(proteinGrams), 0.0) FROM diet_record " +
+            "WHERE date = :date AND mealType = :mealType",
+    )
+    suspend fun totalProteinForMeal(date: Long, mealType: MealType): Double
+
+    @Query(
+        "SELECT COALESCE(SUM(proteinGrams), 0.0) FROM diet_record " +
+            "WHERE date BETWEEN :startDate AND :endDate",
+    )
+    suspend fun totalProteinBetween(startDate: Long, endDate: Long): Double
 }

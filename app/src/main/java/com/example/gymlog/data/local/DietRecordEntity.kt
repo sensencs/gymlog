@@ -24,4 +24,5 @@ data class DietRecordEntity(
     val amount: String,
     val calories: Int? = null,
     val note: String? = null,
+    val proteinGrams: Double? = null,
 )

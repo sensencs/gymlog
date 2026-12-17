@@ -5,10 +5,10 @@
 ## 当前进度
 
 - 包名：`com.example.gymlog`
-- 版本：`0.7.1`（versionCode 12），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
+- 版本：`0.8.0`（versionCode 13），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
 - 底部导航：**主页**、**日历**、**统计** 三个 Tab；设置从主页右上角齿轮进入独立全屏页面（带返回）；动作库页面保留，可从设置「动作库管理」或添加/更换动作选择器底部「动作库管理」进入
 - **主页**（默认首页）：
-  - 顶部横版「今日训练项目」卡片：显示今天动作名称（优先中文）、动作数、**总时长**、已完成/总组数、**进度百分比**、正式容量；点击进入今天训练详情页
+  - 顶部「今日训练项目」与「今日饮食分析」统一为圆角紧凑磁贴（`HomeTileCard`，圆角 20dp、统一内边距、水波纹点击反馈）；训练磁贴显示训练主题/当天标题（无标题时显示中文动作名）、**总时长**、**已完成组数/总组数**、**进度百分比**与进度条；点击仍进入今天训练详情页
   - 今日进度由 `ObserveTodayWorkoutSummaryUseCase` 组合 `workout_sets` 与 `workout_session` 两条 Flow 实时计算：进度=完成组/总组×100%；新增独立 `workout_session` 表记录当天首次活动与最近活动时间，总时长=最近活动-首次活动，打勾/取消打勾/编辑组均实时刷新
   - 主页新增「今日饮食分析」入口卡片，进入全屏饮食页（带返回）
   - 今天没有记录时卡片显示「今日暂无训练」，并有「开始今日训练」按钮：一键进入今日详情并自动打开添加动作选择器
@@ -86,11 +86,13 @@
   - 日期默认当前选中日期可修改；色板 + 更多颜色 + 输入十六进制色值（如 #51782B）
   - 保存后日历格子显示带颜色的休息标签；点该天显示休息理由、可编辑/删除休息日（带确认），不再显示无安排
 - **今日饮食分析**（主页入口卡片）：
-  - 基于既有 `diet_record` 表，按日期显示早餐、午餐、晚餐、加餐四个分区；每餐可添加食物名、份量、卡路里（可选）和备注，可删除单条食物
-  - `ObserveDietDayUseCase` 计算每餐小计与全天总卡路里；`DietViewModel.uiState` 只暴露 `selectedDate/meals/totalCalories/formError/error`，Composable 只渲染与发起事件
+  - 基于 `diet_record` 表（v11 新增可空 `proteinGrams`），按日期显示早餐、午餐、晚餐、加餐四个分区；每餐可添加食物名、份量、卡路里、蛋白质、备注，可删除单条食物；点击条目可编辑并手动修正卡路里/蛋白质
+  - 本地常见食物营养表 `assets/food_nutrition.json`（约 49 种常见食物，每 100g 卡路里/蛋白质与份量克重），不联网；`LocalFoodNutritionRepository` 按食物名/别名匹配，`EstimateFoodNutritionUseCase` 按份量自动估算（支持 g/kg/ml/毫升、碗/杯/个/片/份等，范围均值与半/一/两等中文数字），找不到时保留手填
+  - 添加表单输入食物名/份量时由 `DietViewModel` 调 UseCase 自动填入卡路里和蛋白质，用户仍可手动改写；估算值与本地匹配食物名来自 UiState
+  - `ObserveDietDayUseCase` 计算每餐小计与全天总卡路里/总蛋白质(g)；`DietViewModel.uiState` 只暴露 `selectedDate/meals/totalCalories/totalProteinGrams/foodForm/formError/error`，Composable 只渲染与发起事件
   - 日期可前一天/后一天切换并「回到今天」；Room 本地持久化，重启保留
   - DAO/Repository 额外支持按日期区间查询、按天聚合卡路里、单餐/全天/区间总卡路里，供后续周/月饮食统计使用
-- **Room 数据库 v10**：保留 v9 全部表；新增 `workout_session`（date 主键、startedAt、lastActivityAt）用于今日总时长；`exercise_alias.source` 新增 `DATASET_ZH`（枚举 TEXT，无表结构改动）；迁移链 1→2→…→8→9→10；v8→v9 新增 `diet_record`/`exercise_alias`，v9→v10 只新建 `workout_session`，均不清空任何旧数据、不修改 `workout_sets`。架构约定、Repository 接口与文件职责见 `docs/ARCHITECTURE.md`
+- **Room 数据库 v11**：保留 v10 全部表；`diet_record` 新增可空 `proteinGrams REAL`（旧饮食记录 proteinGrams 保持 NULL）；新增 `MIGRATION_10_11` 只 ALTER 加列，不清空/重写旧数据；`workout_session` 与其它表保持不变；迁移链 1→2→…→9→10→11；架构约定、Repository 接口与文件职责见 `docs/ARCHITECTURE.md`
 - 技术栈：Kotlin 2.0.21、Jetpack Compose（BOM 2024.12.01）、Room 2.7.2 + KSP、Coil 2.7.0（coil-compose + coil-gif）、AGP 8.7.3、Gradle 8.11.1
 
 ## 环境

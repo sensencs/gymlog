@@ -29,6 +29,7 @@ data class HomeUiState(
     val formalVolume: Double = 0.0,
     val progressPercent: Int = 0,
     val totalDurationMillis: Long = 0L,
+    val todayTitle: String? = null,
 ) {
     val hasRecords: Boolean get() = totalSets > 0
 }
@@ -38,6 +39,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val daySettingRepository = GymLogRepositories.exerciseDaySettings(application)
     private val exerciseRepository = GymLogRepositories.exercise(application)
     private val sessionRepository = GymLogRepositories.workoutSessions(application)
+    private val dayTitleRepository = GymLogRepositories.dayTitle(application)
     private val summaryUseCase = ObserveTodayWorkoutSummaryUseCase(
         workoutRepository = workoutRepository,
         workoutSessionRepository = sessionRepository,
@@ -49,7 +51,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         daySettingRepository.all,
         exerciseRepository.exercises,
         summaryUseCase(todayEpochDay),
-    ) { records, settings, library, summary ->
+        dayTitleRepository.all,
+    ) { records, settings, library, summary, titles ->
         val today = todayEpochDay
         val todaySets = records.filter { it.date == today }
         val metaByExercise = settings.filter { it.date == today }.associateBy { it.exerciseId }
@@ -69,6 +72,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 compareBy<HomeExerciseSummary> { metaByExercise[it.exerciseId]?.orderIndex ?: Int.MAX_VALUE }
                     .thenBy { it.exerciseId },
             )
+        val todayTitle = titles.firstOrNull { it.date == today }?.title?.takeIf { it.isNotBlank() }
+            ?: exercises.joinToString(" · ") { it.displayName }.takeIf { it.isNotEmpty() }
         HomeUiState(
             todayEpochDay = today,
             exercises = exercises,
@@ -79,6 +84,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 .sumOf { it.weightKg * it.reps },
             progressPercent = summary.progressPercent,
             totalDurationMillis = summary.totalDurationMillis,
+            todayTitle = todayTitle,
         )
     }.stateIn(
         scope = viewModelScope,

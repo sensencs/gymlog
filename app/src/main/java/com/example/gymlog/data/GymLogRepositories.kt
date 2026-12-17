@@ -6,6 +6,7 @@ import com.example.gymlog.domain.repository.DayTitleRepository
 import com.example.gymlog.domain.repository.DietRepository
 import com.example.gymlog.domain.repository.ExerciseAliasRepository
 import com.example.gymlog.domain.repository.ExerciseDaySettingRepository
+import com.example.gymlog.domain.repository.FoodNutritionRepository
 
 /**
  * 应用内 Repository 组合入口。ViewModel 通过这里获取仓库，不直接接触 Room/DAO。
@@ -38,6 +39,9 @@ object GymLogRepositories {
 
     fun diet(context: Context): DietRepository =
         RoomDietRepository(database(context).dietRecordDao())
+
+    fun foodNutrition(context: Context): FoodNutritionRepository =
+        LocalFoodNutritionRepository(context.applicationContext)
 
     fun exerciseAliases(context: Context): ExerciseAliasRepository =
         RoomExerciseAliasRepository(context.applicationContext, database(context))

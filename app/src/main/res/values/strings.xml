@@ -417,4 +417,13 @@
     <string name="diet_note_label">备注（可选）</string>
     <string name="home_diet_entry_title">今日饮食分析</string>
     <string name="home_diet_entry_subtitle">记录早餐、午餐、晚餐和加餐 · 查看全天卡路里</string>
+    <string name="home_tile_duration">总时长</string>
+    <string name="home_tile_done_sets">已完成组数</string>
+    <string name="home_tile_progress">进度</string>
+    <string name="diet_protein_value">蛋白质 %1$s g</string>
+    <string name="diet_edit_food_title">%1$s · 编辑食物</string>
+    <string name="diet_edit_food">编辑 %1$s</string>
+    <string name="diet_protein_label">蛋白质（g，可选）</string>
+    <string name="diet_estimated_from">已按本地食物表「%1$s」估算，可手动修正</string>
+    <string name="diet_not_estimated_hint">本地食物表未找到，可手动填写卡路里和蛋白质</string>
 </resources>

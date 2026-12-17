@@ -4,4 +4,5 @@ package com.example.gymlog.domain.model
 data class DietDailyTotal(
     val date: Long,
     val calories: Int,
+    val proteinGrams: Double = 0.0,
 )

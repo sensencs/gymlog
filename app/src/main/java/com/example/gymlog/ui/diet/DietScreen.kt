@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -28,9 +29,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -52,7 +50,6 @@ fun DietScreen(
     viewModel: DietViewModel = viewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var addingMeal by remember { mutableStateOf<MealType?>(null) }
     BackHandler(onBack = onBack)
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -102,6 +99,14 @@ fun DietScreen(
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
                         )
+                        Text(
+                            text = stringResource(
+                                R.string.diet_protein_value,
+                                formatProteinGrams(uiState.totalProteinGrams),
+                            ),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                     }
                 }
             }
@@ -123,26 +128,26 @@ fun DietScreen(
                 DietMealCard(
                     section = section,
                     onAdd = {
-                        viewModel.clearFormError()
-                        addingMeal = section.mealType
+                        viewModel.openFoodForm(section.mealType)
                     },
+                    onEdit = { record -> viewModel.openFoodForm(record.mealType, record) },
                     onDelete = viewModel::deleteFood,
                 )
             }
         }
     }
 
-    addingMeal?.let { meal ->
+    uiState.foodForm?.let { form ->
         DietFoodDialog(
-            mealType = meal,
+            form = form,
             error = uiState.formError,
-            onClearError = viewModel::clearFormError,
-            onDismiss = { addingMeal = null },
-            onConfirm = { name, amount, calories, note ->
-                if (viewModel.addFood(meal, name, amount, calories, note)) {
-                    addingMeal = null
-                }
-            },
+            onFoodNameChange = viewModel::updateFoodName,
+            onAmountChange = viewModel::updateAmount,
+            onCaloriesChange = viewModel::updateCalories,
+            onProteinChange = viewModel::updateProtein,
+            onNoteChange = viewModel::updateNote,
+            onSave = { viewModel.saveFood() },
+            onDismiss = viewModel::dismissFoodForm,
         )
     }
 }
@@ -194,6 +199,7 @@ private fun DietDateSelector(
 private fun DietMealCard(
     section: DietMealSection,
     onAdd: () -> Unit,
+    onEdit: (DietRecord) -> Unit,
     onDelete: (Long) -> Unit,
 ) {
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
@@ -208,11 +214,21 @@ private fun DietMealCard(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
-                Text(
-                    text = stringResource(R.string.diet_kcal_value, section.subtotalCalories),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = stringResource(R.string.diet_kcal_value, section.subtotalCalories),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.diet_protein_value,
+                            formatProteinGrams(section.subtotalProteinGrams),
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
             }
             if (section.records.isEmpty()) {
                 Spacer(Modifier.size(6.dp))
@@ -223,7 +239,11 @@ private fun DietMealCard(
                 )
             } else {
                 section.records.forEach { record ->
-                    DietFoodRow(record = record, onDelete = { onDelete(record.id) })
+                    DietFoodRow(
+                        record = record,
+                        onEdit = { onEdit(record) },
+                        onDelete = { onDelete(record.id) },
+                    )
                 }
             }
             Row(
@@ -247,6 +267,7 @@ private fun DietMealCard(
 @Composable
 private fun DietFoodRow(
     record: DietRecord,
+    onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
@@ -274,14 +295,31 @@ private fun DietFoodRow(
                 )
             }
         }
-        Text(
-            text = if (record.calories == null) {
-                "— kcal"
-            } else {
-                stringResource(R.string.diet_kcal_value, record.calories)
-            },
-            style = MaterialTheme.typography.labelMedium,
-        )
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = if (record.calories == null) {
+                    "— kcal"
+                } else {
+                    stringResource(R.string.diet_kcal_value, record.calories)
+                },
+                style = MaterialTheme.typography.labelMedium,
+            )
+            Text(
+                text = stringResource(
+                    R.string.diet_protein_value,
+                    record.proteinGrams?.let(::formatProteinGrams) ?: "—",
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        IconButton(onClick = onEdit) {
+            Icon(
+                imageVector = Icons.Outlined.Edit,
+                contentDescription = stringResource(R.string.diet_edit_food, record.foodName),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         IconButton(onClick = onDelete) {
             Icon(
                 imageVector = Icons.Outlined.Delete,

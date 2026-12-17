@@ -14,3 +14,6 @@ internal fun mealTitle(mealType: MealType): String = when (mealType) {
     MealType.DINNER -> "晚餐"
     MealType.SNACK -> "加餐"
 }
+
+internal fun formatProteinGrams(value: Double): String =
+    java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString()

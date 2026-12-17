@@ -27,11 +27,13 @@ internal fun buildDietDaySummary(
             mealType = meal,
             records = items,
             subtotalCalories = items.sumOf { it.calories ?: 0 },
+            subtotalProteinGrams = items.sumOf { it.proteinGrams ?: 0.0 },
         )
     }
     return DietDaySummary(
         dateEpochDay = dateEpochDay,
         meals = meals,
         totalCalories = meals.sumOf { it.subtotalCalories },
+        totalProteinGrams = meals.sumOf { it.subtotalProteinGrams },
     )
 }

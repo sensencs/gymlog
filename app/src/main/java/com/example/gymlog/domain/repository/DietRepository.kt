@@ -22,6 +22,12 @@ interface DietRepository {
 
     suspend fun getRangeCalories(startDate: Long, endDate: Long): Int
 
+    suspend fun getDayProtein(startDate: Long): Double
+
+    suspend fun getMealProtein(date: Long, mealType: MealType): Double
+
+    suspend fun getRangeProtein(startDate: Long, endDate: Long): Double
+
     suspend fun getById(id: Long): DietRecord?
 
     /** 返回新记录 id。 */

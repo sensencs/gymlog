@@ -13,6 +13,7 @@ class DietDaySummaryTest {
         meal: MealType,
         name: String,
         calories: Int?,
+        protein: Double? = null,
     ) = DietRecord(
         id = id,
         date = day,
@@ -20,16 +21,17 @@ class DietDaySummaryTest {
         foodName = name,
         amount = "100g",
         calories = calories,
+        proteinGrams = protein,
     )
 
     @Test
     fun dayGroupsFourMealsAndCalculatesMealAndDayTotals() {
         val records = listOf(
-            item(1, MealType.LUNCH, "鸡胸肉", 200),
-            item(2, MealType.BREAKFAST, "燕麦", 300),
-            item(3, MealType.LUNCH, "米饭", 150),
+            item(1, MealType.LUNCH, "鸡胸肉", 200, 30.0),
+            item(2, MealType.BREAKFAST, "燕麦", 300, 12.0),
+            item(3, MealType.LUNCH, "米饭", 150, 3.0),
             item(4, MealType.SNACK, "苹果", null),
-            item(5, MealType.DINNER, "三文鱼", 400),
+            item(5, MealType.DINNER, "三文鱼", 400, 20.0),
         )
         val summary = buildDietDaySummary(day, records)
         assertEquals(
@@ -37,11 +39,16 @@ class DietDaySummaryTest {
             summary.meals.map { it.mealType },
         )
         assertEquals(300, summary.meals[0].subtotalCalories)
+        assertEquals(12.0, summary.meals[0].subtotalProteinGrams, 0.001)
         assertEquals(350, summary.meals[1].subtotalCalories)
+        assertEquals(33.0, summary.meals[1].subtotalProteinGrams, 0.001)
         assertEquals(listOf("鸡胸肉", "米饭"), summary.meals[1].records.map { it.foodName })
         assertEquals(400, summary.meals[2].subtotalCalories)
+        assertEquals(20.0, summary.meals[2].subtotalProteinGrams, 0.001)
         assertEquals(0, summary.meals[3].subtotalCalories)
+        assertEquals(0.0, summary.meals[3].subtotalProteinGrams, 0.001)
         assertEquals(1050, summary.totalCalories)
+        assertEquals(65.0, summary.totalProteinGrams, 0.001)
     }
 
     @Test

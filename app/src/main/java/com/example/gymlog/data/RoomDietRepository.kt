@@ -32,6 +32,15 @@ class RoomDietRepository(private val dao: DietRecordDao) : DietRepository {
     override suspend fun getRangeCalories(startDate: Long, endDate: Long): Int =
         dao.totalCaloriesBetween(startDate, endDate)
 
+    override suspend fun getDayProtein(startDate: Long): Double =
+        dao.totalProteinForDate(startDate)
+
+    override suspend fun getMealProtein(date: Long, mealType: MealType): Double =
+        dao.totalProteinForMeal(date, mealType)
+
+    override suspend fun getRangeProtein(startDate: Long, endDate: Long): Double =
+        dao.totalProteinBetween(startDate, endDate)
+
     override suspend fun getById(id: Long): DietRecord? = dao.getById(id)?.toDomain()
 
     override suspend fun insert(record: DietRecord): Long =
@@ -53,6 +62,7 @@ private fun DietRecordEntity.toDomain(): DietRecord = DietRecord(
     amount = amount,
     calories = calories,
     note = note,
+    proteinGrams = proteinGrams,
 )
 
 private fun DietRecord.toEntity(): DietRecordEntity = DietRecordEntity(
@@ -63,4 +73,5 @@ private fun DietRecord.toEntity(): DietRecordEntity = DietRecordEntity(
     amount = amount,
     calories = calories,
     note = note,
+    proteinGrams = proteinGrams,
 )

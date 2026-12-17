@@ -7,7 +7,10 @@ import com.example.gymlog.data.GymLogRepositories
 import com.example.gymlog.domain.model.DietMealSection
 import com.example.gymlog.domain.model.DietRecord
 import com.example.gymlog.domain.model.MealType
+import com.example.gymlog.domain.usecase.EstimateFoodNutritionUseCase
 import com.example.gymlog.domain.usecase.ObserveDietDayUseCase
+import java.math.BigDecimal
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,24 +20,44 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.time.LocalDate
+
+/** 添加/编辑食物表单状态全部在 ViewModel UiState 中，Composable 只读写字段和发事件。 */
+data class DietFoodFormState(
+    val mealType: MealType,
+    val editingId: Long? = null,
+    val foodName: String = "",
+    val amount: String = "",
+    val caloriesText: String = "",
+    val proteinText: String = "",
+    val note: String = "",
+    /** 自动估算命中的本地食物名；null 表示尚未估算或未命中。 */
+    val matchedFoodName: String? = null,
+    val caloriesAuto: Boolean = true,
+    val proteinAuto: Boolean = true,
+)
 
 data class DietUiState(
     val selectedDate: LocalDate = LocalDate.now(),
     val meals: List<DietMealSection> = emptyList(),
     val totalCalories: Int = 0,
+    val totalProteinGrams: Double = 0.0,
     val isLoading: Boolean = true,
     val error: String? = null,
     val formError: String? = null,
+    val foodForm: DietFoodFormState? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DietViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = GymLogRepositories.diet(application)
     private val observeDayUseCase = ObserveDietDayUseCase(repository)
+    private val estimateNutrition = EstimateFoodNutritionUseCase(
+        GymLogRepositories.foodNutrition(application),
+    )
     private val selectedDate = MutableStateFlow(LocalDate.now())
     private val formError = MutableStateFlow<String?>(null)
     private val persistenceError = MutableStateFlow<String?>(null)
+    private val foodForm = MutableStateFlow<DietFoodFormState?>(null)
 
     private val daySummary = selectedDate.flatMapLatest { date ->
         observeDayUseCase(date.toEpochDay())
@@ -45,14 +68,17 @@ class DietViewModel(application: Application) : AndroidViewModel(application) {
         daySummary,
         formError,
         persistenceError,
-    ) { date, summary, currentFormError, currentError ->
+        foodForm,
+    ) { date, summary, currentFormError, currentError, currentForm ->
         DietUiState(
             selectedDate = date,
             meals = summary.meals,
             totalCalories = summary.totalCalories,
+            totalProteinGrams = summary.totalProteinGrams,
             isLoading = false,
             error = currentError,
             formError = currentFormError,
+            foodForm = currentForm,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -63,6 +89,7 @@ class DietViewModel(application: Application) : AndroidViewModel(application) {
     fun selectDate(date: LocalDate) {
         selectedDate.value = date
         formError.value = null
+        foodForm.value = null
     }
 
     fun previousDay() {
@@ -85,48 +112,138 @@ class DietViewModel(application: Application) : AndroidViewModel(application) {
         persistenceError.value = null
     }
 
-    /**
-     * 校验并写入一条食物记录。返回 false 表示表单校验失败（formError 已更新），
-     * 由调用方决定保持表单打开。
-     */
-    fun addFood(
-        mealType: MealType,
-        foodName: String,
-        amount: String,
-        caloriesText: String,
-        note: String,
-    ): Boolean {
-        val name = foodName.trim()
+    fun openFoodForm(mealType: MealType, existing: DietRecord? = null) {
+        formError.value = null
+        persistenceError.value = null
+        foodForm.value = if (existing == null) {
+            DietFoodFormState(mealType = mealType)
+        } else {
+            DietFoodFormState(
+                mealType = existing.mealType,
+                editingId = existing.id,
+                foodName = existing.foodName,
+                amount = existing.amount,
+                caloriesText = existing.calories?.toString().orEmpty(),
+                proteinText = existing.proteinGrams?.let(::formatInputNumber).orEmpty(),
+                note = existing.note.orEmpty(),
+                caloriesAuto = false,
+                proteinAuto = false,
+            )
+        }
+    }
+
+    fun dismissFoodForm() {
+        foodForm.value = null
+        formError.value = null
+    }
+
+    fun updateFoodName(value: String) {
+        updateForm { it.copy(foodName = value) }
+        clearFormError()
+        autoEstimate()
+    }
+
+    fun updateAmount(value: String) {
+        updateForm { it.copy(amount = value) }
+        clearFormError()
+        autoEstimate()
+    }
+
+    fun updateCalories(value: String) {
+        updateForm {
+            it.copy(
+                caloriesText = value.filter { ch -> ch.isDigit() }.take(6),
+                caloriesAuto = false,
+            )
+        }
+        clearFormError()
+    }
+
+    fun updateProtein(value: String) {
+        val cleaned = value.filter { it.isDigit() || it == '.' || it == ',' }
+            .replace(',', '.')
+            .take(7)
+        updateForm { it.copy(proteinText = cleaned, proteinAuto = false) }
+        clearFormError()
+    }
+
+    fun updateNote(value: String) {
+        updateForm { it.copy(note = value) }
+        clearFormError()
+    }
+
+    private fun updateForm(transform: (DietFoodFormState) -> DietFoodFormState) {
+        foodForm.value = foodForm.value?.let(transform)
+    }
+
+    private fun autoEstimate() {
+        val form = foodForm.value ?: return
+        if (form.foodName.isBlank()) return
+        val estimate = estimateNutrition(form.foodName, form.amount)
+        foodForm.value = if (estimate == null) {
+            form.copy(
+                matchedFoodName = null,
+                caloriesText = if (form.caloriesAuto) "" else form.caloriesText,
+                proteinText = if (form.proteinAuto) "" else form.proteinText,
+            )
+        } else {
+            form.copy(
+                matchedFoodName = estimate.matchedFoodName,
+                caloriesText = estimate.caloriesKcal.toString(),
+                proteinText = formatInputNumber(estimate.proteinGrams),
+                caloriesAuto = true,
+                proteinAuto = true,
+            )
+        }
+    }
+
+    /** 保存表单（新增或编辑）；失败时 formError 更新并保留表单。 */
+    fun saveFood(): Boolean {
+        val form = foodForm.value ?: return false
+        val name = form.foodName.trim()
         if (name.isEmpty()) {
             formError.value = "请输入食物名称"
             return false
         }
-        val calories = if (caloriesText.isBlank()) {
+        val calories = if (form.caloriesText.isBlank()) {
             null
         } else {
-            val parsed = caloriesText.trim().toIntOrNull()
+            val parsed = form.caloriesText.trim().toIntOrNull()
             if (parsed == null || parsed < 0) {
                 formError.value = "卡路里请输入非负整数"
                 return false
             }
             parsed
         }
+        val protein = if (form.proteinText.isBlank()) {
+            null
+        } else {
+            val parsed = form.proteinText.trim().replace(',', '.').toDoubleOrNull()
+            if (parsed == null || !parsed.isFinite() || parsed < 0.0) {
+                formError.value = "蛋白质请输入非负数"
+                return false
+            }
+            parsed
+        }
         formError.value = null
         persistenceError.value = null
-        val date = selectedDate.value.toEpochDay()
         val record = DietRecord(
-            date = date,
-            mealType = mealType,
+            id = form.editingId ?: 0L,
+            date = selectedDate.value.toEpochDay(),
+            mealType = form.mealType,
             foodName = name,
-            amount = amount.trim(),
+            amount = form.amount.trim(),
             calories = calories,
-            note = note.trim().takeIf { it.isNotEmpty() },
+            note = form.note.trim().takeIf { it.isNotEmpty() },
+            proteinGrams = protein,
         )
+        foodForm.value = null
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { repository.insert(record) }
-                .onFailure { error ->
-                    persistenceError.value = error.message ?: "保存饮食记录失败"
-                }
+            runCatching {
+                if (record.id > 0L) repository.update(record) else repository.insert(record)
+            }.onFailure { error ->
+                persistenceError.value = error.message ?: "保存饮食记录失败"
+            }
         }
         return true
     }
@@ -140,3 +257,6 @@ class DietViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 }
+
+private fun formatInputNumber(value: Double): String =
+    BigDecimal.valueOf(value).stripTrailingZeros().toPlainString()
