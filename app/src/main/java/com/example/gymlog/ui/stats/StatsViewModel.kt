@@ -40,6 +40,10 @@ enum class StatsPerformanceMetric {
 data class StatsUiState(
     val period: StatsPeriod = StatsPeriod.WEEK,
     val range: DateRange = StatsCalculator.rangeFor(StatsPeriod.WEEK, LocalDate.now()),
+    val previousRange: DateRange = StatsCalculator.previousRange(
+        StatsPeriod.WEEK,
+        StatsCalculator.rangeFor(StatsPeriod.WEEK, LocalDate.now()),
+    ),
     val customStart: LocalDate? = null,
     val customEnd: LocalDate? = null,
     val current: PeriodAggregate = PeriodAggregate(),
@@ -118,6 +122,7 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         StatsUiState(
             period = period,
             range = range,
+            previousRange = previousRange,
             customStart = customRange?.start,
             customEnd = customRange?.end,
             current = current,

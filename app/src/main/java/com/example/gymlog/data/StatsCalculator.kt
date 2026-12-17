@@ -57,6 +57,7 @@ data class PeriodAggregate(
     val trainingDurationMillis: Long = 0L,
     val dailyAverageVolume: Double = 0.0,
     val assistanceMuscleGroups: List<MuscleGroupCount> = emptyList(),
+    val trainingSessions: Int = 0,
 )
 
 object StatsCalculator {
@@ -203,6 +204,7 @@ object StatsCalculator {
 
         val totalVolume = formalSets.sumOf { it.weightKg * it.reps }
         val trainingDays = setsInRange.map { it.date }.distinct().toSet()
+        val sessionDays = sessions.filter { it.date in trainingDays }.map { it.date }.toSet()
         val trainingDurationMillis = sessions
             .filter { it.date in trainingDays }
             .sumOf { (it.lastActivityAt - it.startedAt).coerceAtLeast(0L) }
@@ -217,6 +219,7 @@ object StatsCalculator {
             trainingDurationMillis = trainingDurationMillis,
             dailyAverageVolume = if (range.days > 0) totalVolume / range.days else 0.0,
             assistanceMuscleGroups = assistanceCounts,
+            trainingSessions = if (sessionDays.isNotEmpty()) sessionDays.size else trainingDays.size,
         )
     }
 }

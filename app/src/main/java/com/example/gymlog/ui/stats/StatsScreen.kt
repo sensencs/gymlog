@@ -25,7 +25,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
@@ -72,6 +74,7 @@ import com.example.gymlog.data.StatsPeriod
 import com.example.gymlog.data.local.ExerciseEntity
 import com.example.gymlog.ui.calendar.formatAmount
 import com.example.gymlog.ui.components.ExerciseThumbnail
+import com.example.gymlog.ui.StatsIcon
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
 import java.util.Locale
@@ -111,7 +114,7 @@ fun StatsScreen(
         }
 
         item(key = "stats-training-mode") {
-            StatsSegmentedToggle(
+            StatsTextTabToggle(
                 options = listOf(
                     StatsTrainingMode.STRENGTH to stringResource(R.string.stats_mode_strength),
                     StatsTrainingMode.BODYWEIGHT to stringResource(R.string.stats_mode_bodyweight),
@@ -180,16 +183,30 @@ fun StatsScreen(
             } else {
                 val previousById = uiState.previous.exercises.associateBy { it.exerciseId }
                 val libraryById = uiState.libraryExercises.associateBy { it.id }
+                val exerciseRows = uiState.current.exercises.chunked(2)
                 items(
-                    items = uiState.current.exercises,
-                    key = { stat -> "performance-${stat.exerciseId}" },
-                ) { stat ->
-                    ExercisePerformanceCard(
-                        stat = stat,
-                        previous = previousById[stat.exerciseId],
-                        libraryExercise = libraryById[stat.exerciseId],
-                        metric = uiState.performanceMetric,
-                    )
+                    items = exerciseRows,
+                    key = { row ->
+                        "performance-row-" + row.joinToString("-") { it.exerciseId.toString() }
+                    },
+                ) { row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        row.forEach { stat ->
+                            ExercisePerformanceCard(
+                                stat = stat,
+                                previous = previousById[stat.exerciseId],
+                                libraryExercise = libraryById[stat.exerciseId],
+                                metric = uiState.performanceMetric,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (row.size == 1) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
                 }
             }
         }
@@ -215,19 +232,40 @@ private fun StatsPeriodSelector(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             StatsPeriod.entries.forEach { period ->
-                PeriodChip(
-                    label = stringResource(periodLabelRes(period)),
-                    selected = uiState.period == period,
-                    onClick = { onSelectPeriod(period) },
-                )
+                val active = uiState.period == period
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(
+                            if (active) MaterialTheme.colorScheme.primary else Color.Transparent,
+                        )
+                        .clickable { onSelectPeriod(period) }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(periodLabelRes(period)),
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        color = if (active) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                }
             }
         }
         Row(
@@ -245,18 +283,18 @@ private fun StatsPeriodSelector(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = formatRange(uiState.range),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    text = statsPeriodTitle(uiState.period, uiState.range),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                 )
-                if (uiState.period == StatsPeriod.RECENT) {
-                    Text(
-                        text = stringResource(R.string.stats_recent_hint),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = formatRangeIso(uiState.range),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
             }
             IconButton(onClick = onNext) {
                 Icon(
@@ -307,6 +345,48 @@ private fun PeriodChip(
             color = contentColor,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
         )
+    }
+}
+
+@Composable
+private fun <T> StatsTextTabToggle(
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier = modifier.fillMaxWidth()) {
+        options.forEach { (value, label) ->
+            val active = value == selected
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable { onSelect(value) }
+                    .padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (active) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                )
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .width(30.dp)
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            if (active) MaterialTheme.colorScheme.primary else Color.Transparent,
+                        ),
+                )
+            }
+        }
     }
 }
 
@@ -398,120 +478,209 @@ private fun TrainingEvaluationCard(uiState: StatsUiState) {
             )
             Text(
                 text = uiState.insightTitle,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
             )
+            Spacer(Modifier.height(2.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.stats_daily_average),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = stringResource(R.string.stats_previous_period),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Bottom,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.stats_daily_average),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(
-                            text = formatAmount(current.dailyAverageVolume),
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = "kg",
-                            modifier = Modifier.padding(bottom = 3.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = stringResource(R.string.stats_previous_daily_average),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = stringResource(
-                            R.string.stats_weight_value,
-                            formatAmount(previous.dailyAverageVolume),
-                        ),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            ComparisonBar(
-                label = stringResource(R.string.stats_current_period),
-                value = current.dailyAverageVolume,
-                maxValue = maxDaily,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            ComparisonBar(
-                label = stringResource(R.string.stats_previous_period),
-                value = previous.dailyAverageVolume,
-                maxValue = maxDaily,
-                color = MaterialTheme.colorScheme.tertiary,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = stringResource(R.string.stats_daily_average_change),
+                    text = formatAmount(current.dailyAverageVolume),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = "kg/天",
+                    modifier = Modifier.padding(bottom = 4.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = stringResource(R.string.stats_current_period),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.width(6.dp))
-                ChangeNote(current.dailyAverageVolume, previous.dailyAverageVolume)
             }
+            EvaluationBar(
+                value = current.dailyAverageVolume,
+                maxValue = maxDaily,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(14.dp),
+            )
+            Text(
+                text = formatRangeIso(uiState.range),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Text(
+                    text = formatAmount(previous.dailyAverageVolume),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = "kg/天",
+                    modifier = Modifier.padding(bottom = 2.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = stringResource(R.string.stats_previous_period),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            EvaluationBar(
+                value = previous.dailyAverageVolume,
+                maxValue = maxDaily,
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.75f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(12.dp),
+            )
+            Text(
+                text = formatRangeIso(uiState.previousRange),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            DailyAverageChangeText(
+                current = current.dailyAverageVolume,
+                previous = previous.dailyAverageVolume,
+            )
         }
     }
 }
 
 @Composable
-private fun ComparisonBar(
-    label: String,
+private fun EvaluationBar(
     value: Double,
     maxValue: Double,
     color: Color,
+    modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(7.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
     ) {
-        Text(
-            text = label,
-            modifier = Modifier.width(56.dp),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .height(10.dp)
-                .clip(RoundedCornerShape(5.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-        ) {
-            if (value > 0.0 && maxValue > 0.0) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth((value / maxValue).toFloat().coerceIn(0.02f, 1f))
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(color),
-                )
-            }
+        if (value > 0.0 && maxValue > 0.0) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth((value / maxValue).toFloat().coerceIn(0.02f, 1f))
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(color),
+            )
         }
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = formatAmount(value),
-            modifier = Modifier.width(58.dp),
-            textAlign = TextAlign.End,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+    }
+}
+
+@Composable
+private fun DailyAverageChangeText(
+    current: Double,
+    previous: Double,
+) {
+    val change = StatsCalculator.percentChange(current, previous)
+    val text = when {
+        change == null && current == 0.0 -> stringResource(R.string.stats_no_change)
+        change == null -> stringResource(R.string.stats_previous_empty)
+        else -> stringResource(
+            R.string.stats_daily_average_change_value,
+            String.format(Locale.US, "%+.1f%%", change),
         )
+    }
+    val color = when {
+        change == null || change == 0.0 -> MaterialTheme.colorScheme.onSurfaceVariant
+        change > 0.0 -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.error
+    }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = color,
+        fontWeight = FontWeight.SemiBold,
+    )
+}
+
+private enum class StatsMetricIconKind {
+    VOLUME,
+    SESSIONS,
+    DURATION,
+    SETS,
+}
+
+@Composable
+private fun MetricIcon(kind: StatsMetricIconKind) {
+    val tint = MaterialTheme.colorScheme.primary
+    when (kind) {
+        StatsMetricIconKind.VOLUME -> Icon(
+            imageVector = StatsIcon,
+            contentDescription = null,
+            modifier = Modifier.size(22.dp),
+            tint = tint,
+        )
+        StatsMetricIconKind.SESSIONS -> Icon(
+            imageVector = Icons.Outlined.DateRange,
+            contentDescription = null,
+            modifier = Modifier.size(22.dp),
+            tint = tint,
+        )
+        StatsMetricIconKind.SETS -> Icon(
+            imageVector = Icons.Filled.Check,
+            contentDescription = null,
+            modifier = Modifier.size(22.dp),
+            tint = tint,
+        )
+        StatsMetricIconKind.DURATION -> Canvas(modifier = Modifier.size(22.dp)) {
+            val stroke = 2.dp.toPx()
+            val radius = size.minDimension / 2f - stroke / 2f
+            val clockCenter = center
+            drawCircle(color = tint, radius = radius, center = clockCenter, style = Stroke(width = stroke))
+            drawLine(
+                color = tint,
+                start = clockCenter,
+                end = Offset(clockCenter.x, clockCenter.y - radius * 0.55f),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = tint,
+                start = clockCenter,
+                end = Offset(clockCenter.x + radius * 0.40f, clockCenter.y),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+        }
     }
 }
 
@@ -530,14 +699,20 @@ private fun StatsMetricsGrid(uiState: StatsUiState) {
                 unit = "kg",
                 current = current.totalVolume,
                 previous = previous.totalVolume,
+                iconKind = StatsMetricIconKind.VOLUME,
                 modifier = Modifier.weight(1f),
             )
             MetricCard(
                 title = stringResource(R.string.stats_metric_sessions),
-                value = current.trainingDays.toString(),
-                unit = stringResource(R.string.stats_unit_days),
+                value = stringResource(
+                    R.string.stats_sessions_days_value,
+                    current.trainingSessions,
+                    current.trainingDays,
+                ),
+                unit = "",
                 current = current.trainingDays.toDouble(),
                 previous = previous.trainingDays.toDouble(),
+                iconKind = StatsMetricIconKind.SESSIONS,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -547,10 +722,11 @@ private fun StatsMetricsGrid(uiState: StatsUiState) {
         ) {
             MetricCard(
                 title = stringResource(R.string.stats_metric_duration),
-                value = formatStatsDuration(current.trainingDurationMillis),
-                unit = "",
+                value = formatAmount(current.trainingDurationMillis / 60000.0),
+                unit = "分钟",
                 current = current.trainingDurationMillis.toDouble(),
                 previous = previous.trainingDurationMillis.toDouble(),
+                iconKind = StatsMetricIconKind.DURATION,
                 modifier = Modifier.weight(1f),
             )
             MetricCard(
@@ -559,6 +735,7 @@ private fun StatsMetricsGrid(uiState: StatsUiState) {
                 unit = stringResource(R.string.stats_unit_sets),
                 current = current.completedFormalSets.toDouble(),
                 previous = previous.completedFormalSets.toDouble(),
+                iconKind = StatsMetricIconKind.SETS,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -572,6 +749,7 @@ private fun MetricCard(
     unit: String,
     current: Double,
     previous: Double,
+    iconKind: StatsMetricIconKind,
     modifier: Modifier = Modifier,
 ) {
     ElevatedCard(modifier = modifier) {
@@ -580,28 +758,40 @@ private fun MetricCard(
                 .fillMaxWidth()
                 .padding(14.dp),
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = title,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                MetricIcon(iconKind)
+            }
             Spacer(Modifier.height(3.dp))
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     text = value,
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = if (value.length > 7) {
+                        MaterialTheme.typography.titleLarge
+                    } else {
+                        MaterialTheme.typography.headlineSmall
+                    },
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (unit.isNotEmpty()) {
-                    Spacer(Modifier.width(2.dp))
+                    Spacer(Modifier.width(3.dp))
                     Text(
                         text = unit,
                         modifier = Modifier.padding(bottom = 3.dp),
                         style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -640,6 +830,8 @@ private fun VolumeTrendCard(
     previous: com.example.gymlog.data.PeriodAggregate,
     range: DateRange,
 ) {
+    val currentColor = MaterialTheme.colorScheme.primary
+    val previousColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
     val hasData = current.dailyVolumes.any { it.volume > 0.0 } ||
         previous.dailyVolumes.any { it.volume > 0.0 }
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
@@ -653,34 +845,66 @@ private fun VolumeTrendCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.stats_trend_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = stringResource(R.string.stats_trend_subtitle_new),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                ChangeNote(current.totalVolume, previous.totalVolume)
+                Text(
+                    text = stringResource(R.string.stats_trend_title),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = stringResource(R.string.stats_total_volume),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                MetricValue(
-                    label = stringResource(R.string.stats_current_period),
-                    value = stringResource(R.string.stats_weight_value, formatAmount(current.totalVolume)),
-                    modifier = Modifier.weight(1f),
-                )
-                MetricValue(
-                    label = stringResource(R.string.stats_previous_period),
-                    value = stringResource(R.string.stats_weight_value, formatAmount(previous.totalVolume)),
-                    modifier = Modifier.weight(1f),
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        LegendDot(
+                            color = currentColor,
+                            label = stringResource(R.string.stats_current_period),
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            text = formatAmount(current.totalVolume),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = currentColor,
+                        )
+                        Spacer(Modifier.width(3.dp))
+                        Text(
+                            text = "kg",
+                            modifier = Modifier.padding(bottom = 3.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    LegendDot(
+                        color = previousColor,
+                        label = stringResource(R.string.stats_previous_period),
+                    )
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            text = formatAmount(previous.totalVolume),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.width(3.dp))
+                        Text(
+                            text = "kg",
+                            modifier = Modifier.padding(bottom = 2.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
             if (!hasData) {
                 Box(
@@ -701,22 +925,8 @@ private fun VolumeTrendCard(
                     previous = previous.dailyVolumes,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(180.dp),
+                        .height(190.dp),
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    LegendDot(
-                        color = MaterialTheme.colorScheme.primary,
-                        label = stringResource(R.string.stats_current_period),
-                    )
-                    Spacer(Modifier.width(16.dp))
-                    LegendDot(
-                        color = MaterialTheme.colorScheme.tertiary,
-                        label = stringResource(R.string.stats_previous_period),
-                    )
-                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -734,6 +944,7 @@ private fun VolumeTrendCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                ChangeNote(current.totalVolume, previous.totalVolume)
             }
         }
     }
@@ -784,7 +995,7 @@ private fun VolumeLineChart(
     modifier: Modifier = Modifier,
 ) {
     val currentColor = MaterialTheme.colorScheme.primary
-    val previousColor = MaterialTheme.colorScheme.tertiary
+    val previousColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
     val gridColor = MaterialTheme.colorScheme.outlineVariant
     val maxVolume = maxOf(
         current.maxOfOrNull { it.volume } ?: 0.0,
@@ -807,8 +1018,8 @@ private fun VolumeLineChart(
         drawVolumeSeries(
             points = previous,
             maxVolume = maxVolume,
-            color = previousColor.copy(alpha = 0.85f),
-            dashed = true,
+            color = previousColor,
+            dashed = false,
             top = top,
             bottom = bottom,
         )
@@ -897,6 +1108,11 @@ private fun MuscleDistributionCard(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
+            Text(
+                text = stringResource(R.string.stats_muscle_subtitle_new),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             StatsSegmentedToggle(
                 options = listOf(
                     StatsMuscleFocus.PRIMARY to stringResource(R.string.stats_muscle_primary),
@@ -932,6 +1148,37 @@ private fun MuscleDistributionCard(
                         text = stringResource(R.string.stats_body_back),
                         modifier = Modifier.weight(1f),
                         textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "少",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    repeat(5) { index ->
+                        Spacer(Modifier.width(3.dp))
+                        Box(
+                            modifier = Modifier
+                                .width(20.dp)
+                                .height(7.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(
+                                    MaterialTheme.colorScheme.primary.copy(
+                                        alpha = 0.18f + index * 0.17f,
+                                    ),
+                                ),
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "多",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1165,6 +1412,7 @@ private fun ExercisePerformanceCard(
     previous: ExercisePerformance?,
     libraryExercise: ExerciseEntity?,
     metric: StatsPerformanceMetric,
+    modifier: Modifier = Modifier,
 ) {
     val primaryValue = if (metric == StatsPerformanceMetric.ONE_RM) {
         stat.estimatedOneRm
@@ -1179,86 +1427,90 @@ private fun ExercisePerformanceCard(
     } else {
         stat.heaviestSet
     }
-    val metricLabel = if (metric == StatsPerformanceMetric.ONE_RM) {
-        stringResource(R.string.stats_estimated_one_rm)
-    } else {
-        stringResource(R.string.stats_max_weight)
-    }
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-        Row(
+    ElevatedCard(modifier = modifier) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(12.dp),
         ) {
-            if (libraryExercise != null) {
-                ExerciseThumbnail(exercise = libraryExercise, size = 58.dp)
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(58.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "?",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (libraryExercise != null) {
+                    ExerciseThumbnail(exercise = libraryExercise, size = 40.dp)
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "?",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
+                Spacer(Modifier.width(8.dp))
                 Text(
                     text = stat.name,
-                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.Bottom) {
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    text = formatAmount(primaryValue),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(2.dp))
+                Text(
+                    text = "kg",
+                    modifier = Modifier.padding(bottom = 2.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(2.dp))
+            if (bestSet != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
-                        text = metricLabel,
-                        modifier = Modifier.padding(bottom = 3.dp),
+                        text = stringResource(
+                            R.string.stats_best_set_detail_short,
+                            formatAmount(bestSet.weightKg),
+                            bestSet.reps,
+                        ),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "${bestSet.date.monthValue}/${bestSet.date.dayOfMonth}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(
-                            R.string.stats_weight_value,
-                            formatAmount(primaryValue),
-                        ),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
                 }
+            } else {
+                Text(
+                    text = stringResource(R.string.stats_best_set_none),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (previousValue > 0.0) {
                 Spacer(Modifier.height(2.dp))
-                if (bestSet != null) {
-                    Text(
-                        text = stringResource(
-                            R.string.stats_best_set_detail,
-                            formatAmount(bestSet.weightKg),
-                            bestSet.reps,
-                            "${bestSet.date.monthValue}/${bestSet.date.dayOfMonth}",
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    Text(
-                        text = stringResource(R.string.stats_best_set_none),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (previousValue > 0.0) {
-                    Spacer(Modifier.height(2.dp))
-                    ChangeNote(primaryValue, previousValue)
-                }
+                ChangeNote(primaryValue, previousValue)
             }
         }
     }
@@ -1353,6 +1605,21 @@ private fun formatRange(range: DateRange): String {
         "${start.year}年${start.monthValue}月${start.dayOfMonth}日 - " +
             "${end.year}年${end.monthValue}月${end.dayOfMonth}日"
     }
+}
+
+private fun formatRangeIso(range: DateRange): String =
+    "${range.start} — ${range.end}"
+
+private fun statsPeriodTitle(period: StatsPeriod, range: DateRange): String = when (period) {
+    StatsPeriod.WEEK ->
+        "${range.start.monthValue}月${range.start.dayOfMonth}日 - " +
+            "${range.end.monthValue}月${range.end.dayOfMonth}日"
+    StatsPeriod.MONTH -> "${range.start.year}年${range.start.monthValue}月"
+    StatsPeriod.QUARTER ->
+        "${range.start.year}年 第${(range.start.monthValue - 1) / 3 + 1}季度"
+    StatsPeriod.YEAR -> "${range.start.year}年"
+    StatsPeriod.RECENT -> "最近 30 天"
+    StatsPeriod.CUSTOM -> "自定义范围"
 }
 
 private fun shortDate(date: LocalDate): String = "${date.monthValue}/${date.dayOfMonth}"

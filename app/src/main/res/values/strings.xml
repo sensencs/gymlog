@@ -562,4 +562,8 @@
     <string name="stats_performance_max_weight">最大重量</string>
     <string name="stats_best_set_detail">最佳组 %1$s kg × %2$d 次 · %3$s</string>
     <string name="stats_best_set_none">最佳组 —</string>
+    <string name="stats_daily_average_change_value">日均变化 %1$s</string>
+    <string name="stats_sessions_days_value">%1$d 次 · %2$d 天</string>
+    <string name="stats_muscle_subtitle_new">已完成正式组 · 不含热身</string>
+    <string name="stats_best_set_detail_short">最佳组 %1$s kg × %2$d</string>
 </resources>

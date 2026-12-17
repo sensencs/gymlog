@@ -151,6 +151,7 @@ class StatsCalculatorTest {
             ),
         )
         assertEquals(duration, aggregate.trainingDurationMillis)
+        assertEquals(1, aggregate.trainingSessions)
         assertEquals((100.0 * 5 + 90.0 * 10) / 7.0, aggregate.dailyAverageVolume, 0.001)
         val bench = aggregate.exercises.single()
         assertEquals(90.0, bench.bestOneRmSet?.weightKg ?: 0.0, 0.001)
