@@ -50,13 +50,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.gymlog.R
 import com.example.gymlog.data.GymLogSettings
 import com.example.gymlog.timer.RestTimerController
-import com.example.gymlog.ui.plan.PlanImportDialog
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 @Composable
 fun SettingsScreen(
     modifier: Modifier = Modifier,
+    onImportPlan: () -> Unit = {},
     viewModel: SettingsViewModel = viewModel(),
 ) {
     val context = LocalContext.current
@@ -67,7 +67,6 @@ fun SettingsScreen(
     var vibrationEnabled by remember { mutableStateOf(GymLogSettings.vibrationEnabled(context)) }
     var soundEnabled by remember { mutableStateOf(GymLogSettings.soundEnabled(context)) }
     var hasOverlayPermission by remember { mutableStateOf(AndroidSettings.canDrawOverlays(context)) }
-    var showPlanImport by rememberSaveable { mutableStateOf(false) }
     var showHistoryImport by rememberSaveable { mutableStateOf(false) }
     val backupFileName = remember {
         "gymlog_backup_${LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"))}.csv"
@@ -262,7 +261,7 @@ fun SettingsScreen(
             modifier = Modifier.padding(top = 4.dp),
         )
         Button(
-            onClick = { showPlanImport = true },
+            onClick = onImportPlan,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(stringResource(R.string.plan_import_entry))
@@ -375,9 +374,6 @@ fun SettingsScreen(
         )
     }
 
-    if (showPlanImport) {
-        PlanImportDialog(onDismiss = { showPlanImport = false })
-    }
     if (showHistoryImport) {
         HistoryImportDialog(onDismiss = { showHistoryImport = false })
     }

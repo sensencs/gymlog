@@ -38,6 +38,7 @@ import com.example.gymlog.ui.calendar.CalendarScreen
 import com.example.gymlog.ui.exercises.ExerciseLibraryScreen
 import com.example.gymlog.ui.home.HomeScreen
 import com.example.gymlog.ui.home.TodayWorkoutDetailScreen
+import com.example.gymlog.ui.plan.PlanImportScreen
 import com.example.gymlog.ui.settings.SettingsScreen
 import com.example.gymlog.ui.stats.StatsScreen
 import com.example.gymlog.ui.timer.RestTimerScreen
@@ -56,6 +57,7 @@ fun GymLogApp() {
     var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
     var todayDetailVisible by rememberSaveable { mutableStateOf(false) }
     var openPickerOnStart by rememberSaveable { mutableStateOf(false) }
+    var planImportVisible by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val timerState by RestTimerController.state.collectAsStateWithLifecycle()
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -78,9 +80,12 @@ fun GymLogApp() {
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        if (todayDetailVisible) {
+        if (planImportVisible) {
+            PlanImportScreen(onDismiss = { planImportVisible = false })
+        } else if (todayDetailVisible) {
             TodayWorkoutDetailScreen(
                 openPickerOnStart = openPickerOnStart,
+                onImportPlan = { planImportVisible = true },
                 onBack = {
                     todayDetailVisible = false
                     openPickerOnStart = false
@@ -114,11 +119,18 @@ fun GymLogApp() {
                             openPickerOnStart = true
                             todayDetailVisible = true
                         },
+                        onImportPlan = { planImportVisible = true },
                     )
-                    GymLogTab.Calendar -> CalendarScreen(Modifier.padding(innerPadding))
+                    GymLogTab.Calendar -> CalendarScreen(
+                        modifier = Modifier.padding(innerPadding),
+                        onImportPlan = { planImportVisible = true },
+                    )
                     GymLogTab.ExerciseLibrary -> ExerciseLibraryScreen(Modifier.padding(innerPadding))
                     GymLogTab.Stats -> StatsScreen(Modifier.padding(innerPadding))
-                    GymLogTab.Settings -> SettingsScreen(Modifier.padding(innerPadding))
+                    GymLogTab.Settings -> SettingsScreen(
+                        modifier = Modifier.padding(innerPadding),
+                        onImportPlan = { planImportVisible = true },
+                    )
                 }
             }
         }

@@ -75,7 +75,6 @@ import com.example.gymlog.data.local.RestDayEntity
 import com.example.gymlog.data.local.SetType
 import com.example.gymlog.data.local.WorkoutSetEntity
 import com.example.gymlog.timer.RestTimerController
-import com.example.gymlog.ui.plan.PlanImportDialog
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
@@ -92,6 +91,7 @@ fun CalendarScreen(
     viewModel: CalendarViewModel = viewModel(),
     showCalendarGrid: Boolean = true,
     openPickerOnStart: Boolean = false,
+    onImportPlan: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -107,7 +107,6 @@ fun CalendarScreen(
     var recordTypeGroup by remember { mutableStateOf<ExerciseGroup?>(null) }
     var editingRpe by remember { mutableStateOf<Pair<WorkoutSetEntity, Int>?>(null) }
     var pickerForCardio by rememberSaveable { mutableStateOf(false) }
-    var showPlanImport by rememberSaveable { mutableStateOf(false) }
     var restDayEditorInitialDate by remember { mutableStateOf<LocalDate?>(null) }
     var pendingDeleteRestDay by remember { mutableStateOf<LocalDate?>(null) }
     var planRulesDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -250,7 +249,7 @@ fun CalendarScreen(
                                     pickerForCardio = true
                                     pickerVisible = true
                                 },
-                                onImportPlan = { showPlanImport = true },
+                                onImportPlan = onImportPlan,
                                 onAddRestDay = { restDayEditorInitialDate = selectedDate },
                             )
                         }
@@ -499,10 +498,6 @@ fun CalendarScreen(
                 editingDayTitle = false
             },
         )
-    }
-
-    if (showPlanImport) {
-        PlanImportDialog(onDismiss = { showPlanImport = false })
     }
 
     restDayEditorInitialDate?.let { initialDate ->

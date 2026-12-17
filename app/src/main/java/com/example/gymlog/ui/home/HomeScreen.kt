@@ -62,7 +62,6 @@ import com.example.gymlog.R
 import com.example.gymlog.data.GymLogSettings
 import com.example.gymlog.data.HomeImageStore
 import com.example.gymlog.ui.calendar.formatAmount
-import com.example.gymlog.ui.plan.PlanImportDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -73,6 +72,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     onOpenTodayWorkout: () -> Unit,
     onStartTodayWorkout: () -> Unit,
+    onImportPlan: () -> Unit,
     viewModel: HomeViewModel = viewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -80,7 +80,6 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     var homeImagePath by remember { mutableStateOf(GymLogSettings.homeImagePath(context)) }
     var isImporting by remember { mutableStateOf(false) }
-    var showPlanImport by rememberSaveable { mutableStateOf(false) }
 
     val photoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
@@ -122,7 +121,7 @@ fun HomeScreen(
         )
 
         OutlinedButton(
-            onClick = { showPlanImport = true },
+            onClick = onImportPlan,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(46.dp),
@@ -140,10 +139,6 @@ fun HomeScreen(
             },
         )
         Spacer(Modifier.height(8.dp))
-    }
-
-    if (showPlanImport) {
-        PlanImportDialog(onDismiss = { showPlanImport = false })
     }
 }
 

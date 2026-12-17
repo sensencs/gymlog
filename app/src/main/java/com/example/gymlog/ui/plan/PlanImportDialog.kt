@@ -1,5 +1,6 @@
 package com.example.gymlog.ui.plan
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -54,9 +55,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.gymlog.R
@@ -65,7 +65,7 @@ import com.example.gymlog.data.plan.PlanTextParsing
 import java.time.LocalDate
 
 @Composable
-fun PlanImportDialog(
+fun PlanImportScreen(
     onDismiss: () -> Unit,
     viewModel: PlanImportViewModel = viewModel(key = "plan-import"),
 ) {
@@ -79,101 +79,111 @@ fun PlanImportDialog(
     LaunchedEffect(Unit) {
         viewModel.reset()
     }
+    BackHandler(enabled = !state.isImporting) {
+        onDismiss()
+    }
 
-    Dialog(
-        onDismissRequest = { if (!state.isImporting) onDismiss() },
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-        ),
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
     ) {
-        Surface(
+        val previewVisible = success == null && !state.isParsing &&
+            state.template != null && state.scheduled != null
+        val keptEntriesForTopButton = state.scheduled?.entries?.count { entry ->
+            entry.date?.toEpochDay()?.let { epoch -> epoch !in state.skipDates } == true
+        } ?: 0
+        val canConfirmFromTop = !state.isImporting && state.startDateValid &&
+            keptEntriesForTopButton > 0
+        Scaffold(
             modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background,
-        ) {
-            val previewVisible = success == null && !state.isParsing &&
-                state.template != null && state.scheduled != null
-            Scaffold(
-                modifier = Modifier.fillMaxSize(),
-                contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                topBar = {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding(),
                     ) {
-                        Column(
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .statusBarsPadding(),
+                                .padding(start = 4.dp, top = 4.dp, end = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 4.dp, top = 4.dp, end = 8.dp, bottom = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                            IconButton(
+                                onClick = onDismiss,
+                                enabled = !state.isImporting,
                             ) {
-                                IconButton(
-                                    onClick = onDismiss,
-                                    enabled = !state.isImporting,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                        contentDescription = stringResource(R.string.back),
-                                    )
-                                }
-                                Text(
-                                    text = stringResource(R.string.plan_import_title),
-                                    modifier = Modifier.weight(1f),
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = stringResource(R.string.back),
                                 )
-                                if (state.template != null && state.success == null && !state.isParsing) {
-                                    TextButton(
-                                        onClick = { filePicker.launch(arrayOf("*/*")) },
-                                        enabled = !state.isImporting,
-                                    ) {
-                                        Text(stringResource(R.string.plan_import_choose_again))
-                                    }
+                            }
+                            Text(
+                                text = stringResource(R.string.plan_import_title),
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (previewVisible) {
+                                TextButton(
+                                    onClick = { filePicker.launch(arrayOf("*/*")) },
+                                    enabled = !state.isImporting,
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                                ) {
+                                    Text(stringResource(R.string.plan_import_choose_again_short))
+                                }
+                                TextButton(
+                                    onClick = viewModel::confirmImport,
+                                    enabled = canConfirmFromTop,
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                                ) {
+                                    Text(stringResource(R.string.plan_import_confirm_top_button))
                                 }
                             }
-                            HorizontalDivider()
                         }
+                        HorizontalDivider()
                     }
-                },
-                bottomBar = {
-                    if (previewVisible) {
-                        PlanImportConfirmBar(
-                            state = state,
-                            onConfirm = viewModel::confirmImport,
-                        )
-                    }
-                },
-            ) { innerPadding ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
-                ) {
-                    when {
-                        success != null -> PlanImportSuccessContent(
-                            success = success,
-                            onDone = onDismiss,
-                        )
-                        state.isParsing -> PlanImportLoadingContent()
-                        state.template == null || state.scheduled == null -> PlanChooseFileContent(
-                            error = state.error,
-                            onPickFile = { filePicker.launch(arrayOf("*/*")) },
-                            onDismissError = viewModel::clearError,
-                        )
-                        else -> PlanImportPreviewContent(
-                            state = state,
-                            onStartDateChange = viewModel::updateStartDateText,
-                            onUseToday = { viewModel.updateStartDateText(LocalDate.now().toString()) },
-                            onToggleSkipDate = viewModel::toggleSkipDate,
-                            onToggleWeekdaySkip = viewModel::toggleWeekdaySkip,
-                            onModeChange = viewModel::setMode,
-                        )
-                    }
+                }
+            },
+            bottomBar = {
+                if (previewVisible) {
+                    PlanImportConfirmBar(
+                        state = state,
+                        onConfirm = viewModel::confirmImport,
+                    )
+                }
+            },
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                when {
+                    success != null -> PlanImportSuccessContent(
+                        success = success,
+                        onDone = onDismiss,
+                    )
+                    state.isParsing -> PlanImportLoadingContent()
+                    state.template == null || state.scheduled == null -> PlanChooseFileContent(
+                        error = state.error,
+                        onPickFile = { filePicker.launch(arrayOf("*/*")) },
+                        onDismissError = viewModel::clearError,
+                    )
+                    else -> PlanImportPreviewContent(
+                        state = state,
+                        onStartDateChange = viewModel::updateStartDateText,
+                        onUseToday = { viewModel.updateStartDateText(LocalDate.now().toString()) },
+                        onToggleSkipDate = viewModel::toggleSkipDate,
+                        onToggleWeekdaySkip = viewModel::toggleWeekdaySkip,
+                        onModeChange = viewModel::setMode,
+                    )
                 }
             }
         }
@@ -530,7 +540,7 @@ private fun PlanImportConfirmBar(
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .imePadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
         ) {
             state.error?.let { message ->
                 Text(
@@ -556,7 +566,7 @@ private fun PlanImportConfirmBar(
                 enabled = !state.isImporting && state.startDateValid && keptEntries > 0,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 52.dp),
+                    .heightIn(min = 56.dp),
             ) {
                 if (state.isImporting) {
                     CircularProgressIndicator(

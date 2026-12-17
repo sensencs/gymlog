@@ -34,6 +34,7 @@ import com.example.gymlog.ui.calendar.CalendarViewModel
 @Composable
 fun TodayWorkoutDetailScreen(
     openPickerOnStart: Boolean,
+    onImportPlan: () -> Unit,
     onBack: () -> Unit,
     viewModel: CalendarViewModel = viewModel(key = "today-workout"),
 ) {
@@ -72,6 +73,7 @@ fun TodayWorkoutDetailScreen(
             viewModel = viewModel,
             showCalendarGrid = false,
             openPickerOnStart = openPickerOnStart,
+            onImportPlan = onImportPlan,
         )
     }
 }

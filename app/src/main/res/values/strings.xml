@@ -336,7 +336,9 @@
     <string name="plan_import_notes_title">计划规则/备注预览</string>
     <string name="plan_import_confirm_summary">将导入 %1$d 个训练日 · %2$d 个动作目标（已跳过 %3$d 天）</string>
     <string name="plan_import_confirm_button">确认导入</string>
-    <string name="plan_import_confirm_button_summary">确认导入（%1$d天/%2$d目标）</string>
+    <string name="plan_import_confirm_button_summary">确认导入（%1$d个训练日 / %2$d个动作目标）</string>
+    <string name="plan_import_confirm_top_button">确认导入</string>
+    <string name="plan_import_choose_again_short">重选</string>
     <string name="plan_import_success_title">导入成功</string>
     <string name="plan_import_success_summary">已排入 %1$d 个训练日 · %2$d 个动作目标 · 预计 %3$d 组</string>
     <string name="plan_import_success_skipped">已跳过 %1$d 天</string>
