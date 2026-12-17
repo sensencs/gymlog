@@ -36,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.gymlog.R
 import com.example.gymlog.ui.calendar.CalendarScreen
+import com.example.gymlog.ui.calendar.DayWorkoutDetailScreen
 import com.example.gymlog.ui.ai.AiAnalysisScreen
 import com.example.gymlog.ui.ai.AiChatScreen
 import com.example.gymlog.ui.diet.DietScreen
@@ -48,6 +49,7 @@ import com.example.gymlog.ui.settings.SettingsScreen
 import com.example.gymlog.ui.stats.StatsScreen
 import com.example.gymlog.ui.timer.RestTimerScreen
 import com.example.gymlog.ui.timer.RestTimerViewModel
+import java.time.LocalDate
 
 private enum class GymLogTab(@StringRes val labelRes: Int, val icon: ImageVector) {
     Home(R.string.tab_home, Icons.Filled.Home),
@@ -69,6 +71,7 @@ fun GymLogApp() {
     var userProfileVisible by rememberSaveable { mutableStateOf(false) }
     var aiAnalysisVisible by rememberSaveable { mutableStateOf(false) }
     var aiLegacyToolsVisible by rememberSaveable { mutableStateOf(false) }
+    var calendarDetailEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
     val context = LocalContext.current
     viewModel<AppStartupViewModel>()
     val timerViewModel: RestTimerViewModel = viewModel()
@@ -158,6 +161,13 @@ fun GymLogApp() {
                     openPickerOnStart = false
                 },
             )
+        } else if (calendarDetailEpochDay != null) {
+            DayWorkoutDetailScreen(
+                date = LocalDate.ofEpochDay(calendarDetailEpochDay!!),
+                onImportPlan = { planImportVisible = true },
+                onOpenExerciseLibrary = { exerciseLibraryVisible = true },
+                onBack = { calendarDetailEpochDay = null },
+            )
         } else {
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
@@ -194,6 +204,13 @@ fun GymLogApp() {
                         modifier = Modifier.padding(innerPadding),
                         onImportPlan = { planImportVisible = true },
                         onOpenExerciseLibrary = { exerciseLibraryVisible = true },
+                        onOpenDayDetail = { date ->
+                            calendarDetailEpochDay = date.toEpochDay()
+                        },
+                        onOpenStats = {
+                            selectedTabIndex = GymLogTab.Stats.ordinal
+                        },
+                        onOpenSettings = { settingsVisible = true },
                     )
                     GymLogTab.Stats -> StatsScreen(Modifier.padding(innerPadding))
                 }

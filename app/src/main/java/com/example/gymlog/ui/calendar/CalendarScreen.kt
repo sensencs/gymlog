@@ -80,6 +80,7 @@ import com.example.gymlog.data.local.shownName
 import com.example.gymlog.data.local.WorkoutSetEntity
 import com.example.gymlog.ui.components.ExerciseGifPreviewDialog
 import com.example.gymlog.ui.components.ExerciseThumbnail
+import com.example.gymlog.ui.StatsIcon
 import com.example.gymlog.ui.timer.RestTimerViewModel
 import java.time.LocalDate
 import java.time.YearMonth
@@ -91,7 +92,7 @@ private val DoneDotBlue = Color(0xFF2F80ED)
 /** 打勾时只用于右侧对号按钮的绿色高亮，不影响重量/次数/组号等其它字段。 */
 private val DoneCheckGreen = Color(0xFF2EAD5B)
 private val PlanMarkerBlue = Color(0xFF2F80ED)
-private const val DAY_CELL_ASPECT = 0.82f
+private const val DAY_CELL_ASPECT = 0.64f
 
 @Composable
 fun CalendarScreen(
@@ -102,6 +103,9 @@ fun CalendarScreen(
     openPickerOnStart: Boolean = false,
     onImportPlan: () -> Unit = {},
     onOpenExerciseLibrary: () -> Unit = {},
+    onOpenDayDetail: ((LocalDate) -> Unit)? = null,
+    onOpenStats: (() -> Unit)? = null,
+    onOpenSettings: (() -> Unit)? = null,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -146,6 +150,8 @@ fun CalendarScreen(
                         month = uiState.visibleMonth,
                         onPrevious = viewModel::showPreviousMonth,
                         onNext = viewModel::showNextMonth,
+                        onOpenStats = onOpenStats,
+                        onOpenSettings = onOpenSettings,
                     )
                 }
                 item(key = "weekday-header") {
@@ -154,19 +160,24 @@ fun CalendarScreen(
                 item(key = "month-grid") {
                     MonthGrid(
                         month = uiState.visibleMonth,
-                        selectedDate = uiState.selectedDate,
+                        selectedDate = if (showCalendarGrid) null else uiState.selectedDate,
                         today = today,
                         dayVolumes = uiState.dayVolumes,
+                        daySummaries = uiState.daySummaries,
                         plannedDates = uiState.plannedDates,
                         restDays = uiState.restDays,
-                        onSelectDate = viewModel::selectDate,
+                        onSelectDate = { date ->
+                            if (showCalendarGrid && onOpenDayDetail != null) {
+                                onOpenDayDetail(date)
+                            } else {
+                                viewModel.selectDate(date)
+                            }
+                        },
                     )
-                }
-                item(key = "calendar-divider") {
-                    HorizontalDivider(modifier = Modifier.padding(top = 6.dp))
                 }
             }
 
+            if (!showCalendarGrid) {
             val selectedDate = uiState.selectedDate
             if (selectedDate == null) {
                 item(key = "select-date-hint") {
@@ -351,9 +362,10 @@ fun CalendarScreen(
                     )
                 }
             }
+            }
         }
 
-        if (uiState.selectedDate != null) {
+        if (!showCalendarGrid && uiState.selectedDate != null) {
             ExtendedFloatingActionButton(
                 onClick = {
                     replacingGroup = null
@@ -638,6 +650,8 @@ private fun MonthHeader(
     month: YearMonth,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
+    onOpenStats: (() -> Unit)? = null,
+    onOpenSettings: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -663,6 +677,22 @@ private fun MonthHeader(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = stringResource(R.string.next_month),
             )
+        }
+        if (onOpenStats != null) {
+            IconButton(onClick = onOpenStats) {
+                Icon(
+                    imageVector = StatsIcon,
+                    contentDescription = stringResource(R.string.tab_stats),
+                )
+            }
+        }
+        if (onOpenSettings != null) {
+            IconButton(onClick = onOpenSettings) {
+                Icon(
+                    imageVector = Icons.Filled.Settings,
+                    contentDescription = stringResource(R.string.tab_settings),
+                )
+            }
         }
     }
 }
@@ -692,6 +722,7 @@ private fun MonthGrid(
     selectedDate: LocalDate?,
     today: LocalDate,
     dayVolumes: Map<LocalDate, Double>,
+    daySummaries: Map<LocalDate, String>,
     plannedDates: Set<LocalDate>,
     restDays: Map<LocalDate, RestDayEntity>,
     onSelectDate: (LocalDate) -> Unit,
@@ -717,6 +748,7 @@ private fun MonthGrid(
                             isSelected = date == selectedDate,
                             isToday = date == today,
                             totalVolume = dayVolumes[date],
+                            summary = daySummaries[date],
                             hasPlan = date in plannedDates,
                             restDay = restDays[date],
                             onClick = { onSelectDate(date) },
@@ -741,106 +773,142 @@ private fun DayCell(
     isSelected: Boolean,
     isToday: Boolean,
     totalVolume: Double?,
+    summary: String?,
     hasPlan: Boolean,
     restDay: RestDayEntity?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val background = when {
-        isSelected -> MaterialTheme.colorScheme.primary
-        isToday -> MaterialTheme.colorScheme.primaryContainer
-        else -> Color.Transparent
-    }
-    val contentColor = when {
-        isSelected -> MaterialTheme.colorScheme.onPrimary
-        isToday -> MaterialTheme.colorScheme.onPrimaryContainer
-        else -> MaterialTheme.colorScheme.onSurface
-    }
-
+    val cellBackground = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent
+    val contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
     Box(
         modifier = modifier
             .aspectRatio(DAY_CELL_ASPECT)
             .padding(2.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(background)
+            .background(cellBackground)
             .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.TopCenter,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 2.dp, top = 3.dp, end = 2.dp, bottom = 3.dp),
+                .padding(horizontal = 2.dp, vertical = 3.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(22.dp),
+                    .height(24.dp),
             ) {
-                Text(
-                    text = date.dayOfMonth.toString(),
-                    modifier = Modifier.align(Alignment.Center),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (isSelected || isToday || hasPlan) FontWeight.Bold else FontWeight.Normal,
-                    color = contentColor,
-                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(
+                            when {
+                                isToday -> MaterialTheme.colorScheme.primary
+                                else -> Color.Transparent
+                            },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = date.dayOfMonth.toString(),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = if (isSelected || isToday || hasPlan) FontWeight.Bold else FontWeight.Normal,
+                        color = when {
+                            isToday -> MaterialTheme.colorScheme.onPrimary
+                            else -> contentColor
+                        },
+                    )
+                }
                 if (hasPlan) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(3.dp))
                             .background(if (isSelected) Color.White.copy(alpha = 0.9f) else PlanMarkerBlue)
-                            .padding(horizontal = 3.dp, vertical = 0.5.dp),
+                            .padding(horizontal = 2.dp, vertical = 0.5.dp),
                     ) {
                         Text(
                             text = stringResource(R.string.plan_marker_short),
-                            fontSize = 8.sp,
-                            lineHeight = 9.sp,
+                            fontSize = 7.sp,
+                            lineHeight = 8.sp,
                             color = if (isSelected) MaterialTheme.colorScheme.primary else Color.White,
                         )
                     }
                 }
             }
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(1.dp),
-            ) {
-                if (totalVolume != null) {
+            if (totalVolume != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(
+                            if (isSelected) Color.White.copy(alpha = 0.9f) else MaterialTheme.colorScheme.primary,
+                        )
+                        .padding(vertical = 1.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Text(
                         text = stringResource(R.string.day_cell_volume, formatAmount(totalVolume)),
+                        fontSize = 8.sp,
+                        lineHeight = 10.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimary,
+                    )
+                }
+            }
+            val summaryText = summary
+            if (summaryText != null) {
+                Spacer(Modifier.height(2.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
+                        .padding(horizontal = 2.dp, vertical = 1.dp),
+                ) {
+                    Text(
+                        text = summaryText,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, lineHeight = 10.sp),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            } else if (restDay != null) {
+                Spacer(Modifier.height(2.dp))
+                val restColor = restColorFromHex(restDay.colorHex)
+                val restContent = if (restColor.luminance() > 0.52f) Color.Black else Color.White
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(restColor)
+                        .padding(horizontal = 4.dp, vertical = 0.5.dp),
+                ) {
+                    Text(
+                        text = restDayShortLabel(restDay.reason),
                         fontSize = 8.sp,
                         lineHeight = 9.sp,
                         maxLines = 1,
                         softWrap = false,
-                        overflow = TextOverflow.Clip,
-                        color = contentColor.copy(alpha = 0.9f),
+                        color = restContent,
                     )
-                }
-                if (restDay != null) {
-                    val restColor = restColorFromHex(restDay.colorHex)
-                    val restContent = if (restColor.luminance() > 0.52f) Color.Black else Color.White
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(restColor)
-                            .padding(horizontal = 4.dp, vertical = 0.5.dp),
-                    ) {
-                        Text(
-                            text = restDayShortLabel(restDay.reason),
-                            fontSize = 8.sp,
-                            lineHeight = 9.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                            color = restContent,
-                        )
-                    }
                 }
             }
         }
     }
 }
 
+@Composable
 private fun restDayShortLabel(reason: String): String {
     val trimmed = reason.trim()
     return if (trimmed.length <= 3) trimmed else trimmed.take(2) + "…"

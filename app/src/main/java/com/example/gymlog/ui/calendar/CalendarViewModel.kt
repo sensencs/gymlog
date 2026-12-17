@@ -15,6 +15,7 @@ import com.example.gymlog.data.local.RestDayEntity
 import com.example.gymlog.data.local.SetType
 import com.example.gymlog.data.local.TrainingPlanEntity
 import com.example.gymlog.data.local.WorkoutSetEntity
+import com.example.gymlog.data.local.shownName
 import com.example.gymlog.data.plan.PlanTextParsing
 import com.example.gymlog.timer.RestTimerStarter
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +37,27 @@ data class ExerciseGroup(
     val actionOrder: Int = Int.MAX_VALUE,
     val formalVolume: Double = 0.0,
 )
+
+/** 日历格摘要：有记录的日期优先显示当天标题，否则显示去重后的动作名摘要。 */
+internal fun summarizeCalendarDays(
+    month: YearMonth,
+    records: List<WorkoutSetEntity>,
+    exercises: List<ExerciseEntity>,
+    titles: List<DayTitleEntity>,
+): Map<LocalDate, String> {
+    val libraryById = exercises.associateBy { it.id }
+    val titlesByDate = titles.associateBy { it.date }
+    return records
+        .filter { YearMonth.from(LocalDate.ofEpochDay(it.date)) == month }
+        .groupBy { LocalDate.ofEpochDay(it.date) }
+        .mapValues { (date, setsForDay) ->
+            val title = titlesByDate[date.toEpochDay()]?.title?.takeIf { it.isNotBlank() }
+            val actionNames = setsForDay
+                .map { libraryById[it.exerciseId]?.shownName ?: it.exerciseName }
+                .distinct()
+            title ?: actionNames.joinToString(" · ")
+        }
+}
 
 data class ExerciseHistorySummary(
     val totalSets: Int,
@@ -66,6 +88,7 @@ data class CalendarUiState(
     val visibleMonth: YearMonth = YearMonth.now(),
     val selectedDate: LocalDate? = LocalDate.now(),
     val dayVolumes: Map<LocalDate, Double> = emptyMap(),
+    val daySummaries: Map<LocalDate, String> = emptyMap(),
     val selectedGroups: List<ExerciseGroup> = emptyList(),
     val selectedTitle: String? = null,
     val exercises: List<ExerciseEntity> = emptyList(),
@@ -196,6 +219,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                     .filter { it.setType == SetType.DEFAULT }
                     .sumOf { it.weightKg * it.reps }
             }
+        val daySummaries = summarizeCalendarDays(month, records, content.exercises, content.titles)
 
         val selectedGroups = if (date == null) {
             emptyList()
@@ -341,6 +365,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
             visibleMonth = month,
             selectedDate = date,
             dayVolumes = dayVolumes,
+            daySummaries = daySummaries,
             selectedGroups = selectedGroups,
             selectedTitle = selectedTitle,
             exercises = content.exercises,
