@@ -4,13 +4,11 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.gymlog.data.ExerciseRepository
-import com.example.gymlog.data.TrainingPlanRepository
-import com.example.gymlog.data.WorkoutRepository
+import com.example.gymlog.data.GymLogRepositories
 import com.example.gymlog.data.local.DayTitleEntity
 import com.example.gymlog.data.local.ExerciseDaySettingEntity
 import com.example.gymlog.data.local.ExerciseEntity
 import com.example.gymlog.data.local.ExerciseRecordType
-import com.example.gymlog.data.local.GymLogDatabase
 import com.example.gymlog.data.local.PlanDayEntity
 import com.example.gymlog.data.local.PlanEntryEntity
 import com.example.gymlog.data.local.RestDayEntity
@@ -92,15 +90,11 @@ private data class CalendarPlanContent(
 )
 
 class CalendarViewModel(application: Application) : AndroidViewModel(application) {
-    private val database = GymLogDatabase.getInstance(application)
-    private val exerciseRepository = ExerciseRepository(
-        context = application.applicationContext,
-        dao = database.exerciseDao(),
-    )
-    private val workoutRepository = WorkoutRepository(database)
-    private val trainingPlanRepository = TrainingPlanRepository(database)
-    private val dayTitleDao = database.dayTitleDao()
-    private val daySettingDao = database.exerciseDaySettingDao()
+    private val exerciseRepository = GymLogRepositories.exercise(application)
+    private val workoutRepository = GymLogRepositories.workout(application)
+    private val trainingPlanRepository = GymLogRepositories.trainingPlan(application)
+    private val dayTitleRepository = GymLogRepositories.dayTitle(application)
+    private val daySettingRepository = GymLogRepositories.exerciseDaySettings(application)
 
     private val visibleMonth = MutableStateFlow(YearMonth.now())
     private val selectedDate = MutableStateFlow<LocalDate?>(LocalDate.now())
@@ -122,8 +116,8 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     private val baseContentFlow = combine(
         workoutRepository.records,
         exerciseRepository.exercises,
-        dayTitleDao.observeAll(),
-        daySettingDao.observeAll(),
+        dayTitleRepository.all,
+        daySettingRepository.all,
     ) { records, exercises, titles, settings ->
         CalendarBaseContent(records, exercises, titles, settings)
     }
@@ -402,11 +396,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     fun setDayTitle(date: LocalDate, title: String) {
         val trimmed = title.trim()
         viewModelScope.launch(Dispatchers.IO) {
-            if (trimmed.isEmpty()) {
-                dayTitleDao.deleteByDate(date.toEpochDay())
-            } else {
-                dayTitleDao.upsert(DayTitleEntity(date.toEpochDay(), trimmed))
-            }
+            dayTitleRepository.upsert(date.toEpochDay(), trimmed)
         }
     }
 

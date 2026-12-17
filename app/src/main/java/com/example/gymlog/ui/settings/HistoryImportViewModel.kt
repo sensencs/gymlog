@@ -5,12 +5,11 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.gymlog.data.HistoryBackupRepository
+import com.example.gymlog.data.GymLogRepositories
 import com.example.gymlog.data.HistoryCsvParser
 import com.example.gymlog.data.HistoryImportMode
 import com.example.gymlog.data.HistoryImportSummary
 import com.example.gymlog.data.ParsedHistoryCsv
-import com.example.gymlog.data.local.GymLogDatabase
 import com.example.gymlog.data.plan.CsvWorkbookReader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +33,7 @@ data class HistoryImportUiState(
 
 class HistoryImportViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
-    private val repository = HistoryBackupRepository(GymLogDatabase.getInstance(application))
+    private val repository = GymLogRepositories.historyBackup(application)
     private val _state = MutableStateFlow(HistoryImportUiState())
     val state: StateFlow<HistoryImportUiState> = _state.asStateFlow()
     private var loadJob: Job? = null

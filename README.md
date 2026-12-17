@@ -5,7 +5,7 @@
 ## 当前进度
 
 - 包名：`com.example.gymlog`
-- 版本：`0.5.2`（versionCode 8），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
+- 版本：`0.6.0`（versionCode 9），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
 - 底部导航：**主页**、**日历**、**动作库**、**统计** 四个 Tab；设置从主页右上角齿轮进入独立全屏页面（带返回）
 - **主页**（默认首页）：
   - 顶部横版「今日训练项目」卡片：显示今天动作名称、动作数、已完成/总组数、正式容量；点击进入今天训练详情页
@@ -80,7 +80,7 @@
   - 自定义理由最多 10 条，显示「自定义」后缀，可新增和管理删除；保存在 SharedPreferences
   - 日期默认当前选中日期可修改；色板 + 更多颜色 + 输入十六进制色值（如 #51782B）
   - 保存后日历格子显示带颜色的休息标签；点该天显示休息理由、可编辑/删除休息日（带确认），不再显示无安排
-- **Room 数据库 v8**：保留 v7 全部表；`plan_entries` 新增 `exerciseId`（可空，匹配到的动作库 id）；新增 `exercise_alias_mappings`（aliasKey 主键、aliasName、exerciseId、updatedAt）保存手动别名映射。迁移链 1→2→…→7→8；v7→v8 仅 ALTER 新增列 + 创建别名表 + 对已有计划条目做保守同名回填，不清空旧数据，不修改 `workout_sets`
+- **Room 数据库 v9**：保留 v8 全部表；新增 `diet_record`（id/date/mealType/foodName/amount/calories/note，独立于训练记录表）与 `exercise_alias`（id/exerciseId/aliasName/normalizedName/source/isPrimary/createdAt，唯一 normalizedName）；迁移链 1→2→…→7→8→9；v8→v9 只新建两表及索引并把旧手动计划映射复制到 `exercise_alias`，不清空任何旧数据、不修改 `workout_sets`。架构约定、Repository 接口与文件职责见 `docs/ARCHITECTURE.md`
 - 技术栈：Kotlin 2.0.21、Jetpack Compose（BOM 2024.12.01）、Room 2.7.2 + KSP、Coil 2.7.0（coil-compose + coil-gif）、AGP 8.7.3、Gradle 8.11.1
 
 ## 环境

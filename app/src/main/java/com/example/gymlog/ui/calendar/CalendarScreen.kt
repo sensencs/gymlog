@@ -76,9 +76,9 @@ import com.example.gymlog.data.local.PlanEntryEntity
 import com.example.gymlog.data.local.RestDayEntity
 import com.example.gymlog.data.local.SetType
 import com.example.gymlog.data.local.WorkoutSetEntity
-import com.example.gymlog.timer.RestTimerController
 import com.example.gymlog.ui.components.ExerciseGifPreviewDialog
 import com.example.gymlog.ui.components.ExerciseThumbnail
+import com.example.gymlog.ui.timer.RestTimerViewModel
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
@@ -93,6 +93,7 @@ private const val DAY_CELL_ASPECT = 0.82f
 fun CalendarScreen(
     modifier: Modifier = Modifier,
     viewModel: CalendarViewModel = viewModel(),
+    timerViewModel: RestTimerViewModel = viewModel(),
     showCalendarGrid: Boolean = true,
     openPickerOnStart: Boolean = false,
     onImportPlan: () -> Unit = {},
@@ -149,12 +150,7 @@ fun CalendarScreen(
     }.joinToString("\n\n")
 
     fun startRestTimer(restSecondsOverride: Int? = null) {
-        RestTimerController.start(
-            context = context,
-            seconds = restSecondsOverride ?: GymLogSettings.restSeconds(context),
-            vibrationEnabled = GymLogSettings.vibrationEnabled(context),
-            soundEnabled = GymLogSettings.soundEnabled(context),
-        )
+        timerViewModel.start(restSecondsOverride)
     }
 
     Box(modifier = modifier.fillMaxSize()) {

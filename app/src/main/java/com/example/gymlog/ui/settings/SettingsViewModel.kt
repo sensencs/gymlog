@@ -9,8 +9,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.gymlog.data.CsvExporter
-import com.example.gymlog.data.WorkoutRepository
-import com.example.gymlog.data.local.GymLogDatabase
+import com.example.gymlog.data.GymLogRepositories
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -20,7 +19,7 @@ import java.time.format.DateTimeFormatter
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
-    private val repository = WorkoutRepository(GymLogDatabase.getInstance(application))
+    private val repository = GymLogRepositories.workout(application)
 
     /** 读取全部记录生成 CSV，并直接写入系统剪贴板。 */
     fun copyCsvToClipboard(onResult: (Result<Unit>) -> Unit) {

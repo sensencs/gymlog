@@ -13,12 +13,12 @@ import kotlinx.coroutines.flow.asStateFlow
  * 进程内的休息倒计时状态。真正的计时、通知和悬浮窗由前台服务 RestTimerService 持有，
  * 所以 Activity 被关闭/进入后台后倒计时仍然继续。
  */
-object RestTimerController {
+object RestTimerController : RestTimerStateSource {
     private const val MIN_SECONDS = 1
     private const val MAX_SECONDS = 3600
 
     private val _state = MutableStateFlow(RestTimerState())
-    val state: StateFlow<RestTimerState> = _state.asStateFlow()
+    override val state: StateFlow<RestTimerState> = _state.asStateFlow()
 
     fun start(
         context: Context,

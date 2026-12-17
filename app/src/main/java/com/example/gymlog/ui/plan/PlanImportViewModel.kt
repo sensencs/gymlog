@@ -4,8 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.gymlog.data.TrainingPlanRepository
-import com.example.gymlog.data.local.GymLogDatabase
+import com.example.gymlog.data.GymLogRepositories
 import com.example.gymlog.data.local.ExerciseEntity
 import com.example.gymlog.data.plan.ExerciseNameMatcher
 import com.example.gymlog.data.plan.PlanEntryDraft
@@ -53,7 +52,7 @@ data class PlanImportUiState(
 )
 
 class PlanImportViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository = TrainingPlanRepository(GymLogDatabase.getInstance(application))
+    private val repository = GymLogRepositories.trainingPlan(application)
     private val _state = MutableStateFlow(PlanImportUiState())
     val state: StateFlow<PlanImportUiState> = _state.asStateFlow()
     private var loadJob: Job? = null

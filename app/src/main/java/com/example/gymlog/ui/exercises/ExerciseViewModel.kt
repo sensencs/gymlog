@@ -3,9 +3,8 @@ package com.example.gymlog.ui.exercises
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.gymlog.data.ExerciseRepository
+import com.example.gymlog.data.GymLogRepositories
 import com.example.gymlog.data.local.ExerciseEntity
-import com.example.gymlog.data.local.GymLogDatabase
 import com.example.gymlog.data.matchesExerciseTokens
 import com.example.gymlog.data.tokenizeExerciseQuery
 import kotlinx.coroutines.Dispatchers
@@ -25,10 +24,7 @@ data class ExerciseUiState(
 )
 
 class ExerciseViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository = ExerciseRepository(
-        context = application.applicationContext,
-        dao = GymLogDatabase.getInstance(application).exerciseDao(),
-    )
+    private val repository = GymLogRepositories.exercise(application)
 
     private val query = MutableStateFlow("")
     private val seeding = MutableStateFlow(true)

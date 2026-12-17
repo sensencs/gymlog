@@ -33,10 +33,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.gymlog.R
-import com.example.gymlog.data.TrainingPlanRepository
-import com.example.gymlog.data.local.GymLogDatabase
-import com.example.gymlog.timer.RestTimerController
 import com.example.gymlog.ui.calendar.CalendarScreen
 import com.example.gymlog.ui.exercises.ExerciseLibraryScreen
 import com.example.gymlog.ui.home.HomeScreen
@@ -45,6 +43,7 @@ import com.example.gymlog.ui.plan.PlanImportScreen
 import com.example.gymlog.ui.settings.SettingsScreen
 import com.example.gymlog.ui.stats.StatsScreen
 import com.example.gymlog.ui.timer.RestTimerScreen
+import com.example.gymlog.ui.timer.RestTimerViewModel
 
 private enum class GymLogTab(@StringRes val labelRes: Int, val icon: ImageVector) {
     Home(R.string.tab_home, Icons.Filled.Home),
@@ -63,7 +62,9 @@ fun GymLogApp() {
     var planImportVisible by rememberSaveable { mutableStateOf(false) }
     var settingsVisible by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
-    val timerState by RestTimerController.state.collectAsStateWithLifecycle()
+    viewModel<AppStartupViewModel>()
+    val timerViewModel: RestTimerViewModel = viewModel()
+    val timerState by timerViewModel.uiState.collectAsStateWithLifecycle()
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) {
@@ -80,14 +81,6 @@ fun GymLogApp() {
             ) != PackageManager.PERMISSION_GRANTED
         ) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
-
-    // 升级到 v8 后为旧计划条目补做动作库匹配，不依赖用户先打开日历页。
-    LaunchedEffect(Unit) {
-        runCatching {
-            TrainingPlanRepository(GymLogDatabase.getInstance(context))
-                .matchUnmatchedPlanEntries()
         }
     }
 
@@ -156,17 +149,17 @@ fun GymLogApp() {
         if (timerState.showFullScreen) {
             RestTimerScreen(
                 state = timerState,
-                onAdjust = { delta -> RestTimerController.adjust(delta) },
-                onFinish = { RestTimerController.finish() },
-                onMinimize = { RestTimerController.minimize() },
+                onAdjust = { delta -> timerViewModel.adjust(delta) },
+                onFinish = { timerViewModel.finish() },
+                onMinimize = { timerViewModel.minimize() },
                 onVibrationChanged = { enabled ->
-                    RestTimerController.setVibrationEnabled(context, enabled)
+                    timerViewModel.setVibrationEnabled(enabled)
                 },
                 onSoundChanged = { enabled ->
-                    RestTimerController.setSoundEnabled(context, enabled)
+                    timerViewModel.setSoundEnabled(enabled)
                 },
                 onDurationSelected = { seconds ->
-                    RestTimerController.setDuration(seconds)
+                    timerViewModel.setDuration(seconds)
                 },
             )
         }

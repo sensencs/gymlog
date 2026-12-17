@@ -4,12 +4,10 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.gymlog.data.DateRange
-import com.example.gymlog.data.ExerciseRepository
+import com.example.gymlog.data.GymLogRepositories
 import com.example.gymlog.data.PeriodAggregate
 import com.example.gymlog.data.StatsCalculator
 import com.example.gymlog.data.StatsPeriod
-import com.example.gymlog.data.WorkoutRepository
-import com.example.gymlog.data.local.GymLogDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -29,12 +27,8 @@ data class StatsUiState(
 )
 
 class StatsViewModel(application: Application) : AndroidViewModel(application) {
-    private val database = GymLogDatabase.getInstance(application)
-    private val workoutRepository = WorkoutRepository(database)
-    private val exerciseRepository = ExerciseRepository(
-        context = application.applicationContext,
-        dao = database.exerciseDao(),
-    )
+    private val workoutRepository = GymLogRepositories.workout(application)
+    private val exerciseRepository = GymLogRepositories.exercise(application)
 
     private val today = LocalDate.now()
     private val anchorDateFlow = MutableStateFlow(today)

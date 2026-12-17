@@ -5,11 +5,14 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import com.example.gymlog.timer.RestTimerController
+import androidx.activity.viewModels
 import com.example.gymlog.ui.GymLogApp
 import com.example.gymlog.ui.theme.GymLogTheme
+import com.example.gymlog.ui.timer.RestTimerViewModel
 
 class MainActivity : ComponentActivity() {
+    private val timerViewModel: RestTimerViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         handleCountdownIntent(intent)
@@ -23,13 +26,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        RestTimerController.setAppInForeground(true)
+        timerViewModel.setAppInForeground(true)
     }
 
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) {
-            RestTimerController.setAppInForeground(false)
+            timerViewModel.setAppInForeground(false)
         }
     }
 
@@ -41,7 +44,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleCountdownIntent(intent: Intent?) {
         if (intent?.action == ACTION_OPEN_COUNTDOWN) {
-            RestTimerController.restore()
+            timerViewModel.restore()
             intent.action = null
         }
     }

@@ -56,7 +56,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.gymlog.R
 import com.example.gymlog.data.GymLogSettings
 import com.example.gymlog.data.HomeImageStore
-import com.example.gymlog.timer.RestTimerController
+import com.example.gymlog.ui.timer.RestTimerViewModel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
@@ -69,6 +69,7 @@ fun SettingsScreen(
     onImportPlan: () -> Unit = {},
     onBack: (() -> Unit)? = null,
     viewModel: SettingsViewModel = viewModel(),
+    timerViewModel: RestTimerViewModel = viewModel(),
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -274,7 +275,7 @@ fun SettingsScreen(
                 checked = soundEnabled,
                 onCheckedChange = { checked ->
                     soundEnabled = checked
-                    RestTimerController.setSoundEnabled(context, checked)
+                    timerViewModel.setSoundEnabled(checked)
                 },
             )
         }
@@ -298,7 +299,7 @@ fun SettingsScreen(
                 checked = vibrationEnabled,
                 onCheckedChange = { checked ->
                     vibrationEnabled = checked
-                    RestTimerController.setVibrationEnabled(context, checked)
+                    timerViewModel.setVibrationEnabled(checked)
                 },
             )
         }

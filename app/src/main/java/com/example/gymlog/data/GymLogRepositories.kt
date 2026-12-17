@@ -1,0 +1,40 @@
+package com.example.gymlog.data
+
+import android.content.Context
+import com.example.gymlog.data.local.GymLogDatabase
+import com.example.gymlog.domain.repository.DayTitleRepository
+import com.example.gymlog.domain.repository.DietRepository
+import com.example.gymlog.domain.repository.ExerciseAliasRepository
+import com.example.gymlog.domain.repository.ExerciseDaySettingRepository
+
+/**
+ * 应用内 Repository 组合入口。ViewModel 通过这里获取仓库，不直接接触 Room/DAO。
+ */
+object GymLogRepositories {
+    fun workout(context: Context): WorkoutRepository =
+        WorkoutRepository(database(context))
+
+    fun exercise(context: Context): ExerciseRepository =
+        ExerciseRepository(context.applicationContext, database(context).exerciseDao())
+
+    fun trainingPlan(context: Context): TrainingPlanRepository =
+        TrainingPlanRepository(database(context))
+
+    fun historyBackup(context: Context): HistoryBackupRepository =
+        HistoryBackupRepository(database(context))
+
+    fun dayTitle(context: Context): DayTitleRepository =
+        RoomDayTitleRepository(database(context).dayTitleDao())
+
+    fun exerciseDaySettings(context: Context): ExerciseDaySettingRepository =
+        RoomExerciseDaySettingRepository(database(context).exerciseDaySettingDao())
+
+    fun diet(context: Context): DietRepository =
+        RoomDietRepository(database(context).dietRecordDao())
+
+    fun exerciseAliases(context: Context): ExerciseAliasRepository =
+        RoomExerciseAliasRepository(context.applicationContext, database(context))
+
+    private fun database(context: Context): GymLogDatabase =
+        GymLogDatabase.getInstance(context.applicationContext)
+}

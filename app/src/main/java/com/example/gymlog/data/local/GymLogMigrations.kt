@@ -1,0 +1,67 @@
+package com.example.gymlog.data.local
+
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
+/**
+ * v8 -> v9：只新增独立模块表，不触碰 workout_sets 或已有数据。
+ * - diet_record：饮食记录
+ * - exercise_alias：动作中文别名/训记标准动作名
+ * 同时把旧的计划手动映射复制进 exercise_alias，旧表仍保留以兼容当前计划模块。
+ */
+val MIGRATION_8_9: Migration = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `diet_record` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `date` INTEGER NOT NULL,
+                `mealType` TEXT NOT NULL,
+                `foodName` TEXT NOT NULL,
+                `amount` TEXT NOT NULL,
+                `calories` INTEGER,
+                `note` TEXT
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_diet_record_date` ON `diet_record` (`date`)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_diet_record_date_mealType` " +
+                "ON `diet_record` (`date`, `mealType`)",
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `exercise_alias` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `exerciseId` INTEGER,
+                `aliasName` TEXT NOT NULL,
+                `normalizedName` TEXT NOT NULL,
+                `source` TEXT NOT NULL,
+                `isPrimary` INTEGER NOT NULL,
+                `createdAt` INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_exercise_alias_normalizedName` " +
+                "ON `exercise_alias` (`normalizedName`)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_exercise_alias_exerciseId` ON `exercise_alias` (`exerciseId`)",
+        )
+
+        // 先迁移用户已经手动记住的计划动作别名，来源标记为 MANUAL。
+        db.execSQL(
+            """
+            INSERT OR IGNORE INTO `exercise_alias`
+                (`exerciseId`, `aliasName`, `normalizedName`, `source`, `isPrimary`, `createdAt`)
+            SELECT
+                `exerciseId`, `aliasName`, `aliasKey`, 'MANUAL', 0, `updatedAt`
+            FROM `exercise_alias_mappings`
+            """.trimIndent(),
+        )
+    }
+}

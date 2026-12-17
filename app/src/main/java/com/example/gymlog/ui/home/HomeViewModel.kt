@@ -3,8 +3,7 @@ package com.example.gymlog.ui.home
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.gymlog.data.WorkoutRepository
-import com.example.gymlog.data.local.GymLogDatabase
+import com.example.gymlog.data.GymLogRepositories
 import com.example.gymlog.data.local.SetType
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -30,13 +29,12 @@ data class HomeUiState(
 }
 
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
-    private val database = GymLogDatabase.getInstance(application)
-    private val workoutRepository = WorkoutRepository(database)
-    private val daySettingDao = database.exerciseDaySettingDao()
+    private val workoutRepository = GymLogRepositories.workout(application)
+    private val daySettingRepository = GymLogRepositories.exerciseDaySettings(application)
 
     val uiState: StateFlow<HomeUiState> = combine(
         workoutRepository.records,
-        daySettingDao.observeAll(),
+        daySettingRepository.all,
     ) { records, settings ->
         val today = LocalDate.now().toEpochDay()
         val todaySets = records.filter { it.date == today }
