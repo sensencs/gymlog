@@ -23,8 +23,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WorkoutSessionEntity::class,
         UserProfileEntity::class,
         AiConfigEntity::class,
+        StatsFocusExerciseEntity::class,
     ],
-    version = 13,
+    version = 14,
     exportSchema = false,
 )
 abstract class GymLogDatabase : RoomDatabase() {
@@ -49,6 +50,8 @@ abstract class GymLogDatabase : RoomDatabase() {
     abstract fun userProfileDao(): UserProfileDao
 
     abstract fun aiConfigDao(): AiConfigDao
+
+    abstract fun statsFocusExerciseDao(): StatsFocusExerciseDao
 
     companion object {
         @Volatile
@@ -379,6 +382,7 @@ abstract class GymLogDatabase : RoomDatabase() {
                         MIGRATION_10_11,
                         MIGRATION_11_12,
                         MIGRATION_12_13,
+                        MIGRATION_13_14,
                     )
                     .build()
                     .also { instance = it }

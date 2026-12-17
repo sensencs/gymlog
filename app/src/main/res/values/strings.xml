@@ -566,4 +566,14 @@
     <string name="stats_sessions_days_value">%1$d 次 · %2$d 天</string>
     <string name="stats_muscle_subtitle_new">已完成正式组 · 不含热身</string>
     <string name="stats_best_set_detail_short">最佳组 %1$s kg × %2$d</string>
+    <string name="stats_muscle_legend_primary">主要肌群</string>
+    <string name="stats_muscle_legend_assistance">辅助肌群</string>
+    <string name="stats_muscle_legend_untrained">未训练</string>
+    <string name="stats_focus_add">添加关注</string>
+    <string name="stats_focus_empty">还没有关注动作，点击「添加关注」从动作库选择</string>
+    <string name="stats_focus_dialog_title">添加关注动作</string>
+    <string name="stats_focus_search_label">搜索动作名 / 肌群 / 器械</string>
+    <string name="stats_focus_search_empty">没有匹配的动作</string>
+    <string name="stats_focus_remove">移除关注 %1$s</string>
+    <string name="stats_focus_no_data">当前周期暂无记录</string>
 </resources>

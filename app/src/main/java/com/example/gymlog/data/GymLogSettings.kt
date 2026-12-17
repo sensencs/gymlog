@@ -12,6 +12,7 @@ object GymLogSettings {
     private const val KEY_HOME_IMAGE_PATH = "home_image_path"
     private const val KEY_CUSTOM_REST_REASONS = "custom_rest_reasons"
     private const val KEY_THEME_MODE = "theme_mode"
+    private const val KEY_STATS_FOCUS_INITIALIZED = "stats_focus_initialized"
     private const val PREFS_MEDIA = "gymlog_exercise_media"
     private const val KEY_LOCAL_EXERCISE_IMAGE_PREFIX = "exercise_image_"
 
@@ -28,6 +29,17 @@ object GymLogSettings {
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_THEME_MODE, value)
+            .apply()
+    }
+
+    fun statsFocusInitialized(context: Context): Boolean =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_STATS_FOCUS_INITIALIZED, false)
+
+    fun setStatsFocusInitialized(context: Context, initialized: Boolean) {
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_STATS_FOCUS_INITIALIZED, initialized)
             .apply()
     }
 

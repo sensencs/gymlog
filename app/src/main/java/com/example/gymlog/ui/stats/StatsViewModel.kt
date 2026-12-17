@@ -5,10 +5,14 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.gymlog.data.DateRange
 import com.example.gymlog.data.GymLogRepositories
+import com.example.gymlog.data.GymLogSettings
 import com.example.gymlog.data.PeriodAggregate
 import com.example.gymlog.data.StatsCalculator
 import com.example.gymlog.data.StatsInsightBuilder
 import com.example.gymlog.data.StatsPeriod
+import com.example.gymlog.data.matchesExerciseTokens
+import com.example.gymlog.data.tokenizeExerciseQuery
+import com.example.gymlog.data.ExercisePerformance
 import com.example.gymlog.data.local.ExerciseEntity
 import com.example.gymlog.data.local.WorkoutSessionEntity
 import com.example.gymlog.data.local.WorkoutSetEntity
@@ -53,6 +57,16 @@ data class StatsUiState(
     val trainingMode: StatsTrainingMode = StatsTrainingMode.STRENGTH,
     val muscleFocus: StatsMuscleFocus = StatsMuscleFocus.PRIMARY,
     val performanceMetric: StatsPerformanceMetric = StatsPerformanceMetric.ONE_RM,
+    val focusExercises: List<FocusExerciseUi> = emptyList(),
+    val focusSearchQuery: String = "",
+    val focusSearchResults: List<ExerciseEntity> = emptyList(),
+)
+
+data class FocusExerciseUi(
+    val exerciseId: Long,
+    val exercise: ExerciseEntity,
+    val current: ExercisePerformance?,
+    val previous: ExercisePerformance?,
 )
 
 private data class StatsInputs(
@@ -65,12 +79,19 @@ private data class StatsOptions(
     val trainingMode: StatsTrainingMode,
     val muscleFocus: StatsMuscleFocus,
     val performanceMetric: StatsPerformanceMetric,
+    val focusSearchQuery: String,
+)
+
+private data class StatsPresentation(
+    val options: StatsOptions,
+    val focusIds: List<Long>,
 )
 
 class StatsViewModel(application: Application) : AndroidViewModel(application) {
     private val workoutRepository = GymLogRepositories.workout(application)
     private val exerciseRepository = GymLogRepositories.exercise(application)
     private val sessionRepository = GymLogRepositories.workoutSessions(application)
+    private val statsFocusRepository = GymLogRepositories.statsFocus(application)
 
     private val today = LocalDate.now()
     private val anchorDateFlow = MutableStateFlow(today)
@@ -79,11 +100,24 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
     private val trainingModeFlow = MutableStateFlow(StatsTrainingMode.STRENGTH)
     private val muscleFocusFlow = MutableStateFlow(StatsMuscleFocus.PRIMARY)
     private val performanceMetricFlow = MutableStateFlow(StatsPerformanceMetric.ONE_RM)
+    private val focusSearchQueryFlow = MutableStateFlow("")
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { exerciseRepository.seedIfNeeded() }
+            runCatching { initializeDefaultFocusExercises() }
         }
+    }
+
+    private suspend fun initializeDefaultFocusExercises() {
+        val app = getApplication<Application>()
+        if (GymLogSettings.statsFocusInitialized(app)) return
+        val exercises = exerciseRepository.getAllEnriched()
+        val defaultIds = resolveDefaultFocusExerciseIds(exercises)
+        if (defaultIds.isNotEmpty()) {
+            statsFocusRepository.replaceFocusExercises(defaultIds)
+        }
+        GymLogSettings.setStatsFocusInitialized(app, true)
     }
 
     private val inputsFlow = combine(
@@ -98,8 +132,16 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         trainingModeFlow,
         muscleFocusFlow,
         performanceMetricFlow,
-    ) { trainingMode, muscleFocus, performanceMetric ->
-        StatsOptions(trainingMode, muscleFocus, performanceMetric)
+        focusSearchQueryFlow,
+    ) { trainingMode, muscleFocus, performanceMetric, focusSearchQuery ->
+        StatsOptions(trainingMode, muscleFocus, performanceMetric, focusSearchQuery)
+    }
+
+    private val presentationFlow = combine(
+        optionsFlow,
+        statsFocusRepository.observeFocusExerciseIds(),
+    ) { options, focusIds ->
+        StatsPresentation(options, focusIds)
     }
 
     val uiState: StateFlow<StatsUiState> = combine(
@@ -107,8 +149,8 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         periodFlow,
         customRangeFlow,
         anchorDateFlow,
-        optionsFlow,
-    ) { inputs, period, customRange, anchorDate, options ->
+        presentationFlow,
+    ) { inputs, period, customRange, anchorDate, presentation ->
         val range = StatsCalculator.rangeFor(period, anchorDate, customRange)
         val previousRange = StatsCalculator.previousRange(period, range)
         val current = localize(
@@ -129,9 +171,21 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
             previous = previous,
             libraryExercises = inputs.exercises,
             insightTitle = StatsInsightBuilder.build(current, previous),
-            trainingMode = options.trainingMode,
-            muscleFocus = options.muscleFocus,
-            performanceMetric = options.performanceMetric,
+            trainingMode = presentation.options.trainingMode,
+            muscleFocus = presentation.options.muscleFocus,
+            performanceMetric = presentation.options.performanceMetric,
+            focusExercises = buildFocusExercises(
+                focusIds = presentation.focusIds,
+                exercises = inputs.exercises,
+                current = current,
+                previous = previous,
+            ),
+            focusSearchQuery = presentation.options.focusSearchQuery,
+            focusSearchResults = buildFocusSearchResults(
+                exercises = inputs.exercises,
+                focusIds = presentation.focusIds,
+                query = presentation.options.focusSearchQuery,
+            ),
         )
     }.stateIn(
         scope = viewModelScope,
@@ -164,6 +218,22 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setPerformanceMetric(metric: StatsPerformanceMetric) {
         performanceMetricFlow.value = metric
+    }
+
+    fun updateFocusSearchQuery(query: String) {
+        focusSearchQueryFlow.value = query
+    }
+
+    fun addFocusExercise(exerciseId: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            statsFocusRepository.addFocusExercise(exerciseId)
+        }
+    }
+
+    fun removeFocusExercise(exerciseId: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            statsFocusRepository.removeFocusExercise(exerciseId)
+        }
     }
 
     fun showPreviousPeriod() = shiftPeriod(-1)
@@ -202,4 +272,66 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
             },
         )
     }
+}
+
+private val DEFAULT_FOCUS_CANDIDATES = listOf(
+    listOf("barbell bench squat", "barbell full squat", "barbell squat"),
+    listOf("barbell deadlift"),
+    listOf("barbell bench press"),
+)
+
+/** 默认关注动作：深蹲（杠铃深蹲）、硬拉（杠铃硬拉）、卧推（杠铃卧推）。 */
+internal fun resolveDefaultFocusExerciseIds(exercises: List<ExerciseEntity>): List<Long> =
+    DEFAULT_FOCUS_CANDIDATES.mapNotNull { candidates ->
+        candidates.firstNotNullOfOrNull { candidate ->
+            exercises.firstOrNull { it.name.equals(candidate, ignoreCase = true) }?.id
+        }
+    }.distinct()
+
+private fun buildFocusExercises(
+    focusIds: List<Long>,
+    exercises: List<ExerciseEntity>,
+    current: PeriodAggregate,
+    previous: PeriodAggregate,
+): List<FocusExerciseUi> {
+    val libraryById = exercises.associateBy { it.id }
+    val currentById = current.exercises.associateBy { it.exerciseId }
+    val previousById = previous.exercises.associateBy { it.exerciseId }
+    return focusIds.mapNotNull { id ->
+        libraryById[id]?.let { exercise ->
+            FocusExerciseUi(
+                exerciseId = id,
+                exercise = exercise,
+                current = currentById[id],
+                previous = previousById[id],
+            )
+        }
+    }
+}
+
+private fun buildFocusSearchResults(
+    exercises: List<ExerciseEntity>,
+    focusIds: List<Long>,
+    query: String,
+): List<ExerciseEntity> {
+    val tokens = tokenizeExerciseQuery(query)
+    val focusSet = focusIds.toSet()
+    val trimmedQuery = query.trim()
+    return exercises.asSequence()
+        .filter { it.id !in focusSet && it.matchesExerciseTokens(tokens) }
+        .sortedWith(
+            compareBy<ExerciseEntity> {
+                if (
+                    tokens.isEmpty() ||
+                    it.shownName.contains(trimmedQuery, ignoreCase = true) ||
+                    it.name.contains(trimmedQuery, ignoreCase = true)
+                ) {
+                    0
+                } else {
+                    1
+                }
+            }.thenBy { it.shownName },
+        )
+        .take(40)
+        .toList()
 }

@@ -5,7 +5,7 @@
 ## 当前进度
 
 - 包名：`com.example.gymlog`
-- 版本：`0.17.1`（versionCode 28），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
+- 版本：`0.18.0`（versionCode 29），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
 - 底部导航：**主页**、**日历**、**统计** 三个 Tab，使用 `HorizontalPager` 支持主页面左右滑动切换且与底部选中状态双向同步；设置从主页右上角齿轮进入独立全屏页面（带返回）；动作库页面保留，可从设置「动作库管理」或添加/更换动作选择器底部「动作库管理」进入
 - 二级页面（设置、用户信息、AI 对话/兜底工具、饮食、动作库、训练计划导入、今日详情、日历某天详情等）由 `SwipeBackContainer` 支持横向滑动/边缘滑动调用同一返回回调，并在容器内注册 `BackHandler` 使系统返回手势/返回键也走同一个 `onBack`（页面内部更具体的 `BackHandler` 优先）；主 Tab 内横滑只切 Tab，不使用返回手势容器；根 Tab 页面注册根 `BackHandler`：非首页返回首页、首页忽略（不 `finish()` Activity、不退出 App），避免边缘右滑或系统返回手势误杀任务栈；代码中没有误调用 `Activity.finish()`
 - **主页**（默认首页）：
@@ -50,8 +50,8 @@
   - 顶部力量/自重为下划线标签切换；周期为统一分段条 + 居中周期标题（年份/年月/季度/周）与 `yyyy-MM-dd — yyyy-MM-dd` 日期范围；评价卡按截图改为上下堆叠：当前日均大字绿色进度条 + 对比周期大号灰色进度条、各自日期区间与「日均变化 +x%」
   - 四个指标卡：带主题绿色图标，训练容量、训练次数·天数（`X 次 · Y 天`）、训练时长（分钟）、完成组数，均带较上一周期变化百分比；`PeriodAggregate.trainingSessions` 补充训练次数
   - 容量趋势卡：顶部当前周期绿色总值 / 对比周期灰色总值 + 日期范围 + Compose Canvas 自绘双折线（绿色当前、灰色对比，含数据点），展示两周期总容量与变化百分比，无第三方图表库
-  - 肌群训练分布卡：主要训练 / 辅助参与切换；Canvas 自绘简化正面/背面人体肌群色块（按主题 primary 强度着色），「未训练→多」颜色图例，下方按大肌群 / 小肌群分组显示正式组数进度条
-  - 动作表现卡：1RM 预估 / 最大重量切换；动作采用双列紧凑卡片，显示缩略图、名称、大号 1RM/最大重量、最佳组 × 次数与日期、同期对比（有上一周期数据时显示）
+  - 肌群训练分布卡：主要训练 / 辅助参与切换；Canvas 自绘正面/背面人体轮廓肌肉热力图，主要肌群按组数用 primary 强度着色、辅助肌群用 tertiary 次色、未训练为灰色，图例标明主要/辅助/未训练；下方按大肌群 / 小肌群分组显示正式组数进度条
+  - 动作表现卡：1RM 预估 / 最大重量切换；关注动作默认预置深蹲（杠铃深蹲）、硬拉（杠铃硬拉）、卧推（杠铃卧推）三个；动作采用双列紧凑卡片，显示缩略图、名称、大号 1RM/最大重量、最佳组 × 次数与日期、同期对比（有上一周期数据时显示）；「添加关注」可从动作库搜索多关键词选择、卡片删除按钮移除；关注列表保存到 Room `stats_focus_exercise` 表（DB v14，重启保留），用户删除全部后不会重新灌入默认
   - 所有卡片、文字、图表与进度条使用 `MaterialTheme.colorScheme`，自动适配日间/夜间/跟随系统主题
 - **动作库**：Room 本地存储，首次启动从资产 JSON 预置 1,324 个动作；已从 [中文翻译版 exercises-dataset](https://gitee.com/will-eventually-become-a-cat/exercises-dataset)（提交 `9345ecb…`，2026-07-25 翻译）补全 1324 个预置动作的中文翻译名，全部进入 `exercise_alias`（1318 个唯一中文名 key，重复译名保留首个映射），UI 显示优先中文，无中文别名回退英文
   - 顶部搜索：匹配动作中英文名、中文别名、肌群（含中文标签）、器械，支持多关键词；搜索使用 Repository enrich 后的 `displayName/searchAliases`
@@ -114,7 +114,7 @@
   - `ObserveDietDayUseCase` 计算每餐小计与全天总卡路里/总蛋白质(g)；`DietViewModel.uiState` 只暴露 `selectedDate/meals/totalCalories/totalProteinGrams/foodForm/formError/error`，Composable 只渲染与发起事件
   - 日期可前一天/后一天切换并「回到今天」；Room 本地持久化，重启保留
   - DAO/Repository 额外支持按日期区间查询、按天聚合卡路里、单餐/全天/区间总卡路里，供后续周/月饮食统计使用
-- **Room 数据库 v13**：保留 v12 全部表；新增单行 `ai_config` 表（id、baseUrl、apiKey、model），`MIGRATION_12_13` 只新建该表，不改旧表；此前 v12 已新增 `user_profile` 表，v11 已为 `diet_record` 新增可空 `proteinGrams REAL`；迁移链 1→2→…→11→12→13；架构约定、Repository 接口与文件职责见 `docs/ARCHITECTURE.md`
+- **Room 数据库 v14**：保留 v13 全部表；新增 `stats_focus_exercise` 表（exerciseId 主键、sortOrder）保存统计页关注动作，`MIGRATION_13_14` 只新建该表，不改旧表；此前 v13 新增 `ai_config`、v12 新增 `user_profile`、v11 为 `diet_record` 新增 `proteinGrams`；迁移链 1→2→…→12→13→14；架构约定、Repository 接口与文件职责见 `docs/ARCHITECTURE.md`
 - 技术栈：Kotlin 2.0.21、Jetpack Compose（BOM 2024.12.01）、Room 2.7.2 + KSP、Coil 2.7.0（coil-compose + coil-gif）、AGP 8.7.3、Gradle 8.11.1
 
 ## 环境

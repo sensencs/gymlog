@@ -123,3 +123,18 @@ val MIGRATION_12_13: Migration = object : Migration(12, 13) {
         )
     }
 }
+
+/** v13 -> v14：新增统计页关注动作表，不改任何已有数据。 */
+val MIGRATION_13_14: Migration = object : Migration(13, 14) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `stats_focus_exercise` (
+                `exerciseId` INTEGER NOT NULL,
+                `sortOrder` INTEGER NOT NULL,
+                PRIMARY KEY(`exerciseId`)
+            )
+            """.trimIndent(),
+        )
+    }
+}

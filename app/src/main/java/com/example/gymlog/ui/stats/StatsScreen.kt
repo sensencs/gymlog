@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,9 +26,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
@@ -54,6 +57,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -72,6 +76,7 @@ import com.example.gymlog.data.StatsMuscleClassifier
 import com.example.gymlog.data.StatsMuscleRegion
 import com.example.gymlog.data.StatsPeriod
 import com.example.gymlog.data.local.ExerciseEntity
+import com.example.gymlog.data.local.shownName
 import com.example.gymlog.ui.calendar.formatAmount
 import com.example.gymlog.ui.components.ExerciseThumbnail
 import com.example.gymlog.ui.StatsIcon
@@ -87,6 +92,7 @@ fun StatsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showCustomDialog by rememberSaveable { mutableStateOf(false) }
+    var showFocusDialog by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -161,10 +167,32 @@ fun StatsScreen(
                 )
             }
             item(key = "stats-performance-header") {
-                SectionHeader(
-                    title = stringResource(R.string.stats_exercise_title),
-                    subtitle = stringResource(R.string.stats_exercise_subtitle_new),
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.stats_exercise_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(R.string.stats_exercise_subtitle_new),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(
+                        onClick = {
+                            viewModel.updateFocusSearchQuery("")
+                            showFocusDialog = true
+                        },
+                    ) {
+                        Text(stringResource(R.string.stats_focus_add))
+                    }
+                }
             }
             item(key = "stats-performance-toggle") {
                 StatsSegmentedToggle(
@@ -176,14 +204,12 @@ fun StatsScreen(
                     onSelect = viewModel::setPerformanceMetric,
                 )
             }
-            if (uiState.current.exercises.isEmpty()) {
+            if (uiState.focusExercises.isEmpty()) {
                 item(key = "stats-exercise-empty") {
-                    EmptyHint(stringResource(R.string.stats_exercise_empty))
+                    EmptyHint(stringResource(R.string.stats_focus_empty))
                 }
             } else {
-                val previousById = uiState.previous.exercises.associateBy { it.exerciseId }
-                val libraryById = uiState.libraryExercises.associateBy { it.id }
-                val exerciseRows = uiState.current.exercises.chunked(2)
+                val exerciseRows = uiState.focusExercises.chunked(2)
                 items(
                     items = exerciseRows,
                     key = { row ->
@@ -195,11 +221,10 @@ fun StatsScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         row.forEach { stat ->
-                            ExercisePerformanceCard(
-                                stat = stat,
-                                previous = previousById[stat.exerciseId],
-                                libraryExercise = libraryById[stat.exerciseId],
+                            FocusExerciseCard(
+                                focus = stat,
                                 metric = uiState.performanceMetric,
+                                onRemove = { viewModel.removeFocusExercise(stat.exerciseId) },
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -220,6 +245,19 @@ fun StatsScreen(
             onConfirm = { start, end ->
                 viewModel.setCustomRange(start, end)
                 showCustomDialog = false
+            },
+        )
+    }
+
+    if (showFocusDialog) {
+        AddFocusExerciseDialog(
+            query = uiState.focusSearchQuery,
+            results = uiState.focusSearchResults,
+            onQueryChange = viewModel::updateFocusSearchQuery,
+            onAdd = { exerciseId -> viewModel.addFocusExercise(exerciseId) },
+            onDismiss = {
+                showFocusDialog = false
+                viewModel.updateFocusSearchQuery("")
             },
         )
     }
@@ -1096,6 +1134,8 @@ private fun MuscleDistributionCard(
     } else {
         uiState.current.assistanceMuscleGroups
     }
+    val hasAnyMuscleData = uiState.current.muscleGroups.isNotEmpty() ||
+        uiState.current.assistanceMuscleGroups.isNotEmpty()
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
@@ -1121,7 +1161,7 @@ private fun MuscleDistributionCard(
                 selected = uiState.muscleFocus,
                 onSelect = onFocusChange,
             )
-            if (groups.isEmpty()) {
+            if (!hasAnyMuscleData) {
                 Text(
                     text = stringResource(R.string.stats_muscle_empty),
                     modifier = Modifier.padding(vertical = 16.dp),
@@ -1130,11 +1170,12 @@ private fun MuscleDistributionCard(
                     textAlign = TextAlign.Center,
                 )
             } else {
-                MuscleBodyDiagram(
-                    groups = groups,
+                MuscleHeatmap(
+                    primaryGroups = uiState.current.muscleGroups,
+                    assistanceGroups = uiState.current.assistanceMuscleGroups,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(170.dp),
+                        .height(240.dp),
                 )
                 Row(modifier = Modifier.fillMaxWidth()) {
                     Text(
@@ -1157,43 +1198,42 @@ private fun MuscleDistributionCard(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = "少",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    MuscleLegendDot(
+                        color = MaterialTheme.colorScheme.primary,
+                        label = stringResource(R.string.stats_muscle_legend_primary),
                     )
-                    repeat(5) { index ->
-                        Spacer(Modifier.width(3.dp))
-                        Box(
-                            modifier = Modifier
-                                .width(20.dp)
-                                .height(7.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(
-                                    MaterialTheme.colorScheme.primary.copy(
-                                        alpha = 0.18f + index * 0.17f,
-                                    ),
-                                ),
-                        )
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = "多",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Spacer(Modifier.width(12.dp))
+                    MuscleLegendDot(
+                        color = MaterialTheme.colorScheme.tertiary,
+                        label = stringResource(R.string.stats_muscle_legend_assistance),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    MuscleLegendDot(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        label = stringResource(R.string.stats_muscle_legend_untrained),
                     )
                 }
-                val (large, small) = StatsMuscleClassifier.splitLargeSmall(groups)
-                MuscleGroupBars(
-                    title = stringResource(R.string.stats_muscle_large),
-                    groups = large,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                MuscleGroupBars(
-                    title = stringResource(R.string.stats_muscle_small),
-                    groups = small,
-                    color = MaterialTheme.colorScheme.tertiary,
-                )
+                if (groups.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.stats_muscle_empty),
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                } else {
+                    val (large, small) = StatsMuscleClassifier.splitLargeSmall(groups)
+                    MuscleGroupBars(
+                        title = stringResource(R.string.stats_muscle_large),
+                        groups = large,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    MuscleGroupBars(
+                        title = stringResource(R.string.stats_muscle_small),
+                        groups = small,
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                }
             }
         }
     }
@@ -1251,126 +1291,249 @@ private fun MuscleGroupBars(
 }
 
 @Composable
-private fun MuscleBodyDiagram(
-    groups: List<MuscleGroupCount>,
+private fun MuscleLegendDot(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .clip(RoundedCornerShape(50))
+                .background(color),
+        )
+        Spacer(Modifier.width(5.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun MuscleHeatmap(
+    primaryGroups: List<MuscleGroupCount>,
+    assistanceGroups: List<MuscleGroupCount>,
     modifier: Modifier = Modifier,
 ) {
-    val regionSets = groups
-        .mapNotNull { group ->
+    fun regionTotals(groups: List<MuscleGroupCount>): Map<StatsMuscleRegion, Int> =
+        groups.mapNotNull { group ->
             StatsMuscleClassifier.regionFor(group.label)?.let { region -> region to group.sets }
-        }
-        .groupBy({ it.first }, { it.second })
-        .mapValues { (_, values) -> values.sum() }
-    val maxSets = regionSets.values.maxOrNull()?.coerceAtLeast(1) ?: 1
-    val baseColor = MaterialTheme.colorScheme.surfaceVariant
-    val accent = MaterialTheme.colorScheme.primary
+        }.groupBy({ it.first }, { it.second }).mapValues { (_, values) -> values.sum() }
+
+    val primarySets = regionTotals(primaryGroups)
+    val assistanceSets = regionTotals(assistanceGroups)
+    val maxPrimary = primarySets.values.maxOrNull()?.coerceAtLeast(1) ?: 1
+    val maxAssistance = assistanceSets.values.maxOrNull()?.coerceAtLeast(1) ?: 1
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val secondaryColor = MaterialTheme.colorScheme.tertiary
+    val untrainedColor = MaterialTheme.colorScheme.surfaceVariant
+    val outlineColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.62f)
 
     Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        fun colorFor(region: StatsMuscleRegion): Color {
-            val value = regionSets[region] ?: 0
-            if (value <= 0) return baseColor
-            val fraction = (value.toFloat() / maxSets).coerceIn(0f, 1f)
-            return accent.copy(alpha = 0.35f + 0.65f * fraction)
+        val top = 2.dp.toPx()
+        val u = (size.height - top - 2.dp.toPx()).coerceAtLeast(1f)
+        val strokeWidth = 1.4.dp.toPx()
+        val baseBody = untrainedColor.copy(alpha = 0.72f)
+
+        fun regionColor(region: StatsMuscleRegion): Color {
+            val primaryCount = primarySets[region] ?: 0
+            val assistanceCount = assistanceSets[region] ?: 0
+            return when {
+                primaryCount > 0 -> primaryColor.copy(
+                    alpha = 0.48f + 0.52f * (primaryCount.toFloat() / maxPrimary),
+                )
+                assistanceCount > 0 -> secondaryColor.copy(
+                    alpha = 0.42f + 0.48f * (assistanceCount.toFloat() / maxAssistance),
+                )
+                else -> untrainedColor.copy(alpha = 0.45f)
+            }
         }
+
         fun figure(cx: Float, back: Boolean) {
-            val torsoW = w * 0.15f
-            val armW = w * 0.032f
-            val thighW = w * 0.05f
-            val calfW = w * 0.038f
-            val corner = CornerRadius(torsoW * 0.14f, torsoW * 0.14f)
-            drawCircle(color = baseColor, radius = h * 0.055f, center = Offset(cx, h * 0.09f))
-            if (!back) {
+            fun part(
+                x: Float,
+                y: Float,
+                width: Float,
+                height: Float,
+                radius: Float,
+                color: Color,
+            ) {
                 drawRoundRect(
-                    color = colorFor(StatsMuscleRegion.CHEST),
-                    topLeft = Offset(cx - torsoW / 2f, h * 0.19f),
-                    size = Size(torsoW, h * 0.13f),
-                    cornerRadius = corner,
-                )
-                drawRoundRect(
-                    color = colorFor(StatsMuscleRegion.ABS),
-                    topLeft = Offset(cx - torsoW * 0.27f, h * 0.335f),
-                    size = Size(torsoW * 0.54f, h * 0.17f),
-                    cornerRadius = CornerRadius(torsoW * 0.08f, torsoW * 0.08f),
-                )
-            } else {
-                drawRoundRect(
-                    color = colorFor(StatsMuscleRegion.BACK),
-                    topLeft = Offset(cx - torsoW * 0.48f, h * 0.195f),
-                    size = Size(torsoW * 0.96f, h * 0.25f),
-                    cornerRadius = corner,
-                )
-                drawRoundRect(
-                    color = colorFor(StatsMuscleRegion.GLUTES),
-                    topLeft = Offset(cx - torsoW * 0.40f, h * 0.46f),
-                    size = Size(torsoW * 0.36f, h * 0.095f),
-                    cornerRadius = corner,
-                )
-                drawRoundRect(
-                    color = colorFor(StatsMuscleRegion.GLUTES),
-                    topLeft = Offset(cx + torsoW * 0.04f, h * 0.46f),
-                    size = Size(torsoW * 0.36f, h * 0.095f),
-                    cornerRadius = corner,
+                    color = color,
+                    topLeft = Offset(cx + x * u, top + y * u),
+                    size = Size(width * u, height * u),
+                    cornerRadius = CornerRadius(radius * u, radius * u),
                 )
             }
-            val shoulderColor = colorFor(StatsMuscleRegion.SHOULDERS)
-            drawRoundRect(
-                color = shoulderColor,
-                topLeft = Offset(cx - torsoW * 0.76f, h * 0.20f),
-                size = Size(torsoW * 0.30f, h * 0.065f),
-                cornerRadius = corner,
+
+            fun outline(
+                x: Float,
+                y: Float,
+                width: Float,
+                height: Float,
+                radius: Float,
+            ) {
+                drawRoundRect(
+                    color = outlineColor,
+                    topLeft = Offset(cx + x * u, top + y * u),
+                    size = Size(width * u, height * u),
+                    cornerRadius = CornerRadius(radius * u, radius * u),
+                    style = Stroke(width = strokeWidth),
+                )
+            }
+
+            // Head + neck
+            drawCircle(
+                color = baseBody,
+                radius = 0.048f * u,
+                center = Offset(cx, top + 0.075f * u),
             )
-            drawRoundRect(
-                color = shoulderColor,
-                topLeft = Offset(cx + torsoW * 0.46f, h * 0.20f),
-                size = Size(torsoW * 0.30f, h * 0.065f),
-                cornerRadius = corner,
+            drawCircle(
+                color = outlineColor,
+                radius = 0.048f * u,
+                center = Offset(cx, top + 0.075f * u),
+                style = Stroke(width = strokeWidth),
             )
-            val armColor = colorFor(StatsMuscleRegion.ARMS)
-            drawRoundRect(
-                color = armColor,
-                topLeft = Offset(cx - torsoW * 0.50f - armW * 1.2f, h * 0.235f),
-                size = Size(armW, h * 0.21f),
-                cornerRadius = CornerRadius(armW * 0.45f, armW * 0.45f),
-            )
-            drawRoundRect(
-                color = armColor,
-                topLeft = Offset(cx + torsoW * 0.50f + armW * 0.2f, h * 0.235f),
-                size = Size(armW, h * 0.21f),
-                cornerRadius = CornerRadius(armW * 0.45f, armW * 0.45f),
-            )
-            val thighColor = colorFor(StatsMuscleRegion.THIGHS)
-            val leftThigh = cx - torsoW * 0.42f - thighW
-            val rightThigh = cx + torsoW * 0.42f
-            drawRoundRect(
-                color = thighColor,
-                topLeft = Offset(leftThigh, h * 0.56f),
-                size = Size(thighW, h * 0.22f),
-                cornerRadius = CornerRadius(thighW * 0.38f, thighW * 0.38f),
-            )
-            drawRoundRect(
-                color = thighColor,
-                topLeft = Offset(rightThigh, h * 0.56f),
-                size = Size(thighW, h * 0.22f),
-                cornerRadius = CornerRadius(thighW * 0.38f, thighW * 0.38f),
-            )
-            val calfColor = colorFor(StatsMuscleRegion.CALVES)
-            drawRoundRect(
-                color = calfColor,
-                topLeft = Offset(leftThigh + (thighW - calfW) / 2f, h * 0.80f),
-                size = Size(calfW, h * 0.16f),
-                cornerRadius = CornerRadius(calfW * 0.4f, calfW * 0.4f),
-            )
-            drawRoundRect(
-                color = calfColor,
-                topLeft = Offset(rightThigh + (thighW - calfW) / 2f, h * 0.80f),
-                size = Size(calfW, h * 0.16f),
-                cornerRadius = CornerRadius(calfW * 0.4f, calfW * 0.4f),
-            )
+            part(-0.020f, 0.112f, 0.040f, 0.050f, 0.012f, baseBody)
+
+            // Torso silhouette
+            val torso = Path().apply {
+                moveTo(cx - 0.095f * u, top + 0.152f * u)
+                quadraticBezierTo(
+                    cx - 0.108f * u,
+                    top + 0.255f * u,
+                    cx - 0.070f * u,
+                    top + 0.360f * u,
+                )
+                lineTo(cx - 0.082f * u, top + 0.430f * u)
+                lineTo(cx + 0.082f * u, top + 0.430f * u)
+                lineTo(cx + 0.070f * u, top + 0.360f * u)
+                quadraticBezierTo(
+                    cx + 0.108f * u,
+                    top + 0.255f * u,
+                    cx + 0.095f * u,
+                    top + 0.152f * u,
+                )
+                close()
+            }
+            drawPath(path = torso, color = baseBody)
+            drawPath(path = torso, color = outlineColor, style = Stroke(width = strokeWidth))
+
+            // Arms (outlined, slightly angled outward)
+            for (sign in listOf(-1f, 1f)) {
+                val pivot = Offset(cx + sign * 0.106f * u, top + 0.165f * u)
+                rotate(degrees = -sign * 12f, pivot = pivot) {
+                    val armX = cx + sign * 0.106f * u - 0.024f * u
+                    val armY = top + 0.165f * u
+                    drawRoundRect(
+                        color = baseBody,
+                        topLeft = Offset(armX, armY),
+                        size = Size(0.048f * u, 0.238f * u),
+                        cornerRadius = CornerRadius(0.020f * u, 0.020f * u),
+                    )
+                    drawRoundRect(
+                        color = regionColor(StatsMuscleRegion.ARMS),
+                        topLeft = Offset(armX + 0.008f * u, armY + 0.022f * u),
+                        size = Size(0.032f * u, 0.175f * u),
+                        cornerRadius = CornerRadius(0.014f * u, 0.014f * u),
+                    )
+                    drawRoundRect(
+                        color = outlineColor,
+                        topLeft = Offset(armX, armY),
+                        size = Size(0.048f * u, 0.238f * u),
+                        cornerRadius = CornerRadius(0.020f * u, 0.020f * u),
+                        style = Stroke(width = strokeWidth),
+                    )
+                }
+            }
+
+            // Legs base silhouette + feet
+            for (sign in listOf(-1f, 1f)) {
+                val thighX = cx + sign * 0.045f * u - 0.0375f * u
+                drawRoundRect(
+                    color = baseBody,
+                    topLeft = Offset(thighX, top + 0.430f * u),
+                    size = Size(0.075f * u, 0.255f * u),
+                    cornerRadius = CornerRadius(0.026f * u, 0.026f * u),
+                )
+                drawRoundRect(
+                    color = outlineColor,
+                    topLeft = Offset(thighX, top + 0.430f * u),
+                    size = Size(0.075f * u, 0.255f * u),
+                    cornerRadius = CornerRadius(0.026f * u, 0.026f * u),
+                    style = Stroke(width = strokeWidth),
+                )
+                val calfX = cx + sign * 0.046f * u - 0.030f * u
+                drawRoundRect(
+                    color = baseBody,
+                    topLeft = Offset(calfX, top + 0.680f * u),
+                    size = Size(0.060f * u, 0.198f * u),
+                    cornerRadius = CornerRadius(0.022f * u, 0.022f * u),
+                )
+                drawRoundRect(
+                    color = outlineColor,
+                    topLeft = Offset(calfX, top + 0.680f * u),
+                    size = Size(0.060f * u, 0.198f * u),
+                    cornerRadius = CornerRadius(0.022f * u, 0.022f * u),
+                    style = Stroke(width = strokeWidth),
+                )
+                drawRoundRect(
+                    color = baseBody,
+                    topLeft = Offset(cx + sign * 0.050f * u - 0.036f * u, top + 0.868f * u),
+                    size = Size(0.072f * u, 0.035f * u),
+                    cornerRadius = CornerRadius(0.012f * u, 0.012f * u),
+                )
+            }
+
+            // Shoulders (front and back)
+            val shoulderColor = regionColor(StatsMuscleRegion.SHOULDERS)
+            part(-0.116f, 0.152f, 0.050f, 0.052f, 0.020f, shoulderColor)
+            part(0.066f, 0.152f, 0.050f, 0.052f, 0.020f, shoulderColor)
+
+            if (!back) {
+                // Pectorals
+                val chestColor = regionColor(StatsMuscleRegion.CHEST)
+                part(-0.065f, 0.172f, 0.062f, 0.076f, 0.020f, chestColor)
+                part(0.003f, 0.172f, 0.062f, 0.076f, 0.020f, chestColor)
+                // Abdominals (six-pack grid)
+                val absColor = regionColor(StatsMuscleRegion.ABS)
+                for (row in 0..2) {
+                    val y = 0.258f + row * 0.042f
+                    part(-0.050f, y, 0.045f, 0.034f, 0.010f, absColor)
+                    part(0.005f, y, 0.045f, 0.034f, 0.010f, absColor)
+                }
+            } else {
+                // Traps / upper back + lats
+                val backColor = regionColor(StatsMuscleRegion.BACK)
+                part(-0.076f, 0.164f, 0.152f, 0.082f, 0.024f, backColor)
+                part(-0.081f, 0.238f, 0.060f, 0.104f, 0.020f, backColor)
+                part(0.021f, 0.238f, 0.060f, 0.104f, 0.020f, backColor)
+                // Glutes
+                val gluteColor = regionColor(StatsMuscleRegion.GLUTES)
+                part(-0.079f, 0.354f, 0.075f, 0.076f, 0.030f, gluteColor)
+                part(0.004f, 0.354f, 0.075f, 0.076f, 0.030f, gluteColor)
+            }
+
+            // Quadriceps / hamstrings overlay
+            for (sign in listOf(-1f, 1f)) {
+                val thighX = cx + sign * 0.045f * u - 0.030f * u
+                drawRoundRect(
+                    color = regionColor(StatsMuscleRegion.THIGHS),
+                    topLeft = Offset(thighX, top + 0.446f * u),
+                    size = Size(0.060f * u, 0.214f * u),
+                    cornerRadius = CornerRadius(0.022f * u, 0.022f * u),
+                )
+                val calfX = cx + sign * 0.046f * u - 0.024f * u
+                drawRoundRect(
+                    color = regionColor(StatsMuscleRegion.CALVES),
+                    topLeft = Offset(calfX, top + 0.692f * u),
+                    size = Size(0.048f * u, 0.162f * u),
+                    cornerRadius = CornerRadius(0.018f * u, 0.018f * u),
+                )
+            }
         }
-        figure(w * 0.28f, back = false)
-        figure(w * 0.72f, back = true)
+
+        figure(cx = size.width * 0.28f, back = false)
+        figure(cx = size.width * 0.72f, back = true)
     }
 }
 
@@ -1407,25 +1570,26 @@ private fun EmptyHint(text: String) {
 }
 
 @Composable
-private fun ExercisePerformanceCard(
-    stat: ExercisePerformance,
-    previous: ExercisePerformance?,
-    libraryExercise: ExerciseEntity?,
+private fun FocusExerciseCard(
+    focus: FocusExerciseUi,
     metric: StatsPerformanceMetric,
+    onRemove: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val primaryValue = if (metric == StatsPerformanceMetric.ONE_RM) {
-        stat.estimatedOneRm
-    } else {
-        stat.maxWeightKg
+    val stat = focus.current
+    val previous = focus.previous
+    val primaryValue = when {
+        stat == null -> 0.0
+        metric == StatsPerformanceMetric.ONE_RM -> stat.estimatedOneRm
+        else -> stat.maxWeightKg
     }
     val previousValue = previous?.let {
         if (metric == StatsPerformanceMetric.ONE_RM) it.estimatedOneRm else it.maxWeightKg
     } ?: 0.0
-    val bestSet = if (metric == StatsPerformanceMetric.ONE_RM) {
-        stat.bestOneRmSet
-    } else {
-        stat.heaviestSet
+    val bestSet = when {
+        stat == null -> null
+        metric == StatsPerformanceMetric.ONE_RM -> stat.bestOneRmSet
+        else -> stat.heaviestSet
     }
     ElevatedCard(modifier = modifier) {
         Column(
@@ -1434,37 +1598,35 @@ private fun ExercisePerformanceCard(
                 .padding(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (libraryExercise != null) {
-                    ExerciseThumbnail(exercise = libraryExercise, size = 40.dp)
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "?",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                Spacer(Modifier.width(8.dp))
+                ExerciseThumbnail(exercise = focus.exercise, size = 40.dp)
+                Spacer(Modifier.width(6.dp))
                 Text(
-                    text = stat.name,
+                    text = focus.exercise.shownName,
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                IconButton(
+                    onClick = onRemove,
+                    modifier = Modifier.size(28.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Delete,
+                        contentDescription = stringResource(
+                            R.string.stats_focus_remove,
+                            focus.exercise.shownName,
+                        ),
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
-                    text = formatAmount(primaryValue),
+                    text = if (stat == null) "—" else formatAmount(primaryValue),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
@@ -1478,7 +1640,13 @@ private fun ExercisePerformanceCard(
                 )
             }
             Spacer(Modifier.height(2.dp))
-            if (bestSet != null) {
+            if (stat == null) {
+                Text(
+                    text = stringResource(R.string.stats_focus_no_data),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else if (bestSet != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1508,12 +1676,100 @@ private fun ExercisePerformanceCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (previousValue > 0.0) {
+            if (stat != null && previousValue > 0.0) {
                 Spacer(Modifier.height(2.dp))
                 ChangeNote(primaryValue, previousValue)
             }
         }
     }
+}
+
+@Composable
+private fun AddFocusExerciseDialog(
+    query: String,
+    results: List<ExerciseEntity>,
+    onQueryChange: (String) -> Unit,
+    onAdd: (Long) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.stats_focus_dialog_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.stats_focus_search_label)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                )
+                if (results.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.stats_focus_search_empty),
+                        modifier = Modifier.padding(vertical = 12.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 360.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        items(items = results, key = { exercise -> "focus-search-${exercise.id}" }) { exercise ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { onAdd(exercise.id) }
+                                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ExerciseThumbnail(exercise = exercise, size = 40.dp)
+                                Spacer(Modifier.width(8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = exercise.shownName,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val secondary = listOfNotNull(
+                                        exercise.bodyPart?.takeIf { it.isNotBlank() },
+                                        exercise.equipment?.takeIf { it.isNotBlank() },
+                                    ).joinToString(" · ")
+                                    if (secondary.isNotEmpty()) {
+                                        Text(
+                                            text = secondary,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                Icon(
+                                    imageVector = Icons.Filled.Add,
+                                    contentDescription = stringResource(R.string.stats_focus_add),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.close))
+            }
+        },
+    )
 }
 
 @Composable
