@@ -1,0 +1,173 @@
+package com.example.gymlog.data
+
+import com.example.gymlog.data.local.ExerciseEntity
+import com.example.gymlog.data.local.SetType
+import com.example.gymlog.data.local.WorkoutSetEntity
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import java.time.temporal.TemporalAdjusters
+
+enum class StatsPeriod {
+    WEEK,
+    MONTH,
+    QUARTER,
+    YEAR,
+    CUSTOM,
+}
+
+data class DateRange(val start: LocalDate, val end: LocalDate) {
+    val days: Int
+        get() = if (end.isBefore(start)) 0 else (ChronoUnit.DAYS.between(start, end) + 1).toInt()
+
+    operator fun contains(date: LocalDate): Boolean =
+        !date.isBefore(start) && !date.isAfter(end)
+}
+
+data class DailyVolumePoint(val date: LocalDate, val volume: Double)
+
+data class ExercisePerformance(
+    val exerciseId: Long,
+    val name: String,
+    val estimatedOneRm: Double,
+    val maxWeightKg: Double,
+    val formalSets: Int,
+)
+
+data class MuscleGroupCount(val label: String, val sets: Int)
+
+data class PeriodAggregate(
+    val totalVolume: Double = 0.0,
+    val trainingDays: Int = 0,
+    val formalSets: Int = 0,
+    val dailyVolumes: List<DailyVolumePoint> = emptyList(),
+    val exercises: List<ExercisePerformance> = emptyList(),
+    val muscleGroups: List<MuscleGroupCount> = emptyList(),
+)
+
+object StatsCalculator {
+    private const val UNKNOWN_MUSCLE = "未分类"
+
+    /** 周从周一开始；月/季/年使用自然日历周期。 */
+    fun rangeFor(
+        period: StatsPeriod,
+        today: LocalDate,
+        customRange: DateRange? = null,
+    ): DateRange = when (period) {
+        StatsPeriod.WEEK -> {
+            val start = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+            DateRange(start, start.plusDays(6))
+        }
+
+        StatsPeriod.MONTH -> {
+            val start = today.withDayOfMonth(1)
+            DateRange(start, start.plusMonths(1).minusDays(1))
+        }
+
+        StatsPeriod.QUARTER -> {
+            val startMonth = ((today.monthValue - 1) / 3) * 3 + 1
+            val start = LocalDate.of(today.year, startMonth, 1)
+            DateRange(start, start.plusMonths(3).minusDays(1))
+        }
+
+        StatsPeriod.YEAR -> DateRange(
+            LocalDate.of(today.year, 1, 1),
+            LocalDate.of(today.year, 12, 31),
+        )
+
+        StatsPeriod.CUSTOM -> customRange ?: rangeFor(StatsPeriod.WEEK, today)
+    }
+
+    /**
+     * 上一周期：周/月/季/年是紧邻的上一个自然周期；
+     * 自定义范围则取之前等长的紧邻区间。
+     */
+    fun previousRange(period: StatsPeriod, range: DateRange): DateRange = when (period) {
+        StatsPeriod.CUSTOM -> {
+            val length = range.days.coerceAtLeast(1)
+            val previousEnd = range.start.minusDays(1)
+            DateRange(previousEnd.minusDays((length - 1).toLong()), previousEnd)
+        }
+
+        else -> {
+            val previousStart = when (period) {
+                StatsPeriod.WEEK -> range.start.minusWeeks(1)
+                StatsPeriod.MONTH -> range.start.minusMonths(1)
+                StatsPeriod.QUARTER -> range.start.minusMonths(3)
+                StatsPeriod.YEAR -> range.start.minusYears(1)
+                StatsPeriod.CUSTOM -> range.start
+            }
+            DateRange(previousStart, range.start.minusDays(1))
+        }
+    }
+
+    /** 返回 null 表示上期为 0，无法计算百分比。 */
+    fun percentChange(current: Double, previous: Double): Double? =
+        if (previous == 0.0) null else (current - previous) / previous * 100.0
+
+    fun calculate(
+        records: List<WorkoutSetEntity>,
+        exercises: List<ExerciseEntity>,
+        range: DateRange,
+    ): PeriodAggregate {
+        val days = if (range.days <= 0) {
+            emptyList()
+        } else {
+            List(range.days) { offset -> range.start.plusDays(offset.toLong()) }
+        }
+        val setsInRange = records.filter { LocalDate.ofEpochDay(it.date) in range }
+        val formalSets = setsInRange.filter { it.setType == SetType.DEFAULT }
+
+        val volumeByDay = formalSets
+            .groupBy { LocalDate.ofEpochDay(it.date) }
+            .mapValues { (_, daySets) -> daySets.sumOf { it.weightKg * it.reps } }
+        val dailyVolumes = days.map { date ->
+            DailyVolumePoint(date, volumeByDay[date] ?: 0.0)
+        }
+
+        val exercisesById = exercises.associateBy { it.id }
+        val performance = setsInRange
+            .groupBy { it.exerciseId }
+            .map { (exerciseId, setsForExercise) ->
+                val formal = setsForExercise.filter { it.setType == SetType.DEFAULT }
+                ExercisePerformance(
+                    exerciseId = exerciseId,
+                    name = formal.firstOrNull()?.exerciseName ?: setsForExercise.first().exerciseName,
+                    estimatedOneRm = formal.maxOfOrNull { it.estimatedOneRepMax() } ?: 0.0,
+                    maxWeightKg = formal.maxOfOrNull { it.weightKg } ?: 0.0,
+                    formalSets = formal.size,
+                )
+            }
+            .sortedWith(
+                compareByDescending<ExercisePerformance> { it.estimatedOneRm }
+                    .thenByDescending { it.maxWeightKg }
+                    .thenBy { it.name },
+            )
+
+        val muscleCounts = setsInRange
+            .groupingBy { set ->
+                val exercise = exercisesById[set.exerciseId]
+                val target = exercise?.target?.takeIf { it.isNotBlank() }
+                val bodyPart = exercise?.bodyPart?.takeIf { it.isNotBlank() }
+                when {
+                    target != null -> ExerciseLabels.target(target)
+                    bodyPart != null -> ExerciseLabels.bodyPart(bodyPart)
+                    else -> UNKNOWN_MUSCLE
+                }
+            }
+            .eachCount()
+            .map { (label, count) -> MuscleGroupCount(label, count) }
+            .sortedWith(
+                compareByDescending<MuscleGroupCount> { it.sets }.thenBy { it.label },
+            )
+
+        return PeriodAggregate(
+            totalVolume = formalSets.sumOf { it.weightKg * it.reps },
+            trainingDays = setsInRange.map { it.date }.distinct().size,
+            formalSets = formalSets.size,
+            dailyVolumes = dailyVolumes,
+            exercises = performance,
+            muscleGroups = muscleCounts,
+        )
+    }
+}

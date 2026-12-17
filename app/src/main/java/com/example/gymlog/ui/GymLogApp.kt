@@ -24,10 +24,12 @@ import com.example.gymlog.R
 import com.example.gymlog.ui.calendar.CalendarScreen
 import com.example.gymlog.ui.exercises.ExerciseLibraryScreen
 import com.example.gymlog.ui.settings.SettingsScreen
+import com.example.gymlog.ui.stats.StatsScreen
 
 private enum class GymLogTab(@StringRes val labelRes: Int, val icon: ImageVector) {
     Calendar(R.string.tab_calendar, Icons.Outlined.DateRange),
     ExerciseLibrary(R.string.tab_exercises, Icons.AutoMirrored.Outlined.List),
+    Stats(R.string.tab_stats, StatsIcon),
     Settings(R.string.tab_settings, Icons.Outlined.Settings),
 }
 
@@ -55,6 +57,7 @@ fun GymLogApp() {
         when (tabs[selectedTabIndex]) {
             GymLogTab.Calendar -> CalendarScreen(Modifier.padding(innerPadding))
             GymLogTab.ExerciseLibrary -> ExerciseLibraryScreen(Modifier.padding(innerPadding))
+            GymLogTab.Stats -> StatsScreen(Modifier.padding(innerPadding))
             GymLogTab.Settings -> SettingsScreen(Modifier.padding(innerPadding))
         }
     }

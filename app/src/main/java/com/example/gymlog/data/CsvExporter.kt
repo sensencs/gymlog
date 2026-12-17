@@ -1,30 +1,30 @@
 package com.example.gymlog.data
 
-import com.example.gymlog.data.local.WorkoutEntity
+import com.example.gymlog.data.local.WorkoutSetEntity
 import java.math.BigDecimal
 import java.time.LocalDate
 
-/** 把训练记录转换为 UTF-8 CSV 文本。 */
+/** 把按组训练记录转换为 UTF-8 CSV 文本。 */
 object CsvExporter {
-    const val HEADER = "date,exercise,sets,weight_kg,reps,note"
+    const val HEADER = "date,exercise,set_type,weight_kg,reps,note"
 
-    fun build(records: List<WorkoutEntity>): String = buildString {
+    fun build(sets: List<WorkoutSetEntity>): String = buildString {
         append(HEADER)
-        records
-            .sortedWith(compareBy<WorkoutEntity> { it.dateEpochDay }.thenBy { it.id })
-            .forEach { record ->
+        sets
+            .sortedWith(compareBy<WorkoutSetEntity> { it.date }.thenBy { it.id })
+            .forEach { set ->
                 append('\n')
-                append(LocalDate.ofEpochDay(record.dateEpochDay).toString())
+                append(LocalDate.ofEpochDay(set.date).toString())
                 append(',')
-                append(escapeField(record.exerciseName))
+                append(escapeField(set.exerciseName))
                 append(',')
-                append(record.sets)
+                append(set.setType.csvValue)
                 append(',')
-                append(formatWeight(record.weightKg))
+                append(formatWeight(set.weightKg))
                 append(',')
-                append(record.reps)
+                append(set.reps)
                 append(',')
-                append(escapeField(record.note.orEmpty()))
+                append(escapeField(set.note.orEmpty()))
             }
     }
 

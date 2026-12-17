@@ -20,9 +20,7 @@ import java.time.format.DateTimeFormatter
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
-    private val repository = WorkoutRepository(
-        GymLogDatabase.getInstance(application).workoutDao(),
-    )
+    private val repository = WorkoutRepository(GymLogDatabase.getInstance(application))
 
     /** 读取全部记录生成 CSV，并直接写入系统剪贴板。 */
     fun copyCsvToClipboard(onResult: (Result<Unit>) -> Unit) {

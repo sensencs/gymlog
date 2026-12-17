@@ -9,33 +9,30 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.outlined.Clear
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,20 +47,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.gymlog.R
-import com.example.gymlog.data.ExerciseLabels
-import com.example.gymlog.data.local.ExerciseEntity
-import com.example.gymlog.data.local.WorkoutEntity
-import com.example.gymlog.data.matchesExerciseTokens
-import com.example.gymlog.data.tokenizeExerciseQuery
+import com.example.gymlog.data.local.SetType
+import com.example.gymlog.data.local.WorkoutSetEntity
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
@@ -78,9 +70,19 @@ fun CalendarScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var pickerVisible by rememberSaveable { mutableStateOf(false) }
-    var pickedExercise by remember { mutableStateOf<ExerciseEntity?>(null) }
-    var pendingDelete by remember { mutableStateOf<WorkoutEntity?>(null) }
+    var editingSet by remember { mutableStateOf<Pair<WorkoutSetEntity, Int>?>(null) }
+    var batchFillGroup by remember { mutableStateOf<ExerciseGroup?>(null) }
+    var pendingDeleteSet by remember { mutableStateOf<Pair<WorkoutSetEntity, Int>?>(null) }
+    var pendingDeleteGroup by remember { mutableStateOf<ExerciseGroup?>(null) }
     val today = LocalDate.now()
+
+    val allSets = uiState.selectedGroups.flatMap { it.sets }
+    val formalSets = allSets.count { it.setType == SetType.DEFAULT }
+    val warmupSets = allSets.count { it.setType == SetType.WARMUP }
+    val dropSets = allSets.count { it.setType == SetType.DROP }
+    val totalVolume = allSets
+        .filter { it.setType == SetType.DEFAULT }
+        .sumOf { it.weightKg * it.reps }
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
@@ -119,23 +121,46 @@ fun CalendarScreen(
                 item(key = "selected-date-header") {
                     SelectedDateHeader(
                         date = selectedDate,
-                        totalVolume = uiState.selectedRecords.sumOf { it.volume() },
-                        hasRecords = uiState.selectedRecords.isNotEmpty(),
+                        totalVolume = totalVolume,
+                        totalSets = allSets.size,
+                        formalSets = formalSets,
+                        warmupSets = warmupSets,
+                        dropSets = dropSets,
+                        hasRecords = allSets.isNotEmpty(),
                     )
                 }
-                if (uiState.selectedRecords.isEmpty()) {
+                if (uiState.selectedGroups.isEmpty()) {
                     item(key = "empty-day") {
                         EmptyDayMessage()
                     }
                 } else {
-                    items(
-                        items = uiState.selectedRecords,
-                        key = { record -> "record-${record.id}" },
-                    ) { record ->
-                        WorkoutRecordRow(
-                            record = record,
-                            onDelete = { pendingDelete = record },
-                        )
+                    uiState.selectedGroups.forEach { group ->
+                        item(key = "group-${group.exerciseId}") {
+                            ExerciseGroupHeader(
+                                group = group,
+                                onAddSet = { viewModel.addSetToExercise(group) },
+                                onBatchFill = { batchFillGroup = group },
+                                onDelete = { pendingDeleteGroup = group },
+                            )
+                        }
+                        itemsIndexed(
+                            items = group.sets,
+                            key = { _, set -> "set-${set.id}" },
+                        ) { index, set ->
+                            SetRow(
+                                set = set,
+                                index = index,
+                                onTypeChange = { type -> viewModel.updateSetType(set.id, type) },
+                                onCompletedChange = { checked ->
+                                    viewModel.updateSetCompleted(set.id, checked)
+                                },
+                                onEdit = { editingSet = set to index },
+                                onDelete = { pendingDeleteSet = set to index },
+                            )
+                        }
+                        item(key = "group-bottom-space-${group.exerciseId}") {
+                            Spacer(Modifier.height(6.dp))
+                        }
                     }
                 }
             }
@@ -161,7 +186,7 @@ fun CalendarScreen(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Add,
-                    contentDescription = stringResource(R.string.add_workout),
+                    contentDescription = stringResource(R.string.add_exercise),
                 )
             }
         }
@@ -175,33 +200,61 @@ fun CalendarScreen(
             onDismiss = { pickerVisible = false },
             onSelect = { exercise ->
                 pickerVisible = false
-                pickedExercise = exercise
+                viewModel.addExercise(exercise)
             },
         )
     }
 
-    pickedExercise?.let { exercise ->
-        val selectedDate = uiState.selectedDate
-        if (selectedDate != null) {
-            WorkoutInputDialog(
-                exercise = exercise,
-                date = selectedDate,
-                onDismiss = { pickedExercise = null },
-                onConfirm = { sets, weightKg, reps, note ->
-                    viewModel.addWorkout(exercise, selectedDate, sets, weightKg, reps, note)
-                    pickedExercise = null
-                },
-            )
-        }
+    editingSet?.let { (set, index) ->
+        EditSetDialog(
+            exerciseName = set.exerciseName,
+            setNumber = index + 1,
+            initialWeightKg = set.weightKg,
+            initialReps = set.reps,
+            initialNote = set.note,
+            onDismiss = { editingSet = null },
+            onConfirm = { weightKg, reps, note ->
+                viewModel.updateSetValues(set.id, weightKg, reps, note)
+                editingSet = null
+            },
+        )
     }
 
-    pendingDelete?.let { record ->
-        DeleteWorkoutDialog(
-            record = record,
-            onDismiss = { pendingDelete = null },
+    batchFillGroup?.let { group ->
+        BatchFillDialog(
+            exerciseName = group.exerciseName,
+            existingSetCount = group.sets.size,
+            initialCount = group.sets.size.coerceIn(1, 50),
+            initialWeightKg = group.sets.lastOrNull()?.weightKg ?: 0.0,
+            initialReps = group.sets.lastOrNull()?.reps ?: 10,
+            onDismiss = { batchFillGroup = null },
+            onConfirm = { count, weightKg, reps ->
+                viewModel.batchFill(group, count, weightKg, reps)
+                batchFillGroup = null
+            },
+        )
+    }
+
+    pendingDeleteSet?.let { (set, index) ->
+        DeleteSetDialog(
+            exerciseName = set.exerciseName,
+            setNumber = index + 1,
+            onDismiss = { pendingDeleteSet = null },
             onConfirm = {
-                viewModel.deleteWorkout(record)
-                pendingDelete = null
+                viewModel.deleteSet(set.id)
+                pendingDeleteSet = null
+            },
+        )
+    }
+
+    pendingDeleteGroup?.let { group ->
+        DeleteExerciseGroupDialog(
+            exerciseName = group.exerciseName,
+            setCount = group.sets.size,
+            onDismiss = { pendingDeleteGroup = null },
+            onConfirm = {
+                viewModel.deleteExerciseGroup(group)
+                pendingDeleteGroup = null
             },
         )
     }
@@ -269,7 +322,7 @@ private fun MonthGrid(
     onSelectDate: (LocalDate) -> Unit,
 ) {
     val firstDay = month.atDay(1)
-    // DayOfWeek: Monday = 1 ... Sunday = 7；这里按周一开始排 7 列。
+    // DayOfWeek: Monday = 1 ... Sunday = 7；按周一开始排 7 列。
     val leadingBlanks = firstDay.dayOfWeek.value - 1
     val daysInMonth = month.lengthOfMonth()
     val weeks = (leadingBlanks + daysInMonth + 6) / 7
@@ -384,6 +437,10 @@ private fun SelectDateHint() {
 private fun SelectedDateHeader(
     date: LocalDate,
     totalVolume: Double,
+    totalSets: Int,
+    formalSets: Int,
+    warmupSets: Int,
+    dropSets: Int,
     hasRecords: Boolean,
 ) {
     Column(
@@ -397,9 +454,22 @@ private fun SelectedDateHeader(
             fontWeight = FontWeight.SemiBold,
         )
         if (hasRecords) {
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(3.dp))
             Text(
                 text = stringResource(R.string.day_total_volume, formatAmount(totalVolume)),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = stringResource(
+                    R.string.day_sets_summary,
+                    totalSets,
+                    formalSets,
+                    warmupSets,
+                    dropSets,
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -425,198 +495,84 @@ private fun EmptyDayMessage() {
 }
 
 @Composable
-private fun WorkoutRecordRow(
-    record: WorkoutEntity,
+private fun ExerciseGroupHeader(
+    group: ExerciseGroup,
+    onAddSet: () -> Unit,
+    onBatchFill: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    Row(
+    var menuExpanded by remember { mutableStateOf(false) }
+    val formalVolume = group.sets
+        .filter { it.setType == SetType.DEFAULT }
+        .sumOf { it.weightKg * it.reps }
+
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, top = 10.dp, end = 8.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.Top,
+            .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 2.dp),
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = record.exerciseName,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = stringResource(
-                    R.string.record_detail,
-                    record.sets,
-                    formatAmount(record.weightKg),
-                    record.reps,
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (!record.note.isNullOrBlank()) {
-                Spacer(Modifier.height(2.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(R.string.record_note, record.note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = group.exerciseName,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-            }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.record_volume, formatAmount(record.volume())),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Medium,
-            )
-        }
-        IconButton(onClick = onDelete) {
-            Icon(
-                imageVector = Icons.Outlined.Delete,
-                contentDescription = stringResource(
-                    R.string.delete_workout_description,
-                    record.exerciseName,
-                ),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-    HorizontalDivider(
-        modifier = Modifier.padding(start = 20.dp),
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-    )
-}
-
-@Composable
-private fun ExercisePickerDialog(
-    exercises: List<ExerciseEntity>,
-    isLoading: Boolean,
-    errorMessage: String?,
-    onDismiss: () -> Unit,
-    onSelect: (ExerciseEntity) -> Unit,
-) {
-    var query by rememberSaveable { mutableStateOf("") }
-    val filtered = remember(exercises, query) {
-        val tokens = tokenizeExerciseQuery(query)
-        if (tokens.isEmpty()) exercises else exercises.filter { it.matchesExerciseTokens(tokens) }
-    }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 640.dp),
-            shape = RoundedCornerShape(24.dp),
-            tonalElevation = 6.dp,
-            color = MaterialTheme.colorScheme.surface,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 20.dp),
-            ) {
+                Spacer(Modifier.height(2.dp))
                 Text(
-                    text = stringResource(R.string.choose_exercise_title),
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    placeholder = { Text(stringResource(R.string.search_exercises_hint)) },
-                    leadingIcon = {
-                        Icon(imageVector = Icons.Outlined.Search, contentDescription = null)
-                    },
-                    trailingIcon = if (query.isNotEmpty()) {
-                        {
-                            IconButton(onClick = { query = "" }) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Clear,
-                                    contentDescription = stringResource(R.string.clear_search),
-                                )
-                            }
-                        }
-                    } else {
-                        null
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                )
-                Text(
-                    text = if (query.isBlank()) {
-                        stringResource(R.string.exercise_count_all, exercises.size)
-                    } else {
-                        stringResource(R.string.exercise_count_filtered, filtered.size, exercises.size)
-                    },
-                    style = MaterialTheme.typography.labelMedium,
+                    text = stringResource(
+                        R.string.group_summary,
+                        group.sets.size,
+                        formatAmount(formalVolume),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                 )
-
-                if (isLoading) {
-                    LinearProgressIndicator(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
+            }
+            TextButton(
+                onClick = onAddSet,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(2.dp))
+                Text(stringResource(R.string.add_set))
+            }
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(
+                        imageVector = Icons.Filled.MoreVert,
+                        contentDescription = stringResource(R.string.more_actions),
                     )
-                    Spacer(Modifier.height(8.dp))
                 }
-                errorMessage?.let { message ->
-                    Text(
-                        text = stringResource(R.string.exercises_load_failed, message),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-                    )
-                }
-
-                if (filtered.isEmpty() && !isLoading) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(180.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.exercises_no_matches),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 360.dp),
-                    ) {
-                        items(
-                            items = filtered,
-                            key = { exercise -> "picker-${exercise.id}" },
-                        ) { exercise ->
-                            ExercisePickerRow(
-                                exercise = exercise,
-                                onClick = { onSelect(exercise) },
-                            )
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.End,
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
                 ) {
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.cancel))
-                    }
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.batch_fill_title)) },
+                        onClick = {
+                            menuExpanded = false
+                            onBatchFill()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.delete_exercise_group_title),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onDelete()
+                        },
+                    )
                 }
             }
         }
@@ -624,203 +580,196 @@ private fun ExercisePickerDialog(
 }
 
 @Composable
-private fun ExercisePickerRow(
-    exercise: ExerciseEntity,
-    onClick: () -> Unit,
+private fun SetRow(
+    set: WorkoutSetEntity,
+    index: Int,
+    onTypeChange: (SetType) -> Unit,
+    onCompletedChange: (Boolean) -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
 ) {
-    Row(
+    var typeMenuExpanded by remember { mutableStateOf(false) }
+    var moreMenuExpanded by remember { mutableStateOf(false) }
+
+    val badgeBackground = when (set.setType) {
+        SetType.DEFAULT -> MaterialTheme.colorScheme.primaryContainer
+        SetType.WARMUP -> MaterialTheme.colorScheme.tertiaryContainer
+        SetType.DROP -> MaterialTheme.colorScheme.errorContainer
+    }
+    val badgeContent = when (set.setType) {
+        SetType.DEFAULT -> MaterialTheme.colorScheme.onPrimaryContainer
+        SetType.WARMUP -> MaterialTheme.colorScheme.onTertiaryContainer
+        SetType.DROP -> MaterialTheme.colorScheme.onErrorContainer
+    }
+
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = 12.dp),
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
-                text = exercise.name,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
+                text = (index + 1).toString(),
+                modifier = Modifier.width(18.dp),
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(4.dp))
+
+            Box {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(badgeBackground)
+                        .clickable { typeMenuExpanded = true }
+                        .padding(horizontal = 7.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(setTypeShortLabel(set.setType)),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = badgeContent,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                DropdownMenu(
+                    expanded = typeMenuExpanded,
+                    onDismissRequest = { typeMenuExpanded = false },
+                ) {
+                    SetType.entries.forEach { type ->
+                        DropdownMenuItem(
+                            text = { Text(stringResource(setTypeMenuLabel(type))) },
+                            onClick = {
+                                typeMenuExpanded = false
+                                if (type != set.setType) onTypeChange(type)
+                            },
+                            trailingIcon = if (type == set.setType) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = null,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.width(8.dp))
+            SetValueChip(text = formatAmount(set.weightKg), onClick = onEdit)
+            Text(
+                text = "kg",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 2.dp),
+            )
+            Text(
+                text = "×",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 2.dp),
+            )
+            SetValueChip(text = set.reps.toString(), onClick = onEdit)
+            Text(
+                text = "次",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 2.dp),
+            )
+            Spacer(Modifier.weight(1f))
+            Checkbox(
+                checked = set.completed,
+                onCheckedChange = onCompletedChange,
+            )
+            Box {
+                IconButton(
+                    onClick = { moreMenuExpanded = true },
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.MoreVert,
+                        contentDescription = stringResource(R.string.more_actions),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                DropdownMenu(
+                    expanded = moreMenuExpanded,
+                    onDismissRequest = { moreMenuExpanded = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.edit_set_menu)) },
+                        onClick = {
+                            moreMenuExpanded = false
+                            onEdit()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.delete_this_set),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        onClick = {
+                            moreMenuExpanded = false
+                            onDelete()
+                        },
+                    )
+                }
+            }
+        }
+        if (!set.note.isNullOrBlank()) {
+            Text(
+                text = stringResource(R.string.record_note, set.note),
+                modifier = Modifier.padding(start = 22.dp, end = 8.dp, bottom = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            val meta = exerciseMeta(exercise)
-            if (meta.isNotEmpty()) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = meta,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
     }
-    HorizontalDivider(
-        modifier = Modifier.padding(start = 20.dp),
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-    )
-}
-
-private fun exerciseMeta(exercise: ExerciseEntity): String = listOfNotNull(
-    exercise.bodyPart?.let { ExerciseLabels.bodyPart(it) }?.takeIf { it.isNotBlank() },
-    exercise.target?.let { ExerciseLabels.target(it) }?.takeIf { it.isNotBlank() },
-    exercise.equipment?.let { ExerciseLabels.equipment(it) }?.takeIf { it.isNotBlank() },
-).joinToString(" · ")
-
-@Composable
-private fun WorkoutInputDialog(
-    exercise: ExerciseEntity,
-    date: LocalDate,
-    onDismiss: () -> Unit,
-    onConfirm: (sets: Int, weightKg: Double, reps: Int, note: String?) -> Unit,
-) {
-    var setsText by rememberSaveable { mutableStateOf("3") }
-    var weightText by rememberSaveable { mutableStateOf("") }
-    var repsText by rememberSaveable { mutableStateOf("10") }
-    var note by rememberSaveable { mutableStateOf("") }
-    var showErrors by rememberSaveable { mutableStateOf(false) }
-
-    val setsValue = setsText.trim().toIntOrNull()
-    val weightValue = weightText.trim().replace(',', '.').toDoubleOrNull()
-    val repsValue = repsText.trim().toIntOrNull()
-    val setsValid = setsValue != null && setsValue > 0
-    val weightValid = weightValue != null && weightValue.isFinite() && weightValue >= 0
-    val repsValid = repsValue != null && repsValue > 0
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.add_workout_title)) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = exercise.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    text = formatDateTitle(date),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedTextField(
-                    value = setsText,
-                    onValueChange = { value ->
-                        setsText = value.filter { it.isDigit() }.take(4)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.sets_label)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    isError = showErrors && !setsValid,
-                    supportingText = if (showErrors && !setsValid) {
-                        { Text(stringResource(R.string.sets_error)) }
-                    } else {
-                        null
-                    },
-                )
-                OutlinedTextField(
-                    value = weightText,
-                    onValueChange = { value ->
-                        weightText = value
-                            .filter { it.isDigit() || it == '.' || it == ',' }
-                            .take(8)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.weight_label)) },
-                    placeholder = { Text(stringResource(R.string.weight_placeholder)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    isError = showErrors && !weightValid,
-                    supportingText = if (showErrors && !weightValid) {
-                        { Text(stringResource(R.string.weight_error)) }
-                    } else {
-                        null
-                    },
-                )
-                OutlinedTextField(
-                    value = repsText,
-                    onValueChange = { value ->
-                        repsText = value.filter { it.isDigit() }.take(4)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.reps_label)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    isError = showErrors && !repsValid,
-                    supportingText = if (showErrors && !repsValid) {
-                        { Text(stringResource(R.string.reps_error)) }
-                    } else {
-                        null
-                    },
-                )
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.note_label)) },
-                    placeholder = { Text(stringResource(R.string.note_placeholder)) },
-                    maxLines = 3,
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    if (
-                        setsValue != null && setsValue > 0 &&
-                        weightValue != null && weightValue.isFinite() && weightValue >= 0 &&
-                        repsValue != null && repsValue > 0
-                    ) {
-                        onConfirm(
-                            setsValue,
-                            weightValue,
-                            repsValue,
-                            note.trim().ifEmpty { null },
-                        )
-                    } else {
-                        showErrors = true
-                    }
-                },
-            ) {
-                Text(stringResource(R.string.save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        },
-    )
 }
 
 @Composable
-private fun DeleteWorkoutDialog(
-    record: WorkoutEntity,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.delete_workout_title)) },
-        text = { Text(stringResource(R.string.delete_workout_message, record.exerciseName)) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(
-                    text = stringResource(R.string.delete),
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        },
-    )
+private fun SetValueChip(text: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .defaultMinSize(minWidth = 40.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+    }
+}
+
+private fun setTypeShortLabel(type: SetType): Int = when (type) {
+    SetType.DEFAULT -> R.string.set_type_default
+    SetType.WARMUP -> R.string.set_type_warmup
+    SetType.DROP -> R.string.set_type_drop
+}
+
+private fun setTypeMenuLabel(type: SetType): Int = when (type) {
+    SetType.DEFAULT -> R.string.set_type_default_group
+    SetType.WARMUP -> R.string.set_type_warmup_group
+    SetType.DROP -> R.string.set_type_drop_group
 }
 
 private fun formatDateTitle(date: LocalDate): String {

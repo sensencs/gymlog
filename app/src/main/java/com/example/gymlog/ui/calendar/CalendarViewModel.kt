@@ -7,7 +7,8 @@ import com.example.gymlog.data.ExerciseRepository
 import com.example.gymlog.data.WorkoutRepository
 import com.example.gymlog.data.local.ExerciseEntity
 import com.example.gymlog.data.local.GymLogDatabase
-import com.example.gymlog.data.local.WorkoutEntity
+import com.example.gymlog.data.local.SetType
+import com.example.gymlog.data.local.WorkoutSetEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -18,11 +19,17 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
 
+data class ExerciseGroup(
+    val exerciseId: Long,
+    val exerciseName: String,
+    val sets: List<WorkoutSetEntity>,
+)
+
 data class CalendarUiState(
     val visibleMonth: YearMonth = YearMonth.now(),
     val selectedDate: LocalDate? = LocalDate.now(),
     val dayVolumes: Map<LocalDate, Double> = emptyMap(),
-    val selectedRecords: List<WorkoutEntity> = emptyList(),
+    val selectedGroups: List<ExerciseGroup> = emptyList(),
     val exercises: List<ExerciseEntity> = emptyList(),
     val isLoadingLibrary: Boolean = true,
     val libraryError: String? = null,
@@ -40,7 +47,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         context = application.applicationContext,
         dao = database.exerciseDao(),
     )
-    private val workoutRepository = WorkoutRepository(database.workoutDao())
+    private val workoutRepository = WorkoutRepository(database)
 
     private val visibleMonth = MutableStateFlow(YearMonth.now())
     private val selectedDate = MutableStateFlow<LocalDate?>(LocalDate.now())
@@ -49,7 +56,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     init {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                // 日历页现在是默认首页，也要确保首次启动时动作库已就绪。
+                // 日历页是默认首页，确保首次启动时动作库已就绪。
                 exerciseRepository.seedIfNeeded()
                 seedState.value = SeedState.Ready
             } catch (error: Exception) {
@@ -66,21 +73,38 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         seedState,
     ) { records, exercises, month, date, seed ->
         val dayVolumes = records
-            .filter { YearMonth.from(LocalDate.ofEpochDay(it.dateEpochDay)) == month }
-            .groupBy { LocalDate.ofEpochDay(it.dateEpochDay) }
-            .mapValues { (_, dayRecords) -> dayRecords.sumOf { it.volume() } }
+            .filter { YearMonth.from(LocalDate.ofEpochDay(it.date)) == month }
+            .groupBy { LocalDate.ofEpochDay(it.date) }
+            .mapValues { (_, setsForDay) ->
+                // 日历格只统计正式组（默认组）；只含热身/递减组的日子显示 0kg。
+                setsForDay
+                    .filter { it.setType == SetType.DEFAULT }
+                    .sumOf { it.weightKg * it.reps }
+            }
 
-        val selectedRecords = if (date == null) {
+        val selectedGroups = if (date == null) {
             emptyList()
         } else {
-            records.filter { it.dateEpochDay == date.toEpochDay() }
+            records
+                .filter { it.date == date.toEpochDay() }
+                .groupBy { it.exerciseId }
+                .map { (exerciseId, setsForExercise) ->
+                    val orderedSets = setsForExercise.sortedWith(
+                        compareBy<WorkoutSetEntity> { it.orderIndex }.thenBy { it.id },
+                    )
+                    ExerciseGroup(
+                        exerciseId = exerciseId,
+                        exerciseName = orderedSets.first().exerciseName,
+                        sets = orderedSets,
+                    )
+                }
         }
 
         CalendarUiState(
             visibleMonth = month,
             selectedDate = date,
             dayVolumes = dayVolumes,
-            selectedRecords = selectedRecords,
+            selectedGroups = selectedGroups,
             exercises = exercises,
             isLoadingLibrary = seed is SeedState.Loading,
             libraryError = (seed as? SeedState.Failed)?.message,
@@ -105,33 +129,63 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         selectedDate.value = date
     }
 
-    fun addWorkout(
-        exercise: ExerciseEntity,
-        date: LocalDate,
-        sets: Int,
-        weightKg: Double,
-        reps: Int,
-        note: String?,
-    ) {
-        if (sets <= 0 || reps <= 0 || weightKg < 0 || !weightKg.isFinite()) return
+    /** 从动作库选择动作后：该动作当天已有组则加到同一组，否则新建一组默认组。 */
+    fun addExercise(exercise: ExerciseEntity) {
+        val date = selectedDate.value ?: return
         viewModelScope.launch(Dispatchers.IO) {
-            workoutRepository.addWorkout(
-                WorkoutEntity(
-                    exerciseId = exercise.id,
-                    exerciseName = exercise.name,
-                    dateEpochDay = date.toEpochDay(),
-                    sets = sets,
-                    weightKg = weightKg,
-                    reps = reps,
-                    note = note?.trim()?.takeIf { it.isNotEmpty() },
-                ),
-            )
+            workoutRepository.addDefaultSet(date.toEpochDay(), exercise.id, exercise.name)
         }
     }
 
-    fun deleteWorkout(workout: WorkoutEntity) {
+    fun addSetToExercise(group: ExerciseGroup) {
+        val date = selectedDate.value ?: return
         viewModelScope.launch(Dispatchers.IO) {
-            workoutRepository.deleteWorkout(workout.id)
+            workoutRepository.addDefaultSet(date.toEpochDay(), group.exerciseId, group.exerciseName)
+        }
+    }
+
+    fun deleteSet(id: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            workoutRepository.deleteSet(id)
+        }
+    }
+
+    fun deleteExerciseGroup(group: ExerciseGroup) {
+        val date = selectedDate.value ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            workoutRepository.deleteExerciseSets(date.toEpochDay(), group.exerciseId)
+        }
+    }
+
+    fun updateSetType(id: Long, setType: SetType) {
+        viewModelScope.launch(Dispatchers.IO) {
+            workoutRepository.updateSetType(id, setType)
+        }
+    }
+
+    fun updateSetCompleted(id: Long, completed: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            workoutRepository.updateSetCompleted(id, completed)
+        }
+    }
+
+    fun updateSetValues(id: Long, weightKg: Double, reps: Int, note: String?) {
+        viewModelScope.launch(Dispatchers.IO) {
+            workoutRepository.updateSetValues(id, weightKg, reps, note)
+        }
+    }
+
+    fun batchFill(group: ExerciseGroup, count: Int, weightKg: Double, reps: Int) {
+        val date = selectedDate.value ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            workoutRepository.replaceExerciseSets(
+                dateEpochDay = date.toEpochDay(),
+                exerciseId = group.exerciseId,
+                exerciseName = group.exerciseName,
+                count = count,
+                weightKg = weightKg,
+                reps = reps,
+            )
         }
     }
 }
