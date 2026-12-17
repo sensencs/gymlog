@@ -7,6 +7,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "training_plans")
@@ -127,6 +128,18 @@ interface TrainingPlanDao {
 
     @Query("SELECT * FROM exercise_alias_mappings")
     suspend fun getAllAliases(): List<ExerciseAliasMappingEntity>
+
+    @Query(
+        "SELECT * FROM plan_entries WHERE workoutDate BETWEEN :startDate AND :endDate " +
+            "ORDER BY workoutDate ASC, planId ASC, itemOrder ASC, id ASC",
+    )
+    suspend fun getEntriesBetween(startDate: Long, endDate: Long): List<PlanEntryEntity>
+
+    @Update
+    suspend fun updateEntry(entry: PlanEntryEntity)
+
+    @Query("DELETE FROM plan_entries WHERE id = :id")
+    suspend fun deleteEntryById(id: Long)
 }
 
 @Dao

@@ -15,6 +15,10 @@ import com.example.gymlog.data.plan.PlanImportMode
 import com.example.gymlog.data.plan.PlanTextParsing
 import com.example.gymlog.data.plan.ScheduledPlan
 import com.example.gymlog.data.plan.ExerciseNameMatcher
+import com.example.gymlog.data.plan.AiPlanApplyMode
+import com.example.gymlog.data.plan.AiPlanApplyResult
+import com.example.gymlog.data.plan.AiPlanDraft
+import com.example.gymlog.data.plan.mergeAiPlanDrafts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -59,6 +63,107 @@ class TrainingPlanRepository(private val database: GymLogDatabase) {
 
     suspend fun getAllAliases(): List<ExerciseAliasMappingEntity> = withContext(Dispatchers.IO) {
         planDao.getAllAliases()
+    }
+
+    suspend fun getPlanEntriesBetween(startDate: LocalDate, endDate: LocalDate): List<PlanEntryEntity> =
+        withContext(Dispatchers.IO) {
+            planDao.getEntriesBetween(startDate.toEpochDay(), endDate.toEpochDay())
+        }
+
+    /**
+     * AI 调整后的计划同步：只在 plan_entries 上增改/删除（覆盖模式仅删除所选日期范围内未命中的计划条目），
+     * 绝不触碰 workout_sets 实际训练记录、动作库、休息日或当天标题。
+     */
+    suspend fun applyAiPlanAdjustments(
+        startDate: LocalDate,
+        endDate: LocalDate,
+        drafts: List<AiPlanDraft>,
+        mode: AiPlanApplyMode,
+    ): AiPlanApplyResult = withContext(Dispatchers.IO) {
+        database.withTransaction {
+            val startEpoch = startDate.toEpochDay()
+            val endEpoch = endDate.toEpochDay()
+            val existing = planDao.getEntriesBetween(startEpoch, endEpoch)
+            val merge = mergeAiPlanDrafts(existing, drafts, mode)
+            val exercises = exerciseDao.getAll()
+            val aliases = planDao.getAllAliases()
+            fun matchedId(name: String): Long? =
+                ExerciseNameMatcher.match(name, exercises, aliases)?.exercise?.id
+
+            for ((oldEntry, draft) in merge.updates) {
+                planDao.updateEntry(
+                    oldEntry.copy(
+                        exerciseName = draft.exerciseName.trim(),
+                        targetSets = draft.targetSets,
+                        targetReps = draft.targetReps,
+                        targetRepsMax = draft.targetRepsMax,
+                        targetDurationSeconds = null,
+                        targetDistanceMeters = null,
+                        targetRaw = draft.targetRaw,
+                        targetWeightText = draft.targetWeightText,
+                        targetWeightKg = draft.targetWeightKg,
+                        notes = draft.notes,
+                        exerciseId = matchedId(draft.exerciseName) ?: oldEntry.exerciseId,
+                    ),
+                )
+            }
+
+            var newPlanName: String? = null
+            if (merge.inserts.isNotEmpty()) {
+                val planName = "AI 调整计划 ${startDate} 至 ${endDate}"
+                newPlanName = planName
+                val planId = planDao.insertPlan(
+                    TrainingPlanEntity(
+                        name = planName,
+                        sourceFileName = "ai_analysis",
+                        importedAt = System.currentTimeMillis(),
+                        startDate = startEpoch,
+                        totalWeeks = null,
+                        notes = "由 AI 分析页粘贴的调整后计划生成",
+                    ),
+                )
+                val nextOrderByDate = existing
+                    .groupBy { it.workoutDate }
+                    .mapValues { (_, entries) -> (entries.maxOfOrNull { it.itemOrder } ?: -1) + 1 }
+                    .toMutableMap()
+                val newEntries = merge.inserts.map { draft ->
+                    val date = draft.date.toEpochDay()
+                    val order = nextOrderByDate[date] ?: 0
+                    nextOrderByDate[date] = order + 1
+                    PlanEntryEntity(
+                        planId = planId,
+                        planName = planName,
+                        workoutDate = date,
+                        weekNumber = null,
+                        weekday = null,
+                        exerciseName = draft.exerciseName.trim(),
+                        targetSets = draft.targetSets,
+                        targetReps = draft.targetReps,
+                        targetRepsMax = draft.targetRepsMax,
+                        targetDurationSeconds = null,
+                        targetDistanceMeters = null,
+                        targetRaw = draft.targetRaw,
+                        targetWeightText = draft.targetWeightText,
+                        targetWeightKg = draft.targetWeightKg,
+                        notes = draft.notes,
+                        completed = false,
+                        itemOrder = order,
+                        exerciseId = matchedId(draft.exerciseName),
+                    )
+                }
+                planDao.insertEntries(newEntries)
+            }
+
+            for (entry in merge.deletes) {
+                planDao.deleteEntryById(entry.id)
+            }
+            AiPlanApplyResult(
+                addedCount = merge.inserts.size,
+                modifiedCount = merge.updates.size,
+                removedCount = merge.deletes.size,
+                newPlanName = newPlanName,
+            )
+        }
     }
 
     /**

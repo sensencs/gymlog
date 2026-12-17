@@ -6,6 +6,15 @@ import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
 
 object CsvWorkbookReader {
+    /** 解析直接粘贴的 CSV/分隔文本（不经过文件）。 */
+    fun parseText(text: String, sheetName: String = "pasted"): WorkbookSheet {
+        if (text.isBlank()) error("粘贴内容为空")
+        val delimiter = detectDelimiter(text)
+        val rows = parseRows(text, delimiter)
+        if (rows.none { row -> row.any { it.isNotBlank() } }) error("粘贴内容中没有可读取的内容")
+        return WorkbookSheet(name = sheetName, rows = rows)
+    }
+
     fun read(file: File, sheetName: String): WorkbookSheet {
         val bytes = file.readBytes()
         if (bytes.isEmpty()) error("CSV 文件为空")

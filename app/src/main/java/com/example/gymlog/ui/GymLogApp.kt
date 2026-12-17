@@ -36,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.gymlog.R
 import com.example.gymlog.ui.calendar.CalendarScreen
+import com.example.gymlog.ui.ai.AiAnalysisScreen
 import com.example.gymlog.ui.diet.DietScreen
 import com.example.gymlog.ui.exercises.ExerciseLibraryScreen
 import com.example.gymlog.ui.home.HomeScreen
@@ -65,6 +66,7 @@ fun GymLogApp() {
     var exerciseLibraryVisible by rememberSaveable { mutableStateOf(false) }
     var dietVisible by rememberSaveable { mutableStateOf(false) }
     var userProfileVisible by rememberSaveable { mutableStateOf(false) }
+    var aiAnalysisVisible by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     viewModel<AppStartupViewModel>()
     val timerViewModel: RestTimerViewModel = viewModel()
@@ -115,6 +117,14 @@ fun GymLogApp() {
                     .navigationBarsPadding(),
                 onBack = { userProfileVisible = false },
             )
+        } else if (aiAnalysisVisible) {
+            AiAnalysisScreen(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
+                onBack = { aiAnalysisVisible = false },
+            )
         } else if (settingsVisible) {
             SettingsScreen(
                 modifier = Modifier
@@ -124,6 +134,7 @@ fun GymLogApp() {
                 onImportPlan = { planImportVisible = true },
                 onOpenExerciseLibrary = { exerciseLibraryVisible = true },
                 onOpenUserProfile = { userProfileVisible = true },
+                onOpenAiAnalysis = { aiAnalysisVisible = true },
                 onBack = { settingsVisible = false },
             )
         } else if (todayDetailVisible) {

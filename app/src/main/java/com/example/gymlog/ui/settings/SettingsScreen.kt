@@ -71,6 +71,7 @@ fun SettingsScreen(
     onImportPlan: () -> Unit = {},
     onOpenExerciseLibrary: () -> Unit = {},
     onOpenUserProfile: () -> Unit = {},
+    onOpenAiAnalysis: () -> Unit = {},
     onBack: (() -> Unit)? = null,
     viewModel: SettingsViewModel = viewModel(),
     timerViewModel: RestTimerViewModel = viewModel(),
@@ -184,6 +185,24 @@ fun SettingsScreen(
         }
         Text(
             text = stringResource(R.string.settings_user_profile_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        Text(
+            text = stringResource(R.string.settings_ai_analysis_title),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        OutlinedButton(
+            onClick = onOpenAiAnalysis,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(R.string.manage_ai_analysis))
+        }
+        Text(
+            text = stringResource(R.string.settings_ai_analysis_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
