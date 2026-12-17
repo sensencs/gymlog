@@ -4,11 +4,14 @@
 
 ## 当前进度
 
-第一步只搭建可编译运行的项目空壳：
-
 - 包名：`com.example.gymlog`
 - 底部导航：**日历**、**动作库** 两个 Tab（设置后续再加）
-- Room / KSP 已经接入，但还没有业务数据和页面功能
+- **日历**：暂时是占位页
+- **动作库**：Room 本地存储，首次启动从资产 JSON 预置 1,324 个动作
+  - 顶部搜索：匹配动作名、肌群（含中文标签）、器械，支持多关键词
+  - 添加自定义动作：名称必填，分类可选
+  - 删除动作：带确认提示，删除结果跨重启保留
+- 技术栈：Kotlin 2.0.21、Jetpack Compose（BOM 2024.12.01）、Room 2.7.2 + KSP、AGP 8.7.3、Gradle 8.11.1
 
 ## 环境
 
@@ -29,11 +32,24 @@ APK 输出位置：`app/build/outputs/apk/debug/app-debug.apk`
 ```text
 app/src/main/java/com/example/gymlog/
 ├── MainActivity.kt
+├── data/
+│   ├── ExerciseLabels.kt     # 英文分类 -> 中文展示标签
+│   ├── ExerciseRepository.kt # 资产 JSON 解析与 Room 读写
+│   └── local/                # Room 数据库、DAO、实体
 ├── ui/
 │   ├── GymLogApp.kt          # Scaffold + 底部导航
 │   ├── components/           # 通用占位组件
 │   ├── calendar/             # 日历页
-│   ├── exercises/            # 动作库页
+│   ├── exercises/            # 动作库页面 + ViewModel
 │   └── theme/                # Compose 主题
-└── data/local/               # Room 数据库骨架
 ```
+
+## 动作库数据
+
+预置数据来自开源项目 [hasaneyldrm/exercises-dataset](https://github.com/hasaneyldrm/exercises-dataset)
+的 `data/exercises.json`（主分支 commit `7455efae41b330c265e7cd4b78dfa848e7ce5ebd`，2026-12-17 下载），
+原样保存在 `app/src/main/assets/exercises.json`。应用只读取其中的
+`name`、`body_part`、`equipment`、`target` 四个字段，其余说明、图片/GIF 路径等在导入时忽略。
+
+该数据集的数据部分采用 MIT 许可；图片和视频媒体不在本项目使用和分发范围内。
+许可与 NOTICE 原文见 `docs/datasets/`。
