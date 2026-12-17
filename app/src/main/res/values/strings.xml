@@ -504,4 +504,8 @@
     <string name="ai_plan_preview_dialog_title">同步 AI 计划到日历</string>
     <string name="ai_plan_preview_loading">正在解析 AI 回复中的计划数据…</string>
     <string name="ai_preview_no_changes">没有产生计划变更</string>
+    <string name="ai_date_range_hint">选好起止日期后，点击「应用日期范围」才会更新系统上下文（不会自动发 AI 请求）。</string>
+    <string name="ai_date_range_apply">应用日期范围</string>
+    <string name="ai_chat_applied_range">已应用范围：%1$s ~ %2$s</string>
+    <string name="ai_chat_reload_context">重新载入该范围训练数据</string>
 </resources>

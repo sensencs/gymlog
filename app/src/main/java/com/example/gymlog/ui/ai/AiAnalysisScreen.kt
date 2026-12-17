@@ -345,6 +345,9 @@ fun AiAnalysisScreen(
         val initial = if (target == AiDateTarget.START) uiState.startDate else uiState.endDate
         AiDatePickerDialog(
             initialDate = initial,
+            title = stringResource(
+                if (target == AiDateTarget.START) R.string.ai_date_pick_start else R.string.ai_date_pick_end,
+            ),
             onDismiss = { dateTarget = null },
             onConfirm = { date ->
                 if (target == AiDateTarget.START) viewModel.setStartDate(date) else viewModel.setEndDate(date)
@@ -359,6 +362,8 @@ internal fun AiDateRangeCard(
     endDate: LocalDate,
     onPickStart: () -> Unit,
     onPickEnd: () -> Unit,
+    onApply: (() -> Unit)? = null,
+    error: String? = null,
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -401,6 +406,26 @@ internal fun AiDateRangeCard(
                         )
                         Text(endDate.toString(), style = MaterialTheme.typography.bodyMedium)
                     }
+                }
+            }
+            if (onApply != null) {
+                Text(
+                    text = stringResource(R.string.ai_date_range_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                error?.let { message ->
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                Button(
+                    onClick = onApply,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.ai_date_range_apply))
                 }
             }
         }

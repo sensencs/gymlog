@@ -110,10 +110,12 @@ fun AiChatScreen(
         ) {
             item(key = "chat-date") {
                 AiDateRangeCard(
-                    startDate = uiState.startDate,
-                    endDate = uiState.endDate,
+                    startDate = uiState.draftStartDate,
+                    endDate = uiState.draftEndDate,
                     onPickStart = { dateTarget = ChatDateTarget.START },
                     onPickEnd = { dateTarget = ChatDateTarget.END },
+                    onApply = viewModel::applyDateRange,
+                    error = uiState.dateRangeError,
                 )
             }
             item(key = "chat-context") {
@@ -251,12 +253,19 @@ fun AiChatScreen(
     }
 
     dateTarget?.let { target ->
-        val initial = if (target == ChatDateTarget.START) uiState.startDate else uiState.endDate
+        val initial = if (target == ChatDateTarget.START) uiState.draftStartDate else uiState.draftEndDate
         AiDatePickerDialog(
             initialDate = initial,
+            title = stringResource(
+                if (target == ChatDateTarget.START) R.string.ai_date_pick_start else R.string.ai_date_pick_end,
+            ),
             onDismiss = { dateTarget = null },
             onConfirm = { date ->
-                if (target == ChatDateTarget.START) viewModel.setStartDate(date) else viewModel.setEndDate(date)
+                if (target == ChatDateTarget.START) {
+                    viewModel.setDraftStartDate(date)
+                } else {
+                    viewModel.setDraftEndDate(date)
+                }
             },
         )
     }
@@ -302,16 +311,20 @@ private fun AiContextCard(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = "${uiState.startDate} ~ ${uiState.endDate}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = stringResource(
+                            R.string.ai_chat_applied_range,
+                            uiState.startDate.toString(),
+                            uiState.endDate.toString(),
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
                     )
                 }
                 TextButton(
                     onClick = onReload,
                     enabled = !uiState.isContextLoading,
                 ) {
-                    Text(stringResource(R.string.ai_chat_load_context))
+                    Text(stringResource(R.string.ai_chat_reload_context))
                 }
             }
             when {

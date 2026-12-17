@@ -5,7 +5,7 @@
 ## 当前进度
 
 - 包名：`com.example.gymlog`
-- 版本：`0.12.0`（versionCode 18），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
+- 版本：`0.12.1`（versionCode 19），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
 - 底部导航：**主页**、**日历**、**统计** 三个 Tab；设置从主页右上角齿轮进入独立全屏页面（带返回）；动作库页面保留，可从设置「动作库管理」或添加/更换动作选择器底部「动作库管理」进入
 - **主页**（默认首页）：
   - 顶部「今日训练项目」与「今日饮食分析」统一为圆角紧凑磁贴（`HomeTileCard`，圆角 20dp、统一内边距、水波纹点击反馈）；训练磁贴显示训练主题/当天标题（无标题时显示中文动作名）、**总时长**、**已完成组数/总组数**、**进度百分比**与进度条；点击仍进入今天训练详情页
@@ -62,6 +62,7 @@
 - 仅通过主页齿轮进入；全屏 Settings 页面保留底部导航栏/状态栏安全边距和返回按钮
 - **用户信息**：设置页顶部入口，显示摘要（未填显示「点击填写」）；点击进入全屏编辑页，可编辑名字、年龄、身高 cm、体重 kg（身高体重支持小数）；输入校验在 `UserProfileValidator`，非法值显示字段级错误不保存不崩溃；数据保存到 Room `user_profile` 单行表，重启保留
 - **AI 对话 / 分析（App 内直接对话，纯手动）**：设置页 AI 入口进入聊天页，包含用户/AI 消息气泡、底部输入框与发送按钮、日期范围选择；首次进入或点击「载入训练数据」时在本地整理系统上下文（用户信息、训练计划、实际记录、完成率、容量统计与计划输出要求），不发起网络请求
+  - 日期范围改为草稿+应用：点起止日期弹出带标题和「确定」按钮的 DatePicker；选择后只更新草稿，日期选择区显式提供「应用日期范围」按钮；起止颠倒或超出 2000–2100 时显示 `AiDateRangeValidator` 错误提示不崩溃；应用成功后重新生成系统上下文，上下文卡显示「已应用范围：yyyy-MM-dd ~ yyyy-MM-dd」并提供「重新载入该范围训练数据」按钮；应用/重新载入均为纯本地操作，仍只有用户点击发送才发 AI 请求
   - 设置页「AI 接口配置（OpenAI 兼容）」配置 Base URL、API Key、模型，保存到 Room `ai_config` 单行表（DB v13，`MIGRATION_12_13` 只新建该表）；API Key 输入框掩码显示，仅保存在本机
   - 只有用户点击「发送」才由 `AiChatViewModel.sendMessage()` 调用 `SendAiChatUseCase` → `OpenAiCompatibleChatRepository`，以 POST JSON 请求 `Base URL + /chat/completions`（`Authorization: Bearer` 若配置 API Key）；没有后台自动请求；请求期间显示「AI 正在回复…」并可点击「取消」，取消会 disconnect 当前连接；失败显示友好错误不崩溃
   - AI 回复到达后本地调用 `AiPlanResponseExtractor` 检测可解析计划：消息下方显示「同步到日历」按钮；点击弹出预览弹窗，展示新增/修改/删除的日期、动作、重量、组数，选择「追加」或「覆盖该时间段计划」，确认后由 `ApplyAiPlanUseCase` 只写入 `plan_entries`，日历通过 Room Flow 自动刷新；不会删除实际训练记录；解析失败显示友好提示

@@ -12,6 +12,7 @@ import com.example.gymlog.domain.model.AiChatRole
 import com.example.gymlog.domain.model.AiAnalysisDateRange
 import com.example.gymlog.domain.model.ChatUiMessage
 import com.example.gymlog.domain.usecase.AiConfigValidator
+import com.example.gymlog.domain.usecase.AiDateRangeValidator
 import com.example.gymlog.domain.usecase.ApplyAiPlanUseCase
 import com.example.gymlog.domain.usecase.BuildAiAnalysisReportUseCase
 import com.example.gymlog.domain.usecase.BuildAiSendPromptUseCase
@@ -30,6 +31,9 @@ import kotlinx.coroutines.launch
 data class AiChatUiState(
     val startDate: LocalDate = LocalDate.now().minusWeeks(8),
     val endDate: LocalDate = LocalDate.now(),
+    val draftStartDate: LocalDate = startDate,
+    val draftEndDate: LocalDate = endDate,
+    val dateRangeError: String? = null,
     val isContextLoading: Boolean = true,
     val contextText: String = "",
     val contextError: String? = null,
@@ -76,6 +80,7 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
         _state.value = _state.value.copy(
             isContextLoading = true,
             contextError = null,
+            dateRangeError = null,
             messages = emptyList(),
             inputText = "",
             isSending = false,
@@ -92,32 +97,50 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
                 val today = LocalDate.now()
                 AiAnalysisDateRange(today.minusWeeks(8), today)
             }
-            _state.value = _state.value.copy(startDate = range.startDate, endDate = range.endDate)
+            _state.value = _state.value.copy(
+                startDate = range.startDate,
+                endDate = range.endDate,
+                draftStartDate = range.startDate,
+                draftEndDate = range.endDate,
+                dateRangeError = null,
+            )
             loadContextInternal()
         }
     }
 
-    fun setStartDate(date: LocalDate) {
+    /** DatePicker 返回后只更新待应用的草稿范围，不立即刷新上下文，也不发 AI 请求。 */
+    fun setDraftStartDate(date: LocalDate) {
         val current = _state.value
-        if (date == current.startDate) return
+        if (date == current.draftStartDate) return
         _state.value = current.copy(
-            startDate = date,
-            endDate = if (date > current.endDate) date else current.endDate,
-            previewMessageId = null,
-            preview = null,
-            previewError = null,
-            applyError = null,
-            applyMessage = null,
+            draftStartDate = date,
+            dateRangeError = AiDateRangeValidator.validate(date, current.draftEndDate),
         )
-        loadContextInternal()
     }
 
-    fun setEndDate(date: LocalDate) {
+    fun setDraftEndDate(date: LocalDate) {
         val current = _state.value
-        if (date == current.endDate) return
+        if (date == current.draftEndDate) return
         _state.value = current.copy(
-            endDate = date,
-            startDate = if (date < current.startDate) date else current.startDate,
+            draftEndDate = date,
+            dateRangeError = AiDateRangeValidator.validate(current.draftStartDate, date),
+        )
+    }
+
+    /** 用户点击“应用日期范围”：校验后更新已应用范围并重新生成系统上下文（纯本地）。 */
+    fun applyDateRange() {
+        val current = _state.value
+        val start = current.draftStartDate
+        val end = current.draftEndDate
+        val error = AiDateRangeValidator.validate(start, end)
+        if (error != null) {
+            _state.value = current.copy(dateRangeError = error)
+            return
+        }
+        _state.value = current.copy(
+            startDate = start,
+            endDate = end,
+            dateRangeError = null,
             previewMessageId = null,
             preview = null,
             previewError = null,
