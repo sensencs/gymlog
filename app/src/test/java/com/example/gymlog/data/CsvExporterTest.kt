@@ -10,16 +10,16 @@ class CsvExporterTest {
     @Test
     fun buildsHeaderAndSortsByDateThenId() {
         val records = listOf(
-            workoutSet(id = 3, date = "2026-12-18", name = "deadlift", setType = SetType.DROP, weightKg = 100.0, reps = 5, note = "heavy"),
+            workoutSet(id = 3, date = "2026-12-18", name = "deadlift", setType = SetType.DROP, weightKg = 100.0, reps = 5, done = true, note = "heavy"),
             workoutSet(id = 1, date = "2026-12-17", name = "squat", weightKg = 80.0, reps = 10),
             workoutSet(id = 2, date = "2026-12-17", name = "bench press", setType = SetType.WARMUP, weightKg = 40.0, reps = 12),
         )
 
         val expected = listOf(
-            "date,exercise,set_type,weight_kg,reps,note",
-            "2026-12-17,squat,default,80,10,",
-            "2026-12-17,bench press,warmup,40,12,",
-            "2026-12-18,deadlift,drop,100,5,heavy",
+            "date,exercise,set_type,weight_kg,reps,done,note",
+            "2026-12-17,squat,default,80,10,0,",
+            "2026-12-17,bench press,warmup,40,12,0,",
+            "2026-12-18,deadlift,drop,100,5,1,heavy",
         ).joinToString("\n")
 
         assertEquals(expected, CsvExporter.build(records))
@@ -33,9 +33,9 @@ class CsvExporterTest {
             listOf(workoutSet(id = 1, date = "1970-01-01", name = name, note = note)),
         )
 
-        val expectedRow = "1970-01-01,\"row, \"\"special\"\"\nname\",default,80,10," +
+        val expectedRow = "1970-01-01,\"row, \"\"special\"\"\nname\",default,80,10,0," +
             "\"line1\nline2, with \"\"quotes\"\"\""
-        assertEquals("date,exercise,set_type,weight_kg,reps,note\n$expectedRow", csv)
+        assertEquals("date,exercise,set_type,weight_kg,reps,done,note\n$expectedRow", csv)
     }
 
     @Test
@@ -48,7 +48,7 @@ class CsvExporterTest {
 
     @Test
     fun emptyLibraryStillProducesTheHeader() {
-        assertEquals("date,exercise,set_type,weight_kg,reps,note", CsvExporter.build(emptyList()))
+        assertEquals("date,exercise,set_type,weight_kg,reps,done,note", CsvExporter.build(emptyList()))
     }
 
     private fun workoutSet(
@@ -59,6 +59,7 @@ class CsvExporterTest {
         weightKg: Double = 80.0,
         reps: Int = 10,
         note: String? = null,
+        done: Boolean = false,
     ) = WorkoutSetEntity(
         id = id,
         date = LocalDate.parse(date).toEpochDay(),
@@ -69,6 +70,6 @@ class CsvExporterTest {
         reps = reps,
         note = note,
         orderIndex = 0,
-        completed = false,
+        done = done,
     )
 }

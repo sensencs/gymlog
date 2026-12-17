@@ -6,7 +6,7 @@ import java.time.LocalDate
 
 /** 把按组训练记录转换为 UTF-8 CSV 文本。 */
 object CsvExporter {
-    const val HEADER = "date,exercise,set_type,weight_kg,reps,note"
+    const val HEADER = "date,exercise,set_type,weight_kg,reps,done,note"
 
     fun build(sets: List<WorkoutSetEntity>): String = buildString {
         append(HEADER)
@@ -23,6 +23,8 @@ object CsvExporter {
                 append(formatWeight(set.weightKg))
                 append(',')
                 append(set.reps)
+                append(',')
+                append(if (set.done) 1 else 0)
                 append(',')
                 append(escapeField(set.note.orEmpty()))
             }

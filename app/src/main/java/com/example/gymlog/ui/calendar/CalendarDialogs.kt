@@ -229,28 +229,18 @@ private fun exerciseMeta(exercise: ExerciseEntity): String = listOfNotNull(
 ).joinToString(" · ")
 
 @Composable
-fun EditSetDialog(
+fun EditSetNoteDialog(
     exerciseName: String,
     setNumber: Int,
-    initialWeightKg: Double,
-    initialReps: Int,
     initialNote: String?,
     onDismiss: () -> Unit,
-    onConfirm: (weightKg: Double, reps: Int, note: String?) -> Unit,
+    onConfirm: (note: String?) -> Unit,
 ) {
-    var weightText by rememberSaveable { mutableStateOf(formatAmount(initialWeightKg)) }
-    var repsText by rememberSaveable { mutableStateOf(initialReps.toString()) }
     var note by rememberSaveable { mutableStateOf(initialNote.orEmpty()) }
-    var showErrors by rememberSaveable { mutableStateOf(false) }
-
-    val weightValue = weightText.trim().replace(',', '.').toDoubleOrNull()
-    val repsValue = repsText.trim().toIntOrNull()
-    val weightValid = weightValue != null && weightValue.isFinite() && weightValue >= 0.0
-    val repsValid = repsValue != null && repsValue > 0
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.edit_set_title, setNumber)) },
+        title = { Text(stringResource(R.string.edit_note_title, setNumber)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -259,62 +249,63 @@ fun EditSetDialog(
                     color = MaterialTheme.colorScheme.primary,
                 )
                 OutlinedTextField(
-                    value = weightText,
-                    onValueChange = { value ->
-                        weightText = value
-                            .filter { it.isDigit() || it == '.' || it == ',' }
-                            .take(8)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.weight_label)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    isError = showErrors && !weightValid,
-                    supportingText = if (showErrors && !weightValid) {
-                        { Text(stringResource(R.string.weight_error)) }
-                    } else {
-                        null
-                    },
-                )
-                OutlinedTextField(
-                    value = repsText,
-                    onValueChange = { value ->
-                        repsText = value.filter { it.isDigit() }.take(4)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.reps_label)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    isError = showErrors && !repsValid,
-                    supportingText = if (showErrors && !repsValid) {
-                        { Text(stringResource(R.string.reps_error)) }
-                    } else {
-                        null
-                    },
-                )
-                OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text(stringResource(R.string.note_label)) },
                     placeholder = { Text(stringResource(R.string.note_placeholder)) },
-                    maxLines = 3,
+                    maxLines = 4,
                 )
             }
         },
         confirmButton = {
             TextButton(
                 onClick = {
-                    if (
-                        weightValue != null && weightValue.isFinite() && weightValue >= 0.0 &&
-                        repsValue != null && repsValue > 0
-                    ) {
-                        onConfirm(weightValue, repsValue, note.trim().ifEmpty { null })
-                    } else {
-                        showErrors = true
-                    }
+                    onConfirm(note.trim().ifEmpty { null })
                 },
             ) {
+                Text(stringResource(R.string.save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
+}
+
+@Composable
+fun EditDayTitleDialog(
+    initialTitle: String?,
+    defaultTitle: String,
+    onDismiss: () -> Unit,
+    onConfirm: (title: String) -> Unit,
+) {
+    var title by rememberSaveable { mutableStateOf(initialTitle.orEmpty()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.edit_day_title_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { value -> title = value.take(40) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.day_title_label)) },
+                    placeholder = { Text(defaultTitle) },
+                    singleLine = true,
+                )
+                Text(
+                    text = stringResource(R.string.day_title_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(title.trim()) }) {
                 Text(stringResource(R.string.save))
             }
         },

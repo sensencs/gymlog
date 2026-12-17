@@ -28,13 +28,17 @@ interface WorkoutDao {
     @Query("UPDATE workout_sets SET setType = :setType WHERE id = :id")
     suspend fun updateSetType(id: Long, setType: SetType)
 
-    @Query("UPDATE workout_sets SET completed = :completed WHERE id = :id")
-    suspend fun updateCompleted(id: Long, completed: Boolean)
+    @Query("UPDATE workout_sets SET done = :done WHERE id = :id")
+    suspend fun updateDone(id: Long, done: Boolean)
 
-    @Query(
-        "UPDATE workout_sets SET weightKg = :weightKg, reps = :reps, note = :note WHERE id = :id",
-    )
-    suspend fun updateSetValues(id: Long, weightKg: Double, reps: Int, note: String?)
+    @Query("UPDATE workout_sets SET weightKg = :weightKg WHERE id = :id")
+    suspend fun updateWeight(id: Long, weightKg: Double)
+
+    @Query("UPDATE workout_sets SET reps = :reps WHERE id = :id")
+    suspend fun updateReps(id: Long, reps: Int)
+
+    @Query("UPDATE workout_sets SET note = :note WHERE id = :id")
+    suspend fun updateNote(id: Long, note: String?)
 
     @Query(
         "SELECT * FROM workout_sets WHERE date = :date AND exerciseId = :exerciseId " +

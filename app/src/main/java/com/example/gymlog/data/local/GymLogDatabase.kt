@@ -8,14 +8,16 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [ExerciseEntity::class, WorkoutSetEntity::class],
-    version = 4,
+    entities = [ExerciseEntity::class, WorkoutSetEntity::class, DayTitleEntity::class],
+    version = 5,
     exportSchema = false,
 )
 abstract class GymLogDatabase : RoomDatabase() {
     abstract fun exerciseDao(): ExerciseDao
 
     abstract fun workoutDao(): WorkoutDao
+
+    abstract fun dayTitleDao(): DayTitleDao
 
     companion object {
         @Volatile
@@ -129,6 +131,51 @@ abstract class GymLogDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // v4 的 completed 列改名为 done，同时按新实体顺序重建表以保留所有组记录。
+                db.execSQL("ALTER TABLE `workout_sets` RENAME TO `workout_sets_v4`")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `workout_sets` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `date` INTEGER NOT NULL,
+                        `exerciseId` INTEGER NOT NULL,
+                        `exerciseName` TEXT NOT NULL,
+                        `setType` TEXT NOT NULL,
+                        `weightKg` REAL NOT NULL,
+                        `reps` INTEGER NOT NULL,
+                        `done` INTEGER NOT NULL,
+                        `orderIndex` INTEGER NOT NULL,
+                        `note` TEXT
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `workout_sets` (
+                        `id`, `date`, `exerciseId`, `exerciseName`, `setType`,
+                        `weightKg`, `reps`, `done`, `orderIndex`, `note`
+                    )
+                    SELECT
+                        `id`, `date`, `exerciseId`, `exerciseName`, `setType`,
+                        `weightKg`, `reps`, `completed`, `orderIndex`, `note`
+                    FROM `workout_sets_v4`
+                    """.trimIndent(),
+                )
+                db.execSQL("DROP TABLE `workout_sets_v4`")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `day_titles` (
+                        `date` INTEGER NOT NULL,
+                        `title` TEXT NOT NULL,
+                        PRIMARY KEY(`date`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
         fun getInstance(context: Context): GymLogDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -136,7 +183,7 @@ abstract class GymLogDatabase : RoomDatabase() {
                     GymLogDatabase::class.java,
                     "gymlog.db",
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { instance = it }
             }

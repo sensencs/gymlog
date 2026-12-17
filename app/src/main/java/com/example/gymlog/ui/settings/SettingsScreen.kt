@@ -5,33 +5,48 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings as AndroidSettings
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.gymlog.R
+import com.example.gymlog.data.GymLogSettings
+import com.example.gymlog.timer.RestTimerController
 
 @Composable
 fun SettingsScreen(
@@ -41,16 +56,158 @@ fun SettingsScreen(
     val context = LocalContext.current
     var isWorking by remember { mutableStateOf(false) }
 
+    var restText by remember { mutableStateOf(GymLogSettings.restSeconds(context).toString()) }
+    var restError by remember { mutableStateOf(false) }
+    var vibrationEnabled by remember { mutableStateOf(GymLogSettings.vibrationEnabled(context)) }
+    var hasOverlayPermission by remember { mutableStateOf(AndroidSettings.canDrawOverlays(context)) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasOverlayPermission = AndroidSettings.canDrawOverlays(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
             text = stringResource(R.string.settings_export_title),
             style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+        )
+
+        Text(
+            text = stringResource(R.string.settings_timer_title),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+        ) {
+            OutlinedTextField(
+                value = restText,
+                onValueChange = { value ->
+                    restText = value.filter { it.isDigit() }.take(4)
+                    restError = false
+                },
+                modifier = Modifier.weight(1f),
+                label = { Text(stringResource(R.string.rest_seconds_label)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                isError = restError,
+                supportingText = if (restError) {
+                    { Text(stringResource(R.string.rest_seconds_error)) }
+                } else {
+                    null
+                },
+            )
+            Spacer(Modifier.width(8.dp))
+            Button(
+                onClick = {
+                    val seconds = restText.toIntOrNull()
+                    if (
+                        seconds != null &&
+                        seconds in GymLogSettings.MIN_REST_SECONDS..GymLogSettings.MAX_REST_SECONDS
+                    ) {
+                        GymLogSettings.setRestSeconds(context, seconds)
+                        restText = seconds.toString()
+                        restError = false
+                        Toast.makeText(context, R.string.rest_seconds_saved, Toast.LENGTH_SHORT).show()
+                    } else {
+                        restError = true
+                    }
+                },
+                modifier = Modifier.padding(top = 8.dp),
+            ) {
+                Text(stringResource(R.string.save))
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.rest_timer_vibrate),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Text(
+                    text = stringResource(R.string.settings_vibrate_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = vibrationEnabled,
+                onCheckedChange = { checked ->
+                    vibrationEnabled = checked
+                    RestTimerController.setVibrationEnabled(context, checked)
+                },
+            )
+        }
+
+        Text(
+            text = stringResource(R.string.settings_overlay_title),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        Button(
+            onClick = {
+                val packageUri = Uri.parse("package:${context.packageName}")
+                val overlayIntent = Intent(
+                    AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    packageUri,
+                )
+                val started = runCatching { context.startActivity(overlayIntent) }
+                if (started.isFailure) {
+                    runCatching {
+                        context.startActivity(
+                            Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri),
+                        )
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(R.string.overlay_permission_button))
+        }
+        Text(
+            text = stringResource(
+                if (hasOverlayPermission) {
+                    R.string.overlay_permission_granted
+                } else {
+                    R.string.overlay_permission_missing
+                },
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (hasOverlayPermission) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        )
+        Text(
+            text = stringResource(R.string.overlay_permission_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+        Text(
+            text = stringResource(R.string.settings_csv_title),
+            style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
         )
         Text(
@@ -58,7 +215,6 @@ fun SettingsScreen(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(4.dp))
 
         Button(
             onClick = {
@@ -113,7 +269,7 @@ fun SettingsScreen(
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
 
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(2.dp))
         Text(
             text = stringResource(R.string.settings_export_hint),
             style = MaterialTheme.typography.bodySmall,

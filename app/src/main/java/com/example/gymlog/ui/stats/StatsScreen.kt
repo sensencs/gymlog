@@ -20,8 +20,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -99,11 +104,30 @@ fun StatsScreen(
                         )
                     }
                 }
-                Text(
-                    text = formatRange(uiState.range),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = viewModel::showPreviousPeriod) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = stringResource(R.string.stats_previous_period),
+                        )
+                    }
+                    Text(
+                        text = formatRange(uiState.range),
+                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    IconButton(onClick = viewModel::showNextPeriod) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = stringResource(R.string.stats_next_period),
+                        )
+                    }
+                }
             }
         }
 
@@ -129,10 +153,10 @@ fun StatsScreen(
                 )
                 MetricCard(
                     title = stringResource(R.string.stats_formal_sets),
-                    value = uiState.current.formalSets.toString(),
+                    value = uiState.current.completedFormalSets.toString(),
                     unit = stringResource(R.string.stats_unit_sets),
-                    current = uiState.current.formalSets.toDouble(),
-                    previous = uiState.previous.formalSets.toDouble(),
+                    current = uiState.current.completedFormalSets.toDouble(),
+                    previous = uiState.previous.completedFormalSets.toDouble(),
                     modifier = Modifier.weight(1f),
                 )
             }

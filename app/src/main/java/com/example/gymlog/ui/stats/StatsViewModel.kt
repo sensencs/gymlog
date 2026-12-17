@@ -37,6 +37,7 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     private val today = LocalDate.now()
+    private val anchorDateFlow = MutableStateFlow(today)
     private val periodFlow = MutableStateFlow(StatsPeriod.WEEK)
     private val customRangeFlow = MutableStateFlow<DateRange?>(null)
 
@@ -51,8 +52,9 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         exerciseRepository.exercises,
         periodFlow,
         customRangeFlow,
-    ) { records, exercises, period, customRange ->
-        val range = StatsCalculator.rangeFor(period, today, customRange)
+        anchorDateFlow,
+    ) { records, exercises, period, customRange, anchorDate ->
+        val range = StatsCalculator.rangeFor(period, anchorDate, customRange)
         val previousRange = StatsCalculator.previousRange(period, range)
         StatsUiState(
             period = period,
@@ -79,6 +81,31 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
     fun setCustomRange(start: LocalDate, end: LocalDate) {
         if (end.isBefore(start)) return
         customRangeFlow.value = DateRange(start, end)
+        anchorDateFlow.value = start
         periodFlow.value = StatsPeriod.CUSTOM
+    }
+
+    fun showPreviousPeriod() = shiftPeriod(-1)
+
+    fun showNextPeriod() = shiftPeriod(1)
+
+    private fun shiftPeriod(direction: Int) {
+        when (periodFlow.value) {
+            StatsPeriod.WEEK -> anchorDateFlow.value = anchorDateFlow.value.plusWeeks(direction.toLong())
+            StatsPeriod.MONTH -> anchorDateFlow.value = anchorDateFlow.value.plusMonths(direction.toLong())
+            StatsPeriod.QUARTER ->
+                anchorDateFlow.value = anchorDateFlow.value.plusMonths(3L * direction)
+            StatsPeriod.YEAR -> anchorDateFlow.value = anchorDateFlow.value.plusYears(direction.toLong())
+            StatsPeriod.CUSTOM -> {
+                val range = customRangeFlow.value ?: return
+                val days = range.days.coerceAtLeast(1).toLong() * direction
+                val shifted = DateRange(
+                    range.start.plusDays(days),
+                    range.end.plusDays(days),
+                )
+                customRangeFlow.value = shifted
+                anchorDateFlow.value = shifted.start
+            }
+        }
     }
 }

@@ -2,6 +2,7 @@ package com.example.gymlog.ui.calendar
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,21 +18,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,9 +51,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,14 +65,17 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.gymlog.R
+import com.example.gymlog.data.GymLogSettings
 import com.example.gymlog.data.local.SetType
 import com.example.gymlog.data.local.WorkoutSetEntity
+import com.example.gymlog.timer.RestTimerController
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
 
 private val weekdayLabels = listOf("一", "二", "三", "四", "五", "六", "日")
+private val DoneDotBlue = Color(0xFF2F80ED)
 
 @Composable
 fun CalendarScreen(
@@ -69,20 +83,33 @@ fun CalendarScreen(
     viewModel: CalendarViewModel = viewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     var pickerVisible by rememberSaveable { mutableStateOf(false) }
-    var editingSet by remember { mutableStateOf<Pair<WorkoutSetEntity, Int>?>(null) }
+    var editingNote by remember { mutableStateOf<Pair<WorkoutSetEntity, Int>?>(null) }
+    var editingDayTitle by rememberSaveable { mutableStateOf(false) }
     var batchFillGroup by remember { mutableStateOf<ExerciseGroup?>(null) }
     var pendingDeleteSet by remember { mutableStateOf<Pair<WorkoutSetEntity, Int>?>(null) }
     var pendingDeleteGroup by remember { mutableStateOf<ExerciseGroup?>(null) }
+    var expandedExerciseIds by remember(uiState.selectedDate) { mutableStateOf(setOf<Long>()) }
     val today = LocalDate.now()
 
-    val allSets = uiState.selectedGroups.flatMap { it.sets }
+    val selectedGroups = uiState.selectedGroups
+    val allSets = selectedGroups.flatMap { it.sets }
     val formalSets = allSets.count { it.setType == SetType.DEFAULT }
     val warmupSets = allSets.count { it.setType == SetType.WARMUP }
     val dropSets = allSets.count { it.setType == SetType.DROP }
+    val doneSets = allSets.count { it.done }
     val totalVolume = allSets
         .filter { it.setType == SetType.DEFAULT }
         .sumOf { it.weightKg * it.reps }
+
+    fun startRestTimer() {
+        RestTimerController.start(
+            context = context,
+            seconds = GymLogSettings.restSeconds(context),
+            vibrationEnabled = GymLogSettings.vibrationEnabled(context),
+        )
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
@@ -118,48 +145,65 @@ fun CalendarScreen(
                     SelectDateHint()
                 }
             } else {
+                val fallbackTitle = formatDateTitle(selectedDate)
+                val customTitle = uiState.selectedTitle?.takeIf { it.isNotBlank() }
                 item(key = "selected-date-header") {
                     SelectedDateHeader(
                         date = selectedDate,
+                        title = customTitle ?: fallbackTitle,
+                        hasCustomTitle = customTitle != null,
                         totalVolume = totalVolume,
                         totalSets = allSets.size,
+                        doneSets = doneSets,
                         formalSets = formalSets,
                         warmupSets = warmupSets,
                         dropSets = dropSets,
+                        exerciseCount = selectedGroups.size,
                         hasRecords = allSets.isNotEmpty(),
+                        onEditTitle = { editingDayTitle = true },
                     )
                 }
-                if (uiState.selectedGroups.isEmpty()) {
+                if (selectedGroups.isEmpty()) {
                     item(key = "empty-day") {
                         EmptyDayMessage()
                     }
                 } else {
-                    uiState.selectedGroups.forEach { group ->
+                    selectedGroups.forEach { group ->
+                        val expanded = group.exerciseId in expandedExerciseIds
                         item(key = "group-${group.exerciseId}") {
-                            ExerciseGroupHeader(
+                            ExerciseCard(
                                 group = group,
+                                expanded = expanded,
+                                onToggleExpanded = {
+                                    expandedExerciseIds = if (expanded) {
+                                        expandedExerciseIds - group.exerciseId
+                                    } else {
+                                        expandedExerciseIds + group.exerciseId
+                                    }
+                                },
                                 onAddSet = { viewModel.addSetToExercise(group) },
                                 onBatchFill = { batchFillGroup = group },
-                                onDelete = { pendingDeleteGroup = group },
-                            )
-                        }
-                        itemsIndexed(
-                            items = group.sets,
-                            key = { _, set -> "set-${set.id}" },
-                        ) { index, set ->
-                            SetRow(
-                                set = set,
-                                index = index,
-                                onTypeChange = { type -> viewModel.updateSetType(set.id, type) },
-                                onCompletedChange = { checked ->
-                                    viewModel.updateSetCompleted(set.id, checked)
+                                onClearGroup = { pendingDeleteGroup = group },
+                                onSetTypeChange = { set, type ->
+                                    viewModel.updateSetType(set.id, type)
                                 },
-                                onEdit = { editingSet = set to index },
-                                onDelete = { pendingDeleteSet = set to index },
+                                onSetDoneClick = { set ->
+                                    if (set.done) {
+                                        viewModel.updateSetDone(set.id, false)
+                                    } else {
+                                        viewModel.updateSetDone(set.id, true)
+                                        startRestTimer()
+                                    }
+                                },
+                                onSetWeightChange = { set, weightKg ->
+                                    viewModel.updateSetWeight(set.id, weightKg)
+                                },
+                                onSetRepsChange = { set, reps ->
+                                    viewModel.updateSetReps(set.id, reps)
+                                },
+                                onEditNote = { set, index -> editingNote = set to index },
+                                onDeleteSet = { set, index -> pendingDeleteSet = set to index },
                             )
-                        }
-                        item(key = "group-bottom-space-${group.exerciseId}") {
-                            Spacer(Modifier.height(6.dp))
                         }
                     }
                 }
@@ -178,17 +222,19 @@ fun CalendarScreen(
         }
 
         if (uiState.selectedDate != null) {
-            FloatingActionButton(
+            ExtendedFloatingActionButton(
                 onClick = { pickerVisible = true },
+                icon = {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = null,
+                    )
+                },
+                text = { Text(stringResource(R.string.add_exercise_action)) },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(16.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Add,
-                    contentDescription = stringResource(R.string.add_exercise),
-                )
-            }
+            )
         }
     }
 
@@ -201,21 +247,20 @@ fun CalendarScreen(
             onSelect = { exercise ->
                 pickerVisible = false
                 viewModel.addExercise(exercise)
+                expandedExerciseIds = expandedExerciseIds + exercise.id
             },
         )
     }
 
-    editingSet?.let { (set, index) ->
-        EditSetDialog(
+    editingNote?.let { (set, index) ->
+        EditSetNoteDialog(
             exerciseName = set.exerciseName,
             setNumber = index + 1,
-            initialWeightKg = set.weightKg,
-            initialReps = set.reps,
             initialNote = set.note,
-            onDismiss = { editingSet = null },
-            onConfirm = { weightKg, reps, note ->
-                viewModel.updateSetValues(set.id, weightKg, reps, note)
-                editingSet = null
+            onDismiss = { editingNote = null },
+            onConfirm = { note ->
+                viewModel.updateSetNote(set.id, note)
+                editingNote = null
             },
         )
     }
@@ -226,7 +271,7 @@ fun CalendarScreen(
             existingSetCount = group.sets.size,
             initialCount = group.sets.size.coerceIn(1, 50),
             initialWeightKg = group.sets.lastOrNull()?.weightKg ?: 0.0,
-            initialReps = group.sets.lastOrNull()?.reps ?: 10,
+            initialReps = group.sets.lastOrNull()?.reps ?: 0,
             onDismiss = { batchFillGroup = null },
             onConfirm = { count, weightKg, reps ->
                 viewModel.batchFill(group, count, weightKg, reps)
@@ -255,6 +300,19 @@ fun CalendarScreen(
             onConfirm = {
                 viewModel.deleteExerciseGroup(group)
                 pendingDeleteGroup = null
+            },
+        )
+    }
+
+    val titleDate = uiState.selectedDate
+    if (editingDayTitle && titleDate != null) {
+        EditDayTitleDialog(
+            initialTitle = uiState.selectedTitle,
+            defaultTitle = formatDateTitle(titleDate),
+            onDismiss = { editingDayTitle = false },
+            onConfirm = { title ->
+                viewModel.setDayTitle(titleDate, title)
+                editingDayTitle = false
             },
         )
     }
@@ -322,7 +380,6 @@ private fun MonthGrid(
     onSelectDate: (LocalDate) -> Unit,
 ) {
     val firstDay = month.atDay(1)
-    // DayOfWeek: Monday = 1 ... Sunday = 7；按周一开始排 7 列。
     val leadingBlanks = firstDay.dayOfWeek.value - 1
     val daysInMonth = month.lengthOfMonth()
     val weeks = (leadingBlanks + daysInMonth + 6) / 7
@@ -436,23 +493,49 @@ private fun SelectDateHint() {
 @Composable
 private fun SelectedDateHeader(
     date: LocalDate,
+    title: String,
+    hasCustomTitle: Boolean,
     totalVolume: Double,
     totalSets: Int,
+    doneSets: Int,
     formalSets: Int,
     warmupSets: Int,
     dropSets: Int,
+    exerciseCount: Int,
     hasRecords: Boolean,
+    onEditTitle: () -> Unit,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 4.dp),
+            .padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
     ) {
-        Text(
-            text = formatDateTitle(date),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (hasCustomTitle) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = formatDateTitle(date),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            IconButton(onClick = onEditTitle) {
+                Icon(
+                    imageVector = Icons.Filled.Edit,
+                    contentDescription = stringResource(R.string.day_title_edit_description),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         if (hasRecords) {
             Spacer(Modifier.height(3.dp))
             Text(
@@ -464,8 +547,18 @@ private fun SelectedDateHeader(
             Spacer(Modifier.height(2.dp))
             Text(
                 text = stringResource(
-                    R.string.day_sets_summary,
+                    R.string.day_sets_done_summary,
+                    doneSets,
                     totalSets,
+                    exerciseCount,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = stringResource(
+                    R.string.day_sets_breakdown,
                     formalSets,
                     warmupSets,
                     dropSets,
@@ -482,7 +575,7 @@ private fun EmptyDayMessage() {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 32.dp),
+            .padding(horizontal = 24.dp, vertical = 28.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -495,84 +588,158 @@ private fun EmptyDayMessage() {
 }
 
 @Composable
-private fun ExerciseGroupHeader(
+private fun ExerciseCard(
     group: ExerciseGroup,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
     onAddSet: () -> Unit,
     onBatchFill: () -> Unit,
-    onDelete: () -> Unit,
+    onClearGroup: () -> Unit,
+    onSetTypeChange: (WorkoutSetEntity, SetType) -> Unit,
+    onSetDoneClick: (WorkoutSetEntity) -> Unit,
+    onSetWeightChange: (WorkoutSetEntity, Double) -> Unit,
+    onSetRepsChange: (WorkoutSetEntity, Int) -> Unit,
+    onEditNote: (WorkoutSetEntity, Int) -> Unit,
+    onDeleteSet: (WorkoutSetEntity, Int) -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val formalVolume = group.sets
         .filter { it.setType == SetType.DEFAULT }
         .sumOf { it.weightKg * it.reps }
 
-    Column(
+    ElevatedCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 2.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = group.exerciseName,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = stringResource(
-                        R.string.group_summary,
-                        group.sets.size,
-                        formatAmount(formalVolume),
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            TextButton(
-                onClick = onAddSet,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggleExpanded)
+                    .padding(start = 16.dp, top = 12.dp, end = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = Icons.Filled.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(2.dp))
-                Text(stringResource(R.string.add_set))
-            }
-            Box {
-                IconButton(onClick = { menuExpanded = true }) {
-                    Icon(
-                        imageVector = Icons.Filled.MoreVert,
-                        contentDescription = stringResource(R.string.more_actions),
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = group.exerciseName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(
+                            R.string.group_summary,
+                            group.sets.size,
+                            formatAmount(formalVolume),
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
+                Box {
+                    IconButton(onClick = { menuExpanded = true }) {
+                        Icon(
+                            imageVector = Icons.Filled.MoreVert,
+                            contentDescription = stringResource(R.string.more_actions),
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.batch_fill_title)) },
+                            onClick = {
+                                menuExpanded = false
+                                onBatchFill()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.clear_exercise_group),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onClearGroup()
+                            },
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.batch_fill_title)) },
-                        onClick = {
-                            menuExpanded = false
-                            onBatchFill()
-                        },
+                    group.sets.forEach { set ->
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (set.done) DoneDotBlue else MaterialTheme.colorScheme.outlineVariant,
+                                ),
+                        )
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(
+                        if (expanded) R.string.collapse_group else R.string.expand_group,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+
+            if (expanded) {
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp))
+                group.sets.forEachIndexed { index, set ->
+                    SetRow(
+                        set = set,
+                        index = index,
+                        onTypeChange = { type -> onSetTypeChange(set, type) },
+                        onDoneClick = { onSetDoneClick(set) },
+                        onWeightChange = { weightKg -> onSetWeightChange(set, weightKg) },
+                        onRepsChange = { reps -> onSetRepsChange(set, reps) },
+                        onEditNote = { onEditNote(set, index) },
+                        onDelete = { onDeleteSet(set, index) },
+                        onClearGroup = onClearGroup,
                     )
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(R.string.delete_exercise_group_title),
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onDelete()
-                        },
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                     )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(onClick = onAddSet) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(2.dp))
+                        Text(stringResource(R.string.add_set))
+                    }
                 }
             }
         }
@@ -584,12 +751,17 @@ private fun SetRow(
     set: WorkoutSetEntity,
     index: Int,
     onTypeChange: (SetType) -> Unit,
-    onCompletedChange: (Boolean) -> Unit,
-    onEdit: () -> Unit,
+    onDoneClick: () -> Unit,
+    onWeightChange: (Double) -> Unit,
+    onRepsChange: (Int) -> Unit,
+    onEditNote: () -> Unit,
     onDelete: () -> Unit,
+    onClearGroup: () -> Unit,
 ) {
     var typeMenuExpanded by remember { mutableStateOf(false) }
     var moreMenuExpanded by remember { mutableStateOf(false) }
+    var weightText by remember(set.id) { mutableStateOf(formatAmount(set.weightKg)) }
+    var repsText by remember(set.id) { mutableStateOf(set.reps.toString()) }
 
     val badgeBackground = when (set.setType) {
         SetType.DEFAULT -> MaterialTheme.colorScheme.primaryContainer
@@ -601,11 +773,16 @@ private fun SetRow(
         SetType.WARMUP -> MaterialTheme.colorScheme.onTertiaryContainer
         SetType.DROP -> MaterialTheme.colorScheme.onErrorContainer
     }
+    val badgeText = when (set.setType) {
+        SetType.DEFAULT -> (index + 1).toString()
+        SetType.WARMUP -> stringResource(R.string.set_badge_warmup)
+        SetType.DROP -> stringResource(R.string.set_badge_drop)
+    }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 10.dp),
     ) {
         Row(
             modifier = Modifier
@@ -613,29 +790,21 @@ private fun SetRow(
                 .padding(vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = (index + 1).toString(),
-                modifier = Modifier.width(18.dp),
-                textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.width(4.dp))
-
             Box {
-                Row(
+                Box(
                     modifier = Modifier
+                        .defaultMinSize(minWidth = 32.dp, minHeight = 32.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(badgeBackground)
                         .clickable { typeMenuExpanded = true }
                         .padding(horizontal = 7.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = stringResource(setTypeShortLabel(set.setType)),
+                        text = badgeText,
                         style = MaterialTheme.typography.labelSmall,
                         color = badgeContent,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
                 DropdownMenu(
@@ -664,8 +833,29 @@ private fun SetRow(
                 }
             }
 
-            Spacer(Modifier.width(8.dp))
-            SetValueChip(text = formatAmount(set.weightKg), onClick = onEdit)
+            Spacer(Modifier.width(6.dp))
+            InlineNumberField(
+                value = weightText,
+                onValueChange = { raw ->
+                    val filtered = raw
+                        .filter { it.isDigit() || it == '.' || it == ',' }
+                        .take(8)
+                    weightText = filtered
+                    val parsed = filtered.trim().replace(',', '.').toDoubleOrNull()
+                    if (parsed != null && parsed.isFinite() && parsed >= 0.0 && parsed != set.weightKg) {
+                        onWeightChange(parsed)
+                    }
+                },
+                onFocusLost = {
+                    val parsed = weightText.trim().replace(',', '.').toDoubleOrNull()
+                    if (parsed != null && parsed.isFinite() && parsed >= 0.0) {
+                        weightText = formatAmount(parsed)
+                    } else {
+                        weightText = formatAmount(set.weightKg)
+                    }
+                },
+                keyboardType = KeyboardType.Decimal,
+            )
             Text(
                 text = "kg",
                 style = MaterialTheme.typography.labelSmall,
@@ -676,9 +866,24 @@ private fun SetRow(
                 text = "×",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 2.dp),
+                modifier = Modifier.padding(horizontal = 1.dp),
             )
-            SetValueChip(text = set.reps.toString(), onClick = onEdit)
+            InlineNumberField(
+                value = repsText,
+                onValueChange = { raw ->
+                    val filtered = raw.filter { it.isDigit() }.take(4)
+                    repsText = filtered
+                    val parsed = filtered.toIntOrNull()
+                    if (parsed != null && parsed >= 0 && parsed != set.reps) {
+                        onRepsChange(parsed)
+                    }
+                },
+                onFocusLost = {
+                    val parsed = repsText.toIntOrNull()
+                    repsText = if (parsed != null && parsed >= 0) parsed.toString() else set.reps.toString()
+                },
+                keyboardType = KeyboardType.Number,
+            )
             Text(
                 text = "次",
                 style = MaterialTheme.typography.labelSmall,
@@ -686,10 +891,31 @@ private fun SetRow(
                 modifier = Modifier.padding(start = 2.dp),
             )
             Spacer(Modifier.weight(1f))
-            Checkbox(
-                checked = set.completed,
-                onCheckedChange = onCompletedChange,
-            )
+            FilledIconButton(
+                onClick = onDoneClick,
+                modifier = Modifier.size(38.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = if (set.done) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    },
+                    contentColor = if (set.done) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                ),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = stringResource(
+                        if (set.done) R.string.set_mark_undone else R.string.set_mark_done,
+                        index + 1,
+                    ),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
             Box {
                 IconButton(
                     onClick = { moreMenuExpanded = true },
@@ -706,22 +932,29 @@ private fun SetRow(
                     onDismissRequest = { moreMenuExpanded = false },
                 ) {
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.edit_set_menu)) },
+                        text = { Text(stringResource(R.string.edit_note_menu)) },
                         onClick = {
                             moreMenuExpanded = false
-                            onEdit()
+                            onEditNote()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.delete_this_set)) },
+                        onClick = {
+                            moreMenuExpanded = false
+                            onDelete()
                         },
                     )
                     DropdownMenuItem(
                         text = {
                             Text(
-                                text = stringResource(R.string.delete_this_set),
+                                text = stringResource(R.string.clear_exercise_group),
                                 color = MaterialTheme.colorScheme.error,
                             )
                         },
                         onClick = {
                             moreMenuExpanded = false
-                            onDelete()
+                            onClearGroup()
                         },
                     )
                 }
@@ -730,7 +963,9 @@ private fun SetRow(
         if (!set.note.isNullOrBlank()) {
             Text(
                 text = stringResource(R.string.record_note, set.note),
-                modifier = Modifier.padding(start = 22.dp, end = 8.dp, bottom = 4.dp),
+                modifier = Modifier
+                    .padding(start = 38.dp, end = 8.dp, bottom = 4.dp)
+                    .clickable(onClick = onEditNote),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
@@ -741,29 +976,39 @@ private fun SetRow(
 }
 
 @Composable
-private fun SetValueChip(text: String, onClick: () -> Unit) {
-    Box(
+private fun InlineNumberField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    onFocusLost: () -> Unit,
+    keyboardType: KeyboardType,
+) {
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
         modifier = Modifier
-            .defaultMinSize(minWidth = 40.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-        )
-    }
-}
-
-private fun setTypeShortLabel(type: SetType): Int = when (type) {
-    SetType.DEFAULT -> R.string.set_type_default
-    SetType.WARMUP -> R.string.set_type_warmup
-    SetType.DROP -> R.string.set_type_drop
+            .defaultMinSize(minWidth = 38.dp)
+            .onFocusChanged { state ->
+                if (!state.isFocused) onFocusLost()
+            },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        textStyle = MaterialTheme.typography.bodyMedium.copy(
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        ),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        decorationBox = { innerTextField ->
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .padding(horizontal = 7.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                innerTextField()
+            }
+        },
+    )
 }
 
 private fun setTypeMenuLabel(type: SetType): Int = when (type) {

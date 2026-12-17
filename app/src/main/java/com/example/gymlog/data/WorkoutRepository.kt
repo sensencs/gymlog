@@ -15,7 +15,7 @@ class WorkoutRepository(private val database: GymLogDatabase) {
 
     suspend fun getAllForExport(): List<WorkoutSetEntity> = dao.getAll()
 
-    /** 为同一动作追加一行默认组；沿用该动作当天上一组的重量和次数。 */
+    /** 为同一动作追加一行默认组，复制当天该动作上一组的重量和次数。 */
     suspend fun addDefaultSet(
         dateEpochDay: Long,
         exerciseId: Long,
@@ -30,11 +30,41 @@ class WorkoutRepository(private val database: GymLogDatabase) {
                     exerciseName = latest?.exerciseName ?: exerciseName,
                     setType = SetType.DEFAULT,
                     weightKg = latest?.weightKg ?: 0.0,
-                    reps = latest?.reps ?: DEFAULT_REPS,
-                    note = null,
+                    reps = latest?.reps ?: 0,
+                    done = false,
                     orderIndex = (latest?.orderIndex ?: -1) + 1,
-                    completed = false,
+                    note = null,
                 ),
+            )
+        }
+    }
+
+    /** 从动作库加入一个动作：默认追加 3 组空行（0kg × 0 次，未完成）。 */
+    suspend fun addExerciseSets(
+        dateEpochDay: Long,
+        exerciseId: Long,
+        exerciseName: String,
+        count: Int = DEFAULT_START_SETS,
+    ) = withContext(Dispatchers.IO) {
+        if (count !in 1..MAX_BATCH_SETS) return@withContext
+        database.withTransaction {
+            val latest = dao.latestSet(dateEpochDay, exerciseId)
+            val startIndex = (latest?.orderIndex ?: -1) + 1
+            val resolvedName = latest?.exerciseName ?: exerciseName
+            dao.insertAll(
+                List(count) { offset ->
+                    WorkoutSetEntity(
+                        date = dateEpochDay,
+                        exerciseId = exerciseId,
+                        exerciseName = resolvedName,
+                        setType = SetType.DEFAULT,
+                        weightKg = 0.0,
+                        reps = 0,
+                        done = false,
+                        orderIndex = startIndex + offset,
+                        note = null,
+                    )
+                },
             )
         }
     }
@@ -52,24 +82,20 @@ class WorkoutRepository(private val database: GymLogDatabase) {
         dao.updateSetType(id, setType)
     }
 
-    suspend fun updateSetCompleted(id: Long, completed: Boolean) = withContext(Dispatchers.IO) {
-        dao.updateCompleted(id, completed)
+    suspend fun updateSetDone(id: Long, done: Boolean) = withContext(Dispatchers.IO) {
+        dao.updateDone(id, done)
     }
 
-    suspend fun updateSetValues(
-        id: Long,
-        weightKg: Double,
-        reps: Int,
-        note: String?,
-    ) = withContext(Dispatchers.IO) {
-        if (weightKg.isFinite() && weightKg >= 0.0 && reps > 0) {
-            dao.updateSetValues(
-                id = id,
-                weightKg = weightKg,
-                reps = reps,
-                note = note?.trim()?.takeIf { it.isNotEmpty() },
-            )
-        }
+    suspend fun updateSetWeight(id: Long, weightKg: Double) = withContext(Dispatchers.IO) {
+        if (weightKg.isFinite() && weightKg >= 0.0) dao.updateWeight(id, weightKg)
+    }
+
+    suspend fun updateSetReps(id: Long, reps: Int) = withContext(Dispatchers.IO) {
+        if (reps >= 0) dao.updateReps(id, reps)
+    }
+
+    suspend fun updateSetNote(id: Long, note: String?) = withContext(Dispatchers.IO) {
+        dao.updateNote(id, note?.trim()?.takeIf { it.isNotEmpty() })
     }
 
     /** 用一个动作当天的全部新默认组替换旧组（批量填充）。 */
@@ -81,7 +107,7 @@ class WorkoutRepository(private val database: GymLogDatabase) {
         weightKg: Double,
         reps: Int,
     ) = withContext(Dispatchers.IO) {
-        if (count !in 1..MAX_BATCH_SETS || !weightKg.isFinite() || weightKg < 0.0 || reps <= 0) {
+        if (count !in 1..MAX_BATCH_SETS || !weightKg.isFinite() || weightKg < 0.0 || reps < 0) {
             return@withContext
         }
         database.withTransaction {
@@ -95,9 +121,9 @@ class WorkoutRepository(private val database: GymLogDatabase) {
                         setType = SetType.DEFAULT,
                         weightKg = weightKg,
                         reps = reps,
-                        note = null,
+                        done = false,
                         orderIndex = index,
-                        completed = false,
+                        note = null,
                     )
                 },
             )
@@ -105,7 +131,7 @@ class WorkoutRepository(private val database: GymLogDatabase) {
     }
 
     private companion object {
-        const val DEFAULT_REPS = 10
+        const val DEFAULT_START_SETS = 3
         const val MAX_BATCH_SETS = 50
     }
 }

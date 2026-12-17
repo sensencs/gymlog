@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.gymlog.data.ExerciseRepository
 import com.example.gymlog.data.WorkoutRepository
+import com.example.gymlog.data.local.DayTitleEntity
 import com.example.gymlog.data.local.ExerciseEntity
 import com.example.gymlog.data.local.GymLogDatabase
 import com.example.gymlog.data.local.SetType
@@ -30,6 +31,7 @@ data class CalendarUiState(
     val selectedDate: LocalDate? = LocalDate.now(),
     val dayVolumes: Map<LocalDate, Double> = emptyMap(),
     val selectedGroups: List<ExerciseGroup> = emptyList(),
+    val selectedTitle: String? = null,
     val exercises: List<ExerciseEntity> = emptyList(),
     val isLoadingLibrary: Boolean = true,
     val libraryError: String? = null,
@@ -41,6 +43,12 @@ private sealed interface SeedState {
     data class Failed(val message: String) : SeedState
 }
 
+private data class CalendarContent(
+    val records: List<WorkoutSetEntity>,
+    val exercises: List<ExerciseEntity>,
+    val titles: List<DayTitleEntity>,
+)
+
 class CalendarViewModel(application: Application) : AndroidViewModel(application) {
     private val database = GymLogDatabase.getInstance(application)
     private val exerciseRepository = ExerciseRepository(
@@ -48,6 +56,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         dao = database.exerciseDao(),
     )
     private val workoutRepository = WorkoutRepository(database)
+    private val dayTitleDao = database.dayTitleDao()
 
     private val visibleMonth = MutableStateFlow(YearMonth.now())
     private val selectedDate = MutableStateFlow<LocalDate?>(LocalDate.now())
@@ -65,13 +74,21 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    val uiState: StateFlow<CalendarUiState> = combine(
+    private val contentFlow = combine(
         workoutRepository.records,
         exerciseRepository.exercises,
+        dayTitleDao.observeAll(),
+    ) { records, exercises, titles ->
+        CalendarContent(records, exercises, titles)
+    }
+
+    val uiState: StateFlow<CalendarUiState> = combine(
+        contentFlow,
         visibleMonth,
         selectedDate,
         seedState,
-    ) { records, exercises, month, date, seed ->
+    ) { content, month, date, seed ->
+        val records = content.records
         val dayVolumes = records
             .filter { YearMonth.from(LocalDate.ofEpochDay(it.date)) == month }
             .groupBy { LocalDate.ofEpochDay(it.date) }
@@ -100,12 +117,17 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                 }
         }
 
+        val selectedTitle = date?.let { selected ->
+            content.titles.firstOrNull { it.date == selected.toEpochDay() }?.title
+        }
+
         CalendarUiState(
             visibleMonth = month,
             selectedDate = date,
             dayVolumes = dayVolumes,
             selectedGroups = selectedGroups,
-            exercises = exercises,
+            selectedTitle = selectedTitle,
+            exercises = content.exercises,
             isLoadingLibrary = seed is SeedState.Loading,
             libraryError = (seed as? SeedState.Failed)?.message,
         )
@@ -129,14 +151,15 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         selectedDate.value = date
     }
 
-    /** 从动作库选择动作后：该动作当天已有组则加到同一组，否则新建一组默认组。 */
+    /** 从动作库选择动作加入当天：默认追加 3 组空行（未完成、0kg × 0 次）。 */
     fun addExercise(exercise: ExerciseEntity) {
         val date = selectedDate.value ?: return
         viewModelScope.launch(Dispatchers.IO) {
-            workoutRepository.addDefaultSet(date.toEpochDay(), exercise.id, exercise.name)
+            workoutRepository.addExerciseSets(date.toEpochDay(), exercise.id, exercise.name)
         }
     }
 
+    /** 复制该动作当天上一组的重量和次数，追加一行未完成的默认组。 */
     fun addSetToExercise(group: ExerciseGroup) {
         val date = selectedDate.value ?: return
         viewModelScope.launch(Dispatchers.IO) {
@@ -150,6 +173,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** 清空该动作当天的全部组（删除整个动作组数据）。 */
     fun deleteExerciseGroup(group: ExerciseGroup) {
         val date = selectedDate.value ?: return
         viewModelScope.launch(Dispatchers.IO) {
@@ -163,15 +187,27 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun updateSetCompleted(id: Long, completed: Boolean) {
+    fun updateSetDone(id: Long, done: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
-            workoutRepository.updateSetCompleted(id, completed)
+            workoutRepository.updateSetDone(id, done)
         }
     }
 
-    fun updateSetValues(id: Long, weightKg: Double, reps: Int, note: String?) {
+    fun updateSetWeight(id: Long, weightKg: Double) {
         viewModelScope.launch(Dispatchers.IO) {
-            workoutRepository.updateSetValues(id, weightKg, reps, note)
+            workoutRepository.updateSetWeight(id, weightKg)
+        }
+    }
+
+    fun updateSetReps(id: Long, reps: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            workoutRepository.updateSetReps(id, reps)
+        }
+    }
+
+    fun updateSetNote(id: Long, note: String?) {
+        viewModelScope.launch(Dispatchers.IO) {
+            workoutRepository.updateSetNote(id, note)
         }
     }
 
@@ -186,6 +222,17 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                 weightKg = weightKg,
                 reps = reps,
             )
+        }
+    }
+
+    fun setDayTitle(date: LocalDate, title: String) {
+        val trimmed = title.trim()
+        viewModelScope.launch(Dispatchers.IO) {
+            if (trimmed.isEmpty()) {
+                dayTitleDao.deleteByDate(date.toEpochDay())
+            } else {
+                dayTitleDao.upsert(DayTitleEntity(date.toEpochDay(), trimmed))
+            }
         }
     }
 }

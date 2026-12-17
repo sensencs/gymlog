@@ -1,6 +1,12 @@
 package com.example.gymlog.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.annotation.StringRes
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -13,18 +19,24 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.gymlog.R
+import com.example.gymlog.timer.RestTimerController
 import com.example.gymlog.ui.calendar.CalendarScreen
 import com.example.gymlog.ui.exercises.ExerciseLibraryScreen
 import com.example.gymlog.ui.settings.SettingsScreen
 import com.example.gymlog.ui.stats.StatsScreen
+import com.example.gymlog.ui.timer.RestTimerScreen
 
 private enum class GymLogTab(@StringRes val labelRes: Int, val icon: ImageVector) {
     Calendar(R.string.tab_calendar, Icons.Outlined.DateRange),
@@ -37,28 +49,62 @@ private enum class GymLogTab(@StringRes val labelRes: Int, val icon: ImageVector
 fun GymLogApp() {
     val tabs = GymLogTab.entries
     var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    val timerState by RestTimerController.state.collectAsStateWithLifecycle()
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) {
+        // 拒绝通知权限也不影响倒计时和（已授权的）悬浮窗。
+    }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        bottomBar = {
-            NavigationBar {
-                tabs.forEachIndexed { index, tab ->
-                    val label = stringResource(tab.labelRes)
-                    NavigationBarItem(
-                        selected = selectedTabIndex == index,
-                        onClick = { selectedTabIndex = index },
-                        icon = { Icon(imageVector = tab.icon, contentDescription = label) },
-                        label = { Text(label) },
-                    )
+    LaunchedEffect(timerState.active) {
+        if (
+            timerState.active &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            bottomBar = {
+                NavigationBar {
+                    tabs.forEachIndexed { index, tab ->
+                        val label = stringResource(tab.labelRes)
+                        NavigationBarItem(
+                            selected = selectedTabIndex == index,
+                            onClick = { selectedTabIndex = index },
+                            icon = { Icon(imageVector = tab.icon, contentDescription = label) },
+                            label = { Text(label) },
+                        )
+                    }
                 }
+            },
+        ) { innerPadding ->
+            when (tabs[selectedTabIndex]) {
+                GymLogTab.Calendar -> CalendarScreen(Modifier.padding(innerPadding))
+                GymLogTab.ExerciseLibrary -> ExerciseLibraryScreen(Modifier.padding(innerPadding))
+                GymLogTab.Stats -> StatsScreen(Modifier.padding(innerPadding))
+                GymLogTab.Settings -> SettingsScreen(Modifier.padding(innerPadding))
             }
-        },
-    ) { innerPadding ->
-        when (tabs[selectedTabIndex]) {
-            GymLogTab.Calendar -> CalendarScreen(Modifier.padding(innerPadding))
-            GymLogTab.ExerciseLibrary -> ExerciseLibraryScreen(Modifier.padding(innerPadding))
-            GymLogTab.Stats -> StatsScreen(Modifier.padding(innerPadding))
-            GymLogTab.Settings -> SettingsScreen(Modifier.padding(innerPadding))
+        }
+
+        if (timerState.showFullScreen) {
+            RestTimerScreen(
+                state = timerState,
+                onAdjust = { delta -> RestTimerController.adjust(delta) },
+                onFinish = { RestTimerController.finish() },
+                onMinimize = { RestTimerController.minimize() },
+                onVibrationChanged = { enabled ->
+                    RestTimerController.setVibrationEnabled(context, enabled)
+                },
+            )
         }
     }
 }

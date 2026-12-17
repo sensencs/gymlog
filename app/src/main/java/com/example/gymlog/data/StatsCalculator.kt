@@ -40,6 +40,7 @@ data class PeriodAggregate(
     val totalVolume: Double = 0.0,
     val trainingDays: Int = 0,
     val formalSets: Int = 0,
+    val completedFormalSets: Int = 0,
     val dailyVolumes: List<DailyVolumePoint> = emptyList(),
     val exercises: List<ExercisePerformance> = emptyList(),
     val muscleGroups: List<MuscleGroupCount> = emptyList(),
@@ -144,7 +145,7 @@ object StatsCalculator {
                     .thenBy { it.name },
             )
 
-        val muscleCounts = setsInRange
+        val muscleCounts = formalSets
             .groupingBy { set ->
                 val exercise = exercisesById[set.exerciseId]
                 val target = exercise?.target?.takeIf { it.isNotBlank() }
@@ -165,6 +166,7 @@ object StatsCalculator {
             totalVolume = formalSets.sumOf { it.weightKg * it.reps },
             trainingDays = setsInRange.map { it.date }.distinct().size,
             formalSets = formalSets.size,
+            completedFormalSets = formalSets.count { it.done },
             dailyVolumes = dailyVolumes,
             exercises = performance,
             muscleGroups = muscleCounts,

@@ -70,7 +70,7 @@ class StatsCalculatorTest {
         )
         val records = listOf(
             workoutSet(1, date, 1, "barbell bench press", SetType.DEFAULT, 100.0, 5),
-            workoutSet(2, date, 1, "barbell bench press", SetType.DEFAULT, 80.0, 10),
+            workoutSet(2, date, 1, "barbell bench press", SetType.DEFAULT, 80.0, 10, done = false),
             workoutSet(3, date, 1, "barbell bench press", SetType.WARMUP, 60.0, 10),
             workoutSet(4, date, 1, "barbell bench press", SetType.DROP, 50.0, 20),
             workoutSet(5, nextDay, 2, "dumbbell curl", SetType.DEFAULT, 20.0, 12),
@@ -82,6 +82,7 @@ class StatsCalculatorTest {
         assertEquals(1540.0, aggregate.totalVolume, 0.001)
         assertEquals(2, aggregate.trainingDays)
         assertEquals(3, aggregate.formalSets)
+        assertEquals(2, aggregate.completedFormalSets)
         assertEquals(7, aggregate.dailyVolumes.size)
         assertEquals(
             1300.0,
@@ -99,7 +100,7 @@ class StatsCalculatorTest {
         assertEquals(100.0, bench.maxWeightKg, 0.001)
         assertEquals(2, bench.formalSets)
 
-        assertEquals(4, aggregate.muscleGroups.first { it.label == "胸肌" }.sets)
+        assertEquals(2, aggregate.muscleGroups.first { it.label == "胸肌" }.sets)
         assertEquals(1, aggregate.muscleGroups.first { it.label == "肱二头肌" }.sets)
     }
 
@@ -119,6 +120,7 @@ class StatsCalculatorTest {
         setType: SetType,
         weightKg: Double,
         reps: Int,
+        done: Boolean = true,
     ) = WorkoutSetEntity(
         id = id,
         date = date,
@@ -127,5 +129,6 @@ class StatsCalculatorTest {
         setType = setType,
         weightKg = weightKg,
         reps = reps,
+        done = done,
     )
 }
