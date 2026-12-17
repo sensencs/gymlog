@@ -9,6 +9,8 @@ import kotlinx.coroutines.withContext
 class WorkoutRepository(private val dao: WorkoutDao) {
     val records: Flow<List<WorkoutEntity>> = dao.observeAll()
 
+    suspend fun getAllForExport(): List<WorkoutEntity> = dao.getAll()
+
     suspend fun addWorkout(workout: WorkoutEntity) = withContext(Dispatchers.IO) {
         dao.insert(workout)
     }

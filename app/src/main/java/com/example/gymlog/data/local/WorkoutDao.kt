@@ -10,6 +10,9 @@ interface WorkoutDao {
     @Query("SELECT * FROM workouts ORDER BY dateEpochDay ASC, id ASC")
     fun observeAll(): Flow<List<WorkoutEntity>>
 
+    @Query("SELECT * FROM workouts ORDER BY dateEpochDay ASC, id ASC")
+    suspend fun getAll(): List<WorkoutEntity>
+
     @Insert
     suspend fun insert(workout: WorkoutEntity): Long
 

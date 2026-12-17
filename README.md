@@ -5,7 +5,7 @@
 ## 当前进度
 
 - 包名：`com.example.gymlog`
-- 底部导航：**日历**、**动作库** 两个 Tab（设置后续再加）
+- 底部导航：**日历**、**动作库**、**设置** 三个 Tab
 - **日历**（默认首页）：
   - 7 列月历网格，显示当前年月，可左右切换月份
   - 有记录的日期格底部显示当日总容量（组数 × 重量 × 次数）
@@ -16,6 +16,10 @@
   - 顶部搜索：匹配动作名、肌群（含中文标签）、器械，支持多关键词
   - 添加自定义动作：名称必填，分类可选
   - 删除动作：带确认提示，删除结果跨重启保留
+- **设置**：
+  - **复制 CSV**：把全部训练记录生成 CSV，写入系统剪贴板
+  - **导出 CSV 文件**：写入 `cacheDir/exports/`（UTF-8），通过 FileProvider 生成 `content://` URI，再调用系统分享面板
+  - CSV 表头：`date,exercise,sets,weight_kg,reps,note`，按日期和记录 id 排序，字段按 RFC 4180 规则转义
 - 技术栈：Kotlin 2.0.21、Jetpack Compose（BOM 2024.12.01）、Room 2.7.2 + KSP、AGP 8.7.3、Gradle 8.11.1
 
 ## 环境
@@ -45,6 +49,7 @@ app/src/main/java/com/example/gymlog/
 │   ├── GymLogApp.kt          # Scaffold + 底部导航
 │   ├── calendar/             # 月历、训练记录、动作选择器、ViewModel
 │   ├── exercises/            # 动作库页面 + ViewModel
+│   ├── settings/             # 设置页 + CSV 导出 ViewModel
 │   └── theme/                # Compose 主题
 ```
 

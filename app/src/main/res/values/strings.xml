@@ -3,6 +3,19 @@
     <string name="app_name">gymlog</string>
     <string name="tab_calendar">日历</string>
     <string name="tab_exercises">动作库</string>
+    <string name="tab_settings">设置</string>
+
+    <string name="settings_export_title">设置</string>
+    <string name="settings_export_description">把全部训练记录导出为 CSV 文本（UTF-8）。\n列：date,exercise,sets,weight_kg,reps,note</string>
+    <string name="copy_csv">复制 CSV</string>
+    <string name="export_csv_file">导出 CSV 文件</string>
+    <string name="csv_copied">已复制 CSV 到剪贴板</string>
+    <string name="csv_copy_failed">复制 CSV 失败</string>
+    <string name="csv_export_failed">生成 CSV 文件失败</string>
+    <string name="share_csv_failed">没有找到可用的分享应用</string>
+    <string name="share_csv_chooser_title">分享训练记录 CSV</string>
+    <string name="csv_share_subject">gymlog 训练记录</string>
+    <string name="settings_export_hint">记录按日期和 id 排序；动作名使用原始名称，备注为空时留空。含逗号、双引号或换行的字段会按 CSV 规则转义。</string>
 
     <string name="previous_month">上个月</string>
     <string name="next_month">下个月</string>

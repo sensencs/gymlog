@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -22,10 +23,12 @@ import androidx.compose.ui.res.stringResource
 import com.example.gymlog.R
 import com.example.gymlog.ui.calendar.CalendarScreen
 import com.example.gymlog.ui.exercises.ExerciseLibraryScreen
+import com.example.gymlog.ui.settings.SettingsScreen
 
 private enum class GymLogTab(@StringRes val labelRes: Int, val icon: ImageVector) {
     Calendar(R.string.tab_calendar, Icons.Outlined.DateRange),
     ExerciseLibrary(R.string.tab_exercises, Icons.AutoMirrored.Outlined.List),
+    Settings(R.string.tab_settings, Icons.Outlined.Settings),
 }
 
 @Composable
@@ -52,6 +55,7 @@ fun GymLogApp() {
         when (tabs[selectedTabIndex]) {
             GymLogTab.Calendar -> CalendarScreen(Modifier.padding(innerPadding))
             GymLogTab.ExerciseLibrary -> ExerciseLibraryScreen(Modifier.padding(innerPadding))
+            GymLogTab.Settings -> SettingsScreen(Modifier.padding(innerPadding))
         }
     }
 }
