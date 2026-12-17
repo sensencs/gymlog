@@ -11,8 +11,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material3.Icon
@@ -25,8 +26,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -35,10 +38,11 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.gymlog.R
-import com.example.gymlog.ui.calendar.CalendarScreen
-import com.example.gymlog.ui.calendar.DayWorkoutDetailScreen
 import com.example.gymlog.ui.ai.AiAnalysisScreen
 import com.example.gymlog.ui.ai.AiChatScreen
+import com.example.gymlog.ui.calendar.CalendarScreen
+import com.example.gymlog.ui.calendar.DayWorkoutDetailScreen
+import com.example.gymlog.ui.components.SwipeBackContainer
 import com.example.gymlog.ui.diet.DietScreen
 import com.example.gymlog.ui.exercises.ExerciseLibraryScreen
 import com.example.gymlog.ui.home.HomeScreen
@@ -50,6 +54,8 @@ import com.example.gymlog.ui.stats.StatsScreen
 import com.example.gymlog.ui.timer.RestTimerScreen
 import com.example.gymlog.ui.timer.RestTimerViewModel
 import java.time.LocalDate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 private enum class GymLogTab(@StringRes val labelRes: Int, val icon: ImageVector) {
     Home(R.string.tab_home, Icons.Filled.Home),
@@ -62,6 +68,23 @@ fun GymLogApp() {
     val tabs = GymLogTab.entries
     var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
     val currentTabIndex = selectedTabIndex.coerceIn(0, tabs.lastIndex)
+    val pagerState = rememberPagerState(
+        initialPage = currentTabIndex,
+        pageCount = { tabs.size },
+    )
+    val scope = rememberCoroutineScope()
+    val selectTab: (Int) -> Unit = { index ->
+        val target = index.coerceIn(0, tabs.lastIndex)
+        selectedTabIndex = target
+        scope.launch {
+            pagerState.animateScrollToPage(target)
+        }
+    }
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }
+            .distinctUntilChanged()
+            .collect { page -> selectedTabIndex = page.coerceIn(0, tabs.lastIndex) }
+    }
     var todayDetailVisible by rememberSaveable { mutableStateOf(false) }
     var openPickerOnStart by rememberSaveable { mutableStateOf(false) }
     var planImportVisible by rememberSaveable { mutableStateOf(false) }
@@ -97,77 +120,101 @@ fun GymLogApp() {
 
     Box(modifier = Modifier.fillMaxSize()) {
         if (planImportVisible) {
-            PlanImportScreen(onDismiss = { planImportVisible = false })
+            SwipeBackContainer(onBack = { planImportVisible = false }) {
+                PlanImportScreen(onDismiss = { planImportVisible = false })
+            }
         } else if (exerciseLibraryVisible) {
-            ExerciseLibraryScreen(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding(),
-                onBack = { exerciseLibraryVisible = false },
-            )
+            SwipeBackContainer(onBack = { exerciseLibraryVisible = false }) {
+                ExerciseLibraryScreen(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding(),
+                    onBack = { exerciseLibraryVisible = false },
+                )
+            }
         } else if (dietVisible) {
-            DietScreen(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding(),
-                onBack = { dietVisible = false },
-            )
+            SwipeBackContainer(onBack = { dietVisible = false }) {
+                DietScreen(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding(),
+                    onBack = { dietVisible = false },
+                )
+            }
         } else if (userProfileVisible) {
-            UserProfileScreen(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding(),
-                onBack = { userProfileVisible = false },
-            )
+            SwipeBackContainer(onBack = { userProfileVisible = false }) {
+                UserProfileScreen(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding(),
+                    onBack = { userProfileVisible = false },
+                )
+            }
         } else if (aiLegacyToolsVisible) {
-            AiAnalysisScreen(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding(),
-                onBack = { aiLegacyToolsVisible = false },
-            )
+            SwipeBackContainer(onBack = { aiLegacyToolsVisible = false }) {
+                AiAnalysisScreen(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding(),
+                    onBack = { aiLegacyToolsVisible = false },
+                )
+            }
         } else if (aiAnalysisVisible) {
-            AiChatScreen(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding(),
-                onBack = { aiAnalysisVisible = false },
-                onOpenLegacyTools = { aiLegacyToolsVisible = true },
-            )
+            SwipeBackContainer(onBack = { aiAnalysisVisible = false }) {
+                AiChatScreen(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding(),
+                    onBack = { aiAnalysisVisible = false },
+                    onOpenLegacyTools = { aiLegacyToolsVisible = true },
+                )
+            }
         } else if (settingsVisible) {
-            SettingsScreen(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding(),
-                onImportPlan = { planImportVisible = true },
-                onOpenExerciseLibrary = { exerciseLibraryVisible = true },
-                onOpenUserProfile = { userProfileVisible = true },
-                onOpenAiAnalysis = { aiAnalysisVisible = true },
-                onBack = { settingsVisible = false },
-            )
+            SwipeBackContainer(onBack = { settingsVisible = false }) {
+                SettingsScreen(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding(),
+                    onImportPlan = { planImportVisible = true },
+                    onOpenExerciseLibrary = { exerciseLibraryVisible = true },
+                    onOpenUserProfile = { userProfileVisible = true },
+                    onOpenAiAnalysis = { aiAnalysisVisible = true },
+                    onBack = { settingsVisible = false },
+                )
+            }
         } else if (todayDetailVisible) {
-            TodayWorkoutDetailScreen(
-                openPickerOnStart = openPickerOnStart,
-                onImportPlan = { planImportVisible = true },
-                onOpenExerciseLibrary = { exerciseLibraryVisible = true },
+            SwipeBackContainer(
                 onBack = {
                     todayDetailVisible = false
                     openPickerOnStart = false
                 },
-            )
+            ) {
+                TodayWorkoutDetailScreen(
+                    openPickerOnStart = openPickerOnStart,
+                    onImportPlan = { planImportVisible = true },
+                    onOpenExerciseLibrary = { exerciseLibraryVisible = true },
+                    onBack = {
+                        todayDetailVisible = false
+                        openPickerOnStart = false
+                    },
+                )
+            }
         } else if (calendarDetailEpochDay != null) {
-            DayWorkoutDetailScreen(
-                date = LocalDate.ofEpochDay(calendarDetailEpochDay!!),
-                onImportPlan = { planImportVisible = true },
-                onOpenExerciseLibrary = { exerciseLibraryVisible = true },
-                onBack = { calendarDetailEpochDay = null },
-            )
+            val date = LocalDate.ofEpochDay(calendarDetailEpochDay!!)
+            SwipeBackContainer(onBack = { calendarDetailEpochDay = null }) {
+                DayWorkoutDetailScreen(
+                    date = date,
+                    onImportPlan = { planImportVisible = true },
+                    onOpenExerciseLibrary = { exerciseLibraryVisible = true },
+                    onBack = { calendarDetailEpochDay = null },
+                )
+            }
         } else {
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
@@ -177,7 +224,7 @@ fun GymLogApp() {
                             val label = stringResource(tab.labelRes)
                             NavigationBarItem(
                                 selected = currentTabIndex == index,
-                                onClick = { selectedTabIndex = index },
+                                onClick = { selectTab(index) },
                                 icon = { Icon(imageVector = tab.icon, contentDescription = label) },
                                 label = { Text(label) },
                             )
@@ -185,34 +232,41 @@ fun GymLogApp() {
                     }
                 },
             ) { innerPadding ->
-                when (tabs[currentTabIndex]) {
-                    GymLogTab.Home -> HomeScreen(
-                        modifier = Modifier.padding(innerPadding),
-                        onOpenTodayWorkout = {
-                            openPickerOnStart = false
-                            todayDetailVisible = true
-                        },
-                        onStartTodayWorkout = {
-                            openPickerOnStart = true
-                            todayDetailVisible = true
-                        },
-                        onImportPlan = { planImportVisible = true },
-                        onOpenSettings = { settingsVisible = true },
-                        onOpenDiet = { dietVisible = true },
-                    )
-                    GymLogTab.Calendar -> CalendarScreen(
-                        modifier = Modifier.padding(innerPadding),
-                        onImportPlan = { planImportVisible = true },
-                        onOpenExerciseLibrary = { exerciseLibraryVisible = true },
-                        onOpenDayDetail = { date ->
-                            calendarDetailEpochDay = date.toEpochDay()
-                        },
-                        onOpenStats = {
-                            selectedTabIndex = GymLogTab.Stats.ordinal
-                        },
-                        onOpenSettings = { settingsVisible = true },
-                    )
-                    GymLogTab.Stats -> StatsScreen(Modifier.padding(innerPadding))
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                ) { page ->
+                    when (tabs[page]) {
+                        GymLogTab.Home -> HomeScreen(
+                            modifier = Modifier.fillMaxSize(),
+                            onOpenTodayWorkout = {
+                                openPickerOnStart = false
+                                todayDetailVisible = true
+                            },
+                            onStartTodayWorkout = {
+                                openPickerOnStart = true
+                                todayDetailVisible = true
+                            },
+                            onImportPlan = { planImportVisible = true },
+                            onOpenSettings = { settingsVisible = true },
+                            onOpenDiet = { dietVisible = true },
+                        )
+                        GymLogTab.Calendar -> CalendarScreen(
+                            modifier = Modifier.fillMaxSize(),
+                            onImportPlan = { planImportVisible = true },
+                            onOpenExerciseLibrary = { exerciseLibraryVisible = true },
+                            onOpenDayDetail = { date ->
+                                calendarDetailEpochDay = date.toEpochDay()
+                            },
+                            onOpenStats = {
+                                selectTab(GymLogTab.Stats.ordinal)
+                            },
+                            onOpenSettings = { settingsVisible = true },
+                        )
+                        GymLogTab.Stats -> StatsScreen(Modifier.fillMaxSize())
+                    }
                 }
             }
         }

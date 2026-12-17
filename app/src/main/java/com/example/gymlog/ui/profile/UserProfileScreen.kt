@@ -78,80 +78,19 @@ fun UserProfileScreen(
             )
         }
         HorizontalDivider()
-        if (uiState.isLoading) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        }
         Column(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                text = stringResource(R.string.user_profile_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            OutlinedTextField(
-                value = uiState.name,
-                onValueChange = viewModel::updateName,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.user_profile_name_label)) },
-                singleLine = true,
-                isError = uiState.errors.name != null,
-                supportingText = uiState.errors.name?.let { message -> { Text(message) } },
-            )
-            OutlinedTextField(
-                value = uiState.age,
-                onValueChange = viewModel::updateAge,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.user_profile_age_label)) },
-                singleLine = true,
-                isError = uiState.errors.age != null,
-                supportingText = uiState.errors.age?.let { message -> { Text(message) } },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            )
-            OutlinedTextField(
-                value = uiState.heightText,
-                onValueChange = viewModel::updateHeight,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.user_profile_height_label)) },
-                singleLine = true,
-                isError = uiState.errors.height != null,
-                supportingText = uiState.errors.height?.let { message -> { Text(message) } },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            )
-            OutlinedTextField(
-                value = uiState.weightText,
-                onValueChange = viewModel::updateWeight,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.user_profile_weight_label)) },
-                singleLine = true,
-                isError = uiState.errors.weight != null,
-                supportingText = uiState.errors.weight?.let { message -> { Text(message) } },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            )
-            uiState.errorMessage?.let { message ->
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-        }
-        Button(
-            onClick = viewModel::save,
-            enabled = !uiState.isSaving && !uiState.isLoading,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-                .height(52.dp),
-        ) {
-            Text(
-                stringResource(
-                    if (uiState.isSaving) R.string.user_profile_saving else R.string.save,
-                ),
+            UserProfileFormFields(
+                uiState = uiState,
+                onNameChange = viewModel::updateName,
+                onAgeChange = viewModel::updateAge,
+                onHeightChange = viewModel::updateHeight,
+                onWeightChange = viewModel::updateWeight,
+                onSave = viewModel::save,
             )
         }
     }

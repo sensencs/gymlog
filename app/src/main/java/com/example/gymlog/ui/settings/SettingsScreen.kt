@@ -35,6 +35,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -43,6 +44,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +69,8 @@ import com.example.gymlog.R
 import com.example.gymlog.data.GymLogSettings
 import com.example.gymlog.data.HomeImageStore
 import com.example.gymlog.ui.profile.UserProfileSummaryViewModel
+import com.example.gymlog.ui.profile.UserProfileEditViewModel
+import com.example.gymlog.ui.profile.UserProfileFormFields
 import com.example.gymlog.ui.ai.AiConfigViewModel
 import com.example.gymlog.domain.model.ThemeMode
 import com.example.gymlog.ui.theme.ThemeViewModel
@@ -91,14 +95,17 @@ fun SettingsScreen(
     profileViewModel: UserProfileSummaryViewModel = viewModel(),
     aiConfigViewModel: AiConfigViewModel = viewModel(key = "ai-config-settings"),
     themeViewModel: ThemeViewModel = viewModel(),
+    userProfileEditViewModel: UserProfileEditViewModel = viewModel(key = "user-profile-edit-inline"),
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val profileUiState by profileViewModel.uiState.collectAsStateWithLifecycle()
     val aiConfigUiState by aiConfigViewModel.uiState.collectAsStateWithLifecycle()
     val themeUiState by themeViewModel.uiState.collectAsStateWithLifecycle()
+    val profileEditUiState by userProfileEditViewModel.uiState.collectAsStateWithLifecycle()
     var isWorking by remember { mutableStateOf(false) }
-    var expandedKey by rememberSaveable { mutableStateOf<String?>(null) }
+    // 普通 remember：每次进入设置页都从全部收起开始，不在页面间保留展开状态。
+    var expandedKey by remember { mutableStateOf<String?>(null) }
     var hasHomeImage by remember { mutableStateOf(HomeImageStore.currentFile(context) != null) }
 
     val initialRestSeconds = remember { GymLogSettings.restSeconds(context) }
@@ -196,25 +203,36 @@ fun SettingsScreen(
 
         CollapsibleSettingSection(
             title = stringResource(R.string.settings_user_profile_title),
-            summary = profileUiState.summary ?: stringResource(R.string.user_profile_summary_empty),
+            summary = if (profileUiState.summary != null) {
+                stringResource(R.string.settings_summary_profile_filled)
+            } else {
+                stringResource(R.string.settings_summary_profile_empty)
+            },
             expanded = expandedKey == "profile",
             onToggle = { expandedKey = if (expandedKey == "profile") null else "profile" },
         ) {
-            OutlinedButton(
-                onClick = onOpenUserProfile,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = profileUiState.summary
-                        ?: stringResource(R.string.user_profile_summary_empty),
-                    modifier = Modifier.weight(1f),
-                )
+            LaunchedEffect(Unit) {
+                userProfileEditViewModel.load()
             }
-            Text(
-                text = stringResource(R.string.settings_user_profile_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            LaunchedEffect(profileEditUiState.savedSuccess) {
+                if (profileEditUiState.savedSuccess) {
+                    userProfileEditViewModel.consumeSavedSuccess()
+                    expandedKey = null
+                }
+            }
+            UserProfileFormFields(
+                uiState = profileEditUiState,
+                onNameChange = userProfileEditViewModel::updateName,
+                onAgeChange = userProfileEditViewModel::updateAge,
+                onHeightChange = userProfileEditViewModel::updateHeight,
+                onWeightChange = userProfileEditViewModel::updateWeight,
+                onSave = userProfileEditViewModel::save,
             )
+            TextButton(
+                onClick = onOpenUserProfile,
+            ) {
+                Text(stringResource(R.string.open_user_profile_full))
+            }
         }
 
         CollapsibleSettingSection(

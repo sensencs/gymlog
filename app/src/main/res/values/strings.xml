@@ -532,4 +532,7 @@
     <string name="action_completed">已完成</string>
     <string name="action_not_started">未开始</string>
     <string name="action_completion_progress">完成 %1$d/%2$d 组</string>
+    <string name="settings_summary_profile_filled">已填写</string>
+    <string name="settings_summary_profile_empty">未填写</string>
+    <string name="open_user_profile_full">打开完整用户信息编辑页</string>
 </resources>
