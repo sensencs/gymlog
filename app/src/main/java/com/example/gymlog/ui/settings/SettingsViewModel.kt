@@ -38,7 +38,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun createCsvShareUri(onResult: (Result<Uri>) -> Unit) {
         viewModelScope.launch {
             val result = runCatching {
-                val csv = CsvExporter.build(repository.getAllForExport())
+                val csv = CsvExporter.buildForFile(repository.getAllForExport())
                 val file = withContext(Dispatchers.IO) {
                     writeCsvFile(csv)
                 }
@@ -52,12 +52,28 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** 用 SAF CreateDocument 把完整历史记录 CSV（带 UTF-8 BOM）写到用户选择的位置。 */
+    fun saveCsvToUri(uri: Uri, onResult: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            val result = runCatching {
+                val records = repository.getAllForExport()
+                withContext(Dispatchers.IO) {
+                    val csv = CsvExporter.buildForFile(records)
+                    val output = appContext.contentResolver.openOutputStream(uri, "wt")
+                        ?: error("无法打开保存位置")
+                    output.use { stream -> stream.write(csv.toByteArray(Charsets.UTF_8)) }
+                }
+            }
+            onResult(result)
+        }
+    }
+
     private fun writeCsvFile(csv: String): File {
         val directory = File(appContext.cacheDir, EXPORT_DIRECTORY)
         if (!directory.exists()) directory.mkdirs()
         val timestamp = LocalDateTime.now().format(FILE_NAME_FORMATTER)
-        val file = File(directory, "gymlog-$timestamp.csv")
-        file.writeText(csv, Charsets.UTF_8)
+        val file = File(directory, "gymlog_backup_$timestamp.csv")
+        file.writeBytes(csv.toByteArray(Charsets.UTF_8))
         return file
     }
 

@@ -22,6 +22,12 @@ interface WorkoutDao {
     @Query("DELETE FROM workout_sets WHERE id = :id")
     suspend fun deleteById(id: Long)
 
+    @Query("SELECT COUNT(*) FROM workout_sets")
+    suspend fun count(): Int
+
+    @Query("DELETE FROM workout_sets")
+    suspend fun deleteAll()
+
     @Query("DELETE FROM workout_sets WHERE date = :date AND exerciseId = :exerciseId")
     suspend fun deleteForExercise(date: Long, exerciseId: Long)
 

@@ -7,11 +7,17 @@ import java.time.LocalDate
 /** 把按组训练记录转换为 UTF-8 CSV 文本。 */
 object CsvExporter {
     const val HEADER = "date,exercise,set_type,weight_kg,reps,done,rpe,note"
+    const val UTF8_BOM = "\uFEFF"
 
     fun build(sets: List<WorkoutSetEntity>): String = buildString {
         append(HEADER)
         sets
-            .sortedWith(compareBy<WorkoutSetEntity> { it.date }.thenBy { it.id })
+            .sortedWith(
+                compareBy<WorkoutSetEntity> { it.date }
+                    .thenBy { it.exerciseId }
+                    .thenBy { it.orderIndex }
+                    .thenBy { it.id },
+            )
             .forEach { set ->
                 append('\n')
                 append(LocalDate.ofEpochDay(set.date).toString())
@@ -31,6 +37,9 @@ object CsvExporter {
                 append(escapeField(set.note.orEmpty()))
             }
     }
+
+    /** 文件备份（SAF 保存/分享）带 BOM，方便 Excel 正确识别 UTF-8。 */
+    fun buildForFile(sets: List<WorkoutSetEntity>): String = UTF8_BOM + build(sets)
 
     /**
      * RFC 4180 风格转义：字段含逗号、双引号、换行或回车时用双引号包裹，

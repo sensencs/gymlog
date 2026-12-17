@@ -7,6 +7,8 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings as AndroidSettings
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,6 +51,8 @@ import com.example.gymlog.R
 import com.example.gymlog.data.GymLogSettings
 import com.example.gymlog.timer.RestTimerController
 import com.example.gymlog.ui.plan.PlanImportDialog
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun SettingsScreen(
@@ -64,6 +68,25 @@ fun SettingsScreen(
     var soundEnabled by remember { mutableStateOf(GymLogSettings.soundEnabled(context)) }
     var hasOverlayPermission by remember { mutableStateOf(AndroidSettings.canDrawOverlays(context)) }
     var showPlanImport by rememberSaveable { mutableStateOf(false) }
+    var showHistoryImport by rememberSaveable { mutableStateOf(false) }
+    val backupFileName = remember {
+        "gymlog_backup_${LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"))}.csv"
+    }
+    val saveCsvLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv"),
+    ) { uri ->
+        if (uri != null && !isWorking) {
+            isWorking = true
+            viewModel.saveCsvToUri(uri) { result ->
+                isWorking = false
+                Toast.makeText(
+                    context,
+                    if (result.isSuccess) R.string.csv_saved else R.string.csv_save_failed,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -287,6 +310,20 @@ fun SettingsScreen(
         OutlinedButton(
             onClick = {
                 if (!isWorking) {
+                    saveCsvLauncher.launch(backupFileName)
+                }
+            },
+            enabled = !isWorking,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+        ) {
+            Text(stringResource(R.string.save_csv_local))
+        }
+
+        OutlinedButton(
+            onClick = {
+                if (!isWorking) {
                     isWorking = true
                     viewModel.createCsvShareUri { result ->
                         isWorking = false
@@ -311,6 +348,21 @@ fun SettingsScreen(
             Text(stringResource(R.string.export_csv_file))
         }
 
+        OutlinedButton(
+            onClick = { showHistoryImport = true },
+            enabled = !isWorking,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+        ) {
+            Text(stringResource(R.string.import_history_csv))
+        }
+        Text(
+            text = stringResource(R.string.history_import_entry_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
         if (isWorking) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
@@ -325,6 +377,9 @@ fun SettingsScreen(
 
     if (showPlanImport) {
         PlanImportDialog(onDismiss = { showPlanImport = false })
+    }
+    if (showHistoryImport) {
+        HistoryImportDialog(onDismiss = { showHistoryImport = false })
     }
 }
 
