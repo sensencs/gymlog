@@ -4,15 +4,22 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 
 /**
- * Room 的最小占位实体。
- * 当前阶段还没有训练记录业务，仅用于验证 Room + KSP 链路已接通。
+ * 一条训练记录。
+ *
+ * exerciseName 是保存时的动作名快照：之后在动作库里删除该动作，
+ * 历史训练记录仍然可以完整展示。exerciseId 只作关联参考，不设外键。
  */
 @Entity(tableName = "workouts")
 data class WorkoutEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val dateEpochDay: Long = 0,
-    val exerciseName: String = "",
-    val sets: Int = 0,
-    val reps: Int = 0,
-    val weightKg: Double? = null,
-)
+    val exerciseId: Long,
+    val exerciseName: String,
+    val dateEpochDay: Long,
+    val sets: Int,
+    val weightKg: Double,
+    val reps: Int,
+    val note: String? = null,
+) {
+    /** 单条容量 = 组数 × 重量(kg) × 次数。 */
+    fun volume(): Double = sets * weightKg * reps
+}

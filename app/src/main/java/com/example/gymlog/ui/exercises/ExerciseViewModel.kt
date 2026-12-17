@@ -3,10 +3,11 @@ package com.example.gymlog.ui.exercises
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.gymlog.data.ExerciseLabels
 import com.example.gymlog.data.ExerciseRepository
 import com.example.gymlog.data.local.ExerciseEntity
 import com.example.gymlog.data.local.GymLogDatabase
+import com.example.gymlog.data.matchesExerciseTokens
+import com.example.gymlog.data.tokenizeExerciseQuery
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -51,8 +52,12 @@ class ExerciseViewModel(application: Application) : AndroidViewModel(application
         seeding,
         seedError,
     ) { exercises, currentQuery, isLoading, errorMessage ->
-        val tokens = currentQuery.trim().lowercase().split(WHITESPACE).filter { it.isNotEmpty() }
-        val filtered = if (tokens.isEmpty()) exercises else exercises.filter { it.matches(tokens) }
+        val tokens = tokenizeExerciseQuery(currentQuery)
+        val filtered = if (tokens.isEmpty()) {
+            exercises
+        } else {
+            exercises.filter { it.matchesExerciseTokens(tokens) }
+        }
         ExerciseUiState(
             exercises = filtered,
             totalCount = exercises.size,
@@ -85,28 +90,5 @@ class ExerciseViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch(Dispatchers.IO) {
             repository.deleteExercise(exercise.id)
         }
-    }
-
-    private fun ExerciseEntity.matches(tokens: List<String>): Boolean {
-        val searchable = buildString {
-            append(name)
-            append(' ')
-            append(bodyPart.orEmpty())
-            append(' ')
-            append(ExerciseLabels.bodyPart(bodyPart))
-            append(' ')
-            append(target.orEmpty())
-            append(' ')
-            append(ExerciseLabels.target(target))
-            append(' ')
-            append(equipment.orEmpty())
-            append(' ')
-            append(ExerciseLabels.equipment(equipment))
-        }.lowercase()
-        return tokens.all { token -> token in searchable }
-    }
-
-    private companion object {
-        val WHITESPACE = Regex("\\s+")
     }
 }

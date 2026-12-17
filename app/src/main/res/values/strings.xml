@@ -3,7 +3,33 @@
     <string name="app_name">gymlog</string>
     <string name="tab_calendar">日历</string>
     <string name="tab_exercises">动作库</string>
-    <string name="calendar_placeholder">训练记录会显示在这里</string>
+
+    <string name="previous_month">上个月</string>
+    <string name="next_month">下个月</string>
+    <string name="month_title">%1$d年%2$d月</string>
+    <string name="day_cell_volume">%1$skg</string>
+    <string name="select_date_hint">点击日历上的日期查看训练记录</string>
+    <string name="day_total_volume">当日总容量 %1$s kg</string>
+    <string name="empty_day_hint">这一天还没有训练记录，点右下角的 + 添加一条</string>
+    <string name="add_workout">添加训练记录</string>
+    <string name="add_workout_title">添加训练记录</string>
+    <string name="choose_exercise_title">选择动作</string>
+    <string name="record_detail">%1$d 组 × %2$s kg × %3$d 次</string>
+    <string name="record_volume">单条容量 %1$s kg</string>
+    <string name="record_note">备注：%1$s</string>
+    <string name="sets_label">组数</string>
+    <string name="weight_label">重量（kg）</string>
+    <string name="weight_placeholder">例如：60</string>
+    <string name="reps_label">次数</string>
+    <string name="note_label">备注（可选）</string>
+    <string name="note_placeholder">例如：状态不错</string>
+    <string name="sets_error">请输入大于 0 的组数</string>
+    <string name="weight_error">请输入不小于 0 的重量</string>
+    <string name="reps_error">请输入大于 0 的次数</string>
+    <string name="save">保存</string>
+    <string name="delete_workout_title">删除训练记录</string>
+    <string name="delete_workout_message">确定删除「%1$s」这条训练记录吗？</string>
+    <string name="delete_workout_description">删除 %1$s 的训练记录</string>
 
     <string name="search_exercises_hint">搜索动作名称或肌群</string>
     <string name="clear_search">清除搜索</string>

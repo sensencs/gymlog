@@ -6,6 +6,8 @@ import com.example.gymlog.data.local.ExerciseDao
 import com.example.gymlog.data.local.ExerciseEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 class ExerciseRepository(
@@ -20,21 +22,24 @@ class ExerciseRepository(
      * 下次启动也不会重新灌入。
      */
     suspend fun seedIfNeeded() = withContext(Dispatchers.IO) {
-        val preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
-        if (preferences.getInt(KEY_SEED_VERSION, 0) >= SEED_VERSION) return@withContext
+        // 动作库页面和日历页面的动作选择器都会触发预置，用互斥锁保证只导入一次。
+        seedMutex.withLock {
+            val preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+            if (preferences.getInt(KEY_SEED_VERSION, 0) >= SEED_VERSION) return@withLock
 
-        // 如果上一次写入成功但标记没落盘，用非空表判断，避免重复导入。
-        if (dao.count() == 0) {
-            val exercises = context.assets.open(SEED_ASSET).use { input ->
-                input.bufferedReader(Charsets.UTF_8).use { reader ->
-                    readExercises(JsonReader(reader))
+            // 如果上一次写入成功但标记没落盘，用非空表判断，避免重复导入。
+            if (dao.count() == 0) {
+                val exercises = context.assets.open(SEED_ASSET).use { input ->
+                    input.bufferedReader(Charsets.UTF_8).use { reader ->
+                        readExercises(JsonReader(reader))
+                    }
                 }
+                dao.insertAll(exercises)
             }
-            dao.insertAll(exercises)
-        }
 
-        // commit() 而不是 apply()：确认预置标记已经落盘后再结束。
-        preferences.edit().putInt(KEY_SEED_VERSION, SEED_VERSION).commit()
+            // commit() 而不是 apply()：确认预置标记已经落盘后再结束。
+            preferences.edit().putInt(KEY_SEED_VERSION, SEED_VERSION).commit()
+        }
     }
 
     suspend fun addExercise(name: String, category: String?) = withContext(Dispatchers.IO) {
@@ -96,5 +101,6 @@ class ExerciseRepository(
         const val SEED_VERSION = 1
         const val SEED_ASSET = "exercises.json"
         const val INITIAL_CAPACITY = 1_400
+        val seedMutex = Mutex()
     }
 }
