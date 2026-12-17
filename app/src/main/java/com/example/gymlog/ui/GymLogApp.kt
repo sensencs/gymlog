@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.annotation.StringRes
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -216,6 +217,12 @@ fun GymLogApp() {
                 )
             }
         } else {
+            // 根 Tab 页面不退出 App：非首页先回首页，首页则忽略；避免右滑/系统返回误 finish Activity。
+            BackHandler {
+                if (pagerState.currentPage != 0) {
+                    selectTab(0)
+                }
+            }
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
                 bottomBar = {

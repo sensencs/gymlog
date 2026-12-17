@@ -1,5 +1,6 @@
 package com.example.gymlog.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +29,8 @@ fun SwipeBackContainer(
     val currentOnBack by rememberUpdatedState(onBack)
     val thresholdPx = with(LocalDensity.current) { 72.dp.toPx() }
     var totalDrag by remember { mutableFloatStateOf(0f) }
+    // 系统返回手势/返回键也走同一个 onBack；放在 Box 之前注册，页面内部更具体的 BackHandler 优先。
+    BackHandler(onBack = onBack)
     Box(
         modifier = modifier
             .fillMaxSize()
