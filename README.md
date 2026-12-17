@@ -5,10 +5,11 @@
 ## 当前进度
 
 - 包名：`com.example.gymlog`
-- 版本：`0.6.1`（versionCode 10），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
-- 底部导航：**主页**、**日历**、**动作库**、**统计** 四个 Tab；设置从主页右上角齿轮进入独立全屏页面（带返回）
+- 版本：`0.7.0`（versionCode 11），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
+- 底部导航：**主页**、**日历**、**统计** 三个 Tab；设置从主页右上角齿轮进入独立全屏页面（带返回）；动作库页面保留，可从设置「动作库管理」或添加/更换动作选择器底部「动作库管理」进入
 - **主页**（默认首页）：
-  - 顶部横版「今日训练项目」卡片：显示今天动作名称、动作数、已完成/总组数、正式容量；点击进入今天训练详情页
+  - 顶部横版「今日训练项目」卡片：显示今天动作名称（优先中文）、动作数、**总时长**、已完成/总组数、**进度百分比**、正式容量；点击进入今天训练详情页
+  - 今日进度由 `ObserveTodayWorkoutSummaryUseCase` 组合 `workout_sets` 与 `workout_session` 两条 Flow 实时计算：进度=完成组/总组×100%；新增独立 `workout_session` 表记录当天首次活动与最近活动时间，总时长=最近活动-首次活动，打勾/取消打勾/编辑组均实时刷新
   - 今天没有记录时卡片显示「今日暂无训练」，并有「开始今日训练」按钮：一键进入今日详情并自动打开添加动作选择器
   - 今日详情页复用 CalendarScreen 的当天动作卡片、按组录入、齿轮/三点菜单、打勾休息倒计时逻辑，只隐藏月份日历网格并带返回按钮
   - 下半部分图片展示区默认显示上传的猫咪举铁图；「更换图片」调用系统 Photo Picker，选中的图片复制到 `filesDir/home_media/`，路径保存到 SharedPreferences，重启后保留，不申请存储权限
@@ -45,16 +46,17 @@
   - Compose Canvas 每日正式容量柱状趋势图，无第三方图表库
   - 动作表现：按正式组计算 Epley 预计 1RM（weight × (1 + reps / 30)）与最大重量
   - 肌群分布：按动作的 target / body_part 汇总正式组（默认组）组数并展示条形分布
-- **动作库**：Room 本地存储，首次启动从资产 JSON 预置 1,324 个动作
-  - 顶部搜索：匹配动作名、肌群（含中文标签）、器械，支持多关键词
+- **动作库**：Room 本地存储，首次启动从资产 JSON 预置 1,324 个动作；已从 [中文翻译版 exercises-dataset](https://gitee.com/will-eventually-become-a-cat/exercises-dataset)（提交 `9345ecb…`，2026-07-25 翻译）补全 1324 个预置动作的中文翻译名，全部进入 `exercise_alias`（1318 个唯一中文名 key，重复译名保留首个映射），UI 显示优先中文，无中文别名回退英文
+  - 顶部搜索：匹配动作中英文名、中文别名、肌群（含中文标签）、器械，支持多关键词；搜索使用 Repository enrich 后的 `displayName/searchAliases`
+  - 训记标准中文名：`Foveluy/Xunji-movements` 提交 `6106423…` 的 1213 个名称全部导入 `exercise_alias`（source=`XUNJI_STANDARD`），其中 **245 个高置信匹配**到 1324 动作库（`xunji_alias_map.json`，按装备/动作/姿态概念与中文名相似度筛选）；其余 968 个保留 `exerciseId=null` 待匹配，不丢词表
   - 动作库与日历的动作选择列表中，每个动作左侧显示来自数据集的静态缩略图，右侧有「看动图」小按钮
   - 点击缩略图或「看动图」才弹出 GIF 预览（Coil + coil-gif，循环播放、带关闭按钮）；列表不自动播放 GIF
   - GIF/静态图使用数据集媒体地址（cdn.jsdmirror.com 国内镜像优先，gh-proxy.com、GitHub raw 与 jsDelivr 作为备用），由 Coil 做内存与磁盘缓存，第二次可快速打开；加载失败回退静态图，全部失败时显示占位图并提示「暂无动图」，不崩溃
   - 网络可达性修复：`GymLogApplication` 显式实现 `ImageLoaderFactory` 并注册 `coil.decode.GifDecoder`（coil-gif 2.7.0），磁盘缓存固定使用 `cacheDir/image_cache`（保留已有缓存）；媒体地址顺序为 `cdn.jsdmirror.com`（jsDelivr 国内镜像，真机网络实测可达）→ `gh-proxy.com` 代理镜像 → GitHub raw → jsDelivr，静态图与 GIF 都逐个尝试候选地址，全部失败时回退占位图/静态图
   - GIF 预览弹窗内可「更换动图」从相册选一张本地图片（复制到私有 `filesDir/exercise_media`，不申请存储权限），可「恢复默认动图」；有替换入口的地方同时提供「更换动作」
   - 计划动作列表与日历当天训练卡片都显示动作库静态缩略图，点击缩略图/看动图才播放一个 GIF；动作详情弹窗自动播放一个 GIF；加载失败回退静态图
-  - 添加自定义动作：名称必填，分类可选
-  - 删除动作：带确认提示，删除结果跨重启保留
+  - 新增自定义动作：中文名必填，分类（部位）、器械、肌群可选，可从相册选择图片/GIF（复制到私有 `filesDir/exercise_media`，不申请存储权限）
+  - 编辑/删除仅对 `isCustom=true` 的自定义动作开放，Repository 二次校验；系统预置 1324 动作不可编辑/删除，删除自定义动作会清理其本地图片/GIF，跨重启保留
 - **设置**：
   - 仅通过主页齿轮进入；全屏 Settings 页面保留底部导航栏/状态栏安全边距和返回按钮
   - 主页图片入口「更换主页图片」（与其他主页图片入口相同，复制到私有目录）
@@ -82,7 +84,7 @@
   - 自定义理由最多 10 条，显示「自定义」后缀，可新增和管理删除；保存在 SharedPreferences
   - 日期默认当前选中日期可修改；色板 + 更多颜色 + 输入十六进制色值（如 #51782B）
   - 保存后日历格子显示带颜色的休息标签；点该天显示休息理由、可编辑/删除休息日（带确认），不再显示无安排
-- **Room 数据库 v9**：保留 v8 全部表；新增 `diet_record`（id/date/mealType/foodName/amount/calories/note，独立于训练记录表）与 `exercise_alias`（id/exerciseId/aliasName/normalizedName/source/isPrimary/createdAt，唯一 normalizedName）；迁移链 1→2→…→7→8→9；v8→v9 只新建两表及索引并把旧手动计划映射复制到 `exercise_alias`，不清空任何旧数据、不修改 `workout_sets`。架构约定、Repository 接口与文件职责见 `docs/ARCHITECTURE.md`
+- **Room 数据库 v10**：保留 v9 全部表；新增 `workout_session`（date 主键、startedAt、lastActivityAt）用于今日总时长；`exercise_alias.source` 新增 `DATASET_ZH`（枚举 TEXT，无表结构改动）；迁移链 1→2→…→8→9→10；v8→v9 新增 `diet_record`/`exercise_alias`，v9→v10 只新建 `workout_session`，均不清空任何旧数据、不修改 `workout_sets`。架构约定、Repository 接口与文件职责见 `docs/ARCHITECTURE.md`
 - 技术栈：Kotlin 2.0.21、Jetpack Compose（BOM 2024.12.01）、Room 2.7.2 + KSP、Coil 2.7.0（coil-compose + coil-gif）、AGP 8.7.3、Gradle 8.11.1
 
 ## 环境

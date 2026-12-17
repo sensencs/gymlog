@@ -3,6 +3,7 @@ package com.example.gymlog.data.local
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -15,6 +16,9 @@ interface ExerciseDao {
 
     @Insert
     suspend fun insertAll(exercises: List<ExerciseEntity>)
+
+    @Update
+    suspend fun update(exercise: ExerciseEntity)
 
     @Query("DELETE FROM exercises WHERE id = :id")
     suspend fun deleteById(id: Long)

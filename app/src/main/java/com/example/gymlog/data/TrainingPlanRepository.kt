@@ -51,7 +51,10 @@ class TrainingPlanRepository(private val database: GymLogDatabase) {
     }
 
     suspend fun getAllExercises(): List<ExerciseEntity> = withContext(Dispatchers.IO) {
-        exerciseDao.getAll()
+        enrichExercisesWithAliases(
+            exerciseDao.getAll(),
+            database.exerciseAliasDao().getAll(),
+        )
     }
 
     suspend fun getAllAliases(): List<ExerciseAliasMappingEntity> = withContext(Dispatchers.IO) {
@@ -260,6 +263,9 @@ class TrainingPlanRepository(private val database: GymLogDatabase) {
                 existingNames.add(PlanTextParsing.normalizeName(libraryName))
                 insertedExercises += 1
                 insertedSets += sets.size
+            }
+            if (insertedSets > 0) {
+                database.workoutSessionDao().touch(dateEpochDay, System.currentTimeMillis())
             }
             PlanFillSummary(insertedExercises, insertedSets, skippedExisting)
         }

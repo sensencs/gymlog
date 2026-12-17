@@ -15,9 +15,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FloatingActionButton
@@ -46,6 +48,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.gymlog.R
 import com.example.gymlog.data.ExerciseLabels
 import com.example.gymlog.data.local.ExerciseEntity
+import com.example.gymlog.data.local.shownName
 import com.example.gymlog.ui.components.ExerciseGifPreviewDialog
 import com.example.gymlog.ui.components.ExerciseThumbnail
 
@@ -53,14 +56,36 @@ import com.example.gymlog.ui.components.ExerciseThumbnail
 fun ExerciseLibraryScreen(
     modifier: Modifier = Modifier,
     viewModel: ExerciseViewModel = viewModel(),
+    onBack: (() -> Unit)? = null,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var showAddDialog by rememberSaveable { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<ExerciseEntity?>(null) }
     var previewExercise by remember { mutableStateOf<ExerciseEntity?>(null) }
+    var showEditor by remember { mutableStateOf(false) }
+    var editingExercise by remember { mutableStateOf<ExerciseEntity?>(null) }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
+            if (onBack != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 4.dp, top = 4.dp, end = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.back),
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.tab_exercises),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
             OutlinedTextField(
                 value = uiState.query,
                 onValueChange = viewModel::updateQuery,
@@ -138,6 +163,10 @@ fun ExerciseLibraryScreen(
                                 exercise = exercise,
                                 onDelete = { pendingDelete = exercise },
                                 onPreview = { previewExercise = exercise },
+                                onEdit = {
+                                    editingExercise = exercise
+                                    showEditor = true
+                                },
                             )
                         }
                     }
@@ -170,7 +199,10 @@ fun ExerciseLibraryScreen(
         }
 
         FloatingActionButton(
-            onClick = { showAddDialog = true },
+            onClick = {
+                editingExercise = null
+                showEditor = true
+            },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(16.dp),
@@ -182,12 +214,29 @@ fun ExerciseLibraryScreen(
         }
     }
 
-    if (showAddDialog) {
-        AddExerciseDialog(
-            onDismiss = { showAddDialog = false },
-            onConfirm = { name, category ->
-                viewModel.addExercise(name, category)
-                showAddDialog = false
+    if (showEditor) {
+        CustomExerciseEditorDialog(
+            initialExercise = editingExercise,
+            onDismiss = {
+                showEditor = false
+                editingExercise = null
+            },
+            onConfirm = { name, bodyPart, equipment, target, imageUri ->
+                val editing = editingExercise
+                if (editing == null) {
+                    viewModel.addCustomExercise(name, bodyPart, equipment, target, imageUri)
+                } else {
+                    viewModel.updateCustomExercise(
+                        exercise = editing,
+                        name = name,
+                        bodyPart = bodyPart,
+                        equipment = equipment,
+                        target = target,
+                        newImageUri = imageUri,
+                    )
+                }
+                showEditor = false
+                editingExercise = null
             },
         )
     }
@@ -216,6 +265,7 @@ private fun ExerciseRow(
     exercise: ExerciseEntity,
     onDelete: () -> Unit,
     onPreview: () -> Unit,
+    onEdit: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -231,12 +281,21 @@ private fun ExerciseRow(
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = exercise.name,
+                text = exercise.shownName,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (exercise.displayName != null && exercise.displayName != exercise.name) {
+                Text(
+                    text = exercise.name,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
 
             val meta = listOfNotNull(
                 exercise.bodyPart?.let { ExerciseLabels.bodyPart(it) }?.takeIf { it.isNotBlank() },
@@ -267,68 +326,30 @@ private fun ExerciseRow(
             )
         }
 
-        IconButton(onClick = onDelete) {
-            Icon(
-                imageVector = Icons.Outlined.Delete,
-                contentDescription = stringResource(
-                    R.string.delete_exercise_description,
-                    exercise.name,
-                ),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        if (exercise.isCustom) {
+            IconButton(onClick = onEdit) {
+                Icon(
+                    imageVector = Icons.Outlined.Edit,
+                    contentDescription = stringResource(R.string.edit_exercise_description, exercise.name),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(onClick = onDelete) {
+                Icon(
+                    imageVector = Icons.Outlined.Delete,
+                    contentDescription = stringResource(
+                        R.string.delete_exercise_description,
+                        exercise.name,
+                    ),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 
     HorizontalDivider(
         modifier = Modifier.padding(start = 74.dp),
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-    )
-}
-
-@Composable
-private fun AddExerciseDialog(
-    onDismiss: () -> Unit,
-    onConfirm: (name: String, category: String?) -> Unit,
-) {
-    var name by rememberSaveable { mutableStateOf("") }
-    var category by rememberSaveable { mutableStateOf("") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.add_exercise_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.exercise_name_label)) },
-                    placeholder = { Text(stringResource(R.string.exercise_name_placeholder)) },
-                    singleLine = true,
-                )
-                OutlinedTextField(
-                    value = category,
-                    onValueChange = { category = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.exercise_category_label)) },
-                    placeholder = { Text(stringResource(R.string.exercise_category_placeholder)) },
-                    singleLine = true,
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onConfirm(name.trim(), category.trim().ifEmpty { null }) },
-                enabled = name.isNotBlank(),
-            ) {
-                Text(stringResource(R.string.add))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        },
     )
 }
 

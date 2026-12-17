@@ -1,6 +1,7 @@
 package com.example.gymlog.data.local
 
 import androidx.room.Entity
+import androidx.room.Ignore
 import androidx.room.PrimaryKey
 
 /**
@@ -17,4 +18,16 @@ data class ExerciseEntity(
     val equipment: String? = null,
     val target: String? = null,
     val isCustom: Boolean = false,
-)
+) {
+    /** 仅由 Repository 从 exercise_alias / 中文翻译表填充，不落库。 */
+    @Ignore
+    var displayName: String? = null
+
+    /** 搜索用别名集合（空格分隔），不落库。 */
+    @Ignore
+    var searchAliases: String = ""
+}
+
+/** UI 展示优先中文，没有中文别名时退回英文/自定义动作原名。 */
+val ExerciseEntity.shownName: String
+    get() = displayName?.takeIf { it.isNotBlank() } ?: name

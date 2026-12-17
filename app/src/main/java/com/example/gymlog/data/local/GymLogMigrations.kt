@@ -65,3 +65,19 @@ val MIGRATION_8_9: Migration = object : Migration(8, 9) {
         )
     }
 }
+
+/** v9 -> v10：仅新增训练会话时间表，用于今日汇总总时长；不改任何旧表。 */
+val MIGRATION_9_10: Migration = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `workout_session` (
+                `date` INTEGER NOT NULL,
+                `startedAt` INTEGER NOT NULL,
+                `lastActivityAt` INTEGER NOT NULL,
+                PRIMARY KEY(`date`)
+            )
+            """.trimIndent(),
+        )
+    }
+}

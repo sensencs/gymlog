@@ -190,7 +190,7 @@ private fun TodayWorkoutCard(
                     Spacer(Modifier.height(6.dp))
                     if (uiState.hasRecords) {
                         Text(
-                            text = uiState.exercises.joinToString(" · ") { it.exerciseName },
+                            text = uiState.exercises.joinToString(" · ") { it.displayName },
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
@@ -202,8 +202,10 @@ private fun TodayWorkoutCard(
                             text = stringResource(
                                 R.string.home_today_summary,
                                 uiState.exercises.size,
+                                formatWorkoutDuration(uiState.totalDurationMillis),
                                 uiState.doneSets,
                                 uiState.totalSets,
+                                uiState.progressPercent,
                                 formatAmount(uiState.formalVolume),
                             ),
                             style = MaterialTheme.typography.bodySmall,

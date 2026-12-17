@@ -52,6 +52,7 @@ import com.example.gymlog.R
 import com.example.gymlog.data.ExerciseImageOverrideStore
 import com.example.gymlog.data.ExerciseMediaRepository
 import com.example.gymlog.data.local.ExerciseEntity
+import com.example.gymlog.data.local.shownName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -159,7 +160,7 @@ fun ExerciseGifPreviewDialog(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = exercise.name,
+                    text = exercise.shownName,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,

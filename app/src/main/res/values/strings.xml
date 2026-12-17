@@ -213,7 +213,7 @@
     <string name="tab_home">主页</string>
     <string name="home_title">主页</string>
     <string name="home_today_section">今日训练项目</string>
-    <string name="home_today_summary">动作 %1$d 个 · 已完成 %2$d/%3$d 组 · 正式容量 %4$s kg</string>
+    <string name="home_today_summary">动作 %1$d 个 · 总时长 %2$s · 已完成 %3$d/%4$d 组 · 进度 %5$d%% · 正式容量 %6$s kg</string>
     <string name="home_no_training_today">今日暂无训练</string>
     <string name="home_no_training_hint">点下方按钮添加动作，开始今天的训练</string>
     <string name="home_open_today">查看今日训练</string>
@@ -389,4 +389,15 @@
     <string name="media_restore_default">恢复默认动图</string>
     <string name="media_replace_action">更换动作</string>
     <string name="media_using_local_image">已使用本地图片</string>
+
+    <string name="exercise_equipment_label">器械（可选）</string>
+    <string name="exercise_target_label">肌群（可选）</string>
+    <string name="exercise_image_preview">动作图片预览</string>
+    <string name="choose_exercise_image">选择图片 / GIF</string>
+    <string name="clear_picked_exercise_image">取消新选择的图片</string>
+    <string name="edit_exercise_description">编辑自定义动作 %1$s</string>
+    <string name="edit_exercise_title">编辑自定义动作</string>
+    <string name="manage_exercise_library">动作库管理</string>
+    <string name="settings_exercise_library_title">动作库</string>
+    <string name="settings_exercise_library_hint">查看全部动作、搜索中文名，或新增/编辑/删除自定义动作；系统预置动作不可删除。</string>
 </resources>

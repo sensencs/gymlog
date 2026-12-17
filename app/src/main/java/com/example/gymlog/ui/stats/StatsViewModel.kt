@@ -8,6 +8,7 @@ import com.example.gymlog.data.GymLogRepositories
 import com.example.gymlog.data.PeriodAggregate
 import com.example.gymlog.data.StatsCalculator
 import com.example.gymlog.data.StatsPeriod
+import com.example.gymlog.data.local.shownName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -55,8 +56,8 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
             range = range,
             customStart = customRange?.start,
             customEnd = customRange?.end,
-            current = StatsCalculator.calculate(records, exercises, range),
-            previous = StatsCalculator.calculate(records, exercises, previousRange),
+            current = localize(StatsCalculator.calculate(records, exercises, range), exercises),
+            previous = localize(StatsCalculator.calculate(records, exercises, previousRange), exercises),
         )
     }.stateIn(
         scope = viewModelScope,
@@ -101,5 +102,17 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
                 anchorDateFlow.value = shifted.start
             }
         }
+    }
+
+    private fun localize(
+        aggregate: PeriodAggregate,
+        exercises: List<com.example.gymlog.data.local.ExerciseEntity>,
+    ): PeriodAggregate {
+        val byId = exercises.associateBy { it.id }
+        return aggregate.copy(
+            exercises = aggregate.exercises.map { performance ->
+                performance.copy(name = byId[performance.exerciseId]?.shownName ?: performance.name)
+            },
+        )
     }
 }

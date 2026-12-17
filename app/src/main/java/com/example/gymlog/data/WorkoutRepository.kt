@@ -13,8 +13,13 @@ import kotlinx.coroutines.withContext
 class WorkoutRepository(private val database: GymLogDatabase) {
     private val dao = database.workoutDao()
     private val metaDao = database.exerciseDaySettingDao()
+    private val sessionDao = database.workoutSessionDao()
 
     val records: Flow<List<WorkoutSetEntity>> = dao.observeAll()
+
+    private suspend fun touchSession(date: Long, now: Long = System.currentTimeMillis()) {
+        sessionDao.touch(date, now)
+    }
 
     suspend fun getAllForExport(): List<WorkoutSetEntity> = dao.getAll()
 
@@ -53,6 +58,7 @@ class WorkoutRepository(private val database: GymLogDatabase) {
                     rpe = null,
                 ),
             )
+            touchSession(dateEpochDay)
         }
     }
 
@@ -85,6 +91,7 @@ class WorkoutRepository(private val database: GymLogDatabase) {
                     )
                 },
             )
+            touchSession(dateEpochDay)
         }
     }
 
@@ -97,6 +104,7 @@ class WorkoutRepository(private val database: GymLogDatabase) {
             remaining.forEachIndexed { index, set ->
                 if (set.orderIndex != index) dao.updateOrderIndex(set.id, index)
             }
+            touchSession(target.date)
         }
     }
 
@@ -105,32 +113,49 @@ class WorkoutRepository(private val database: GymLogDatabase) {
             database.withTransaction {
                 dao.deleteForExercise(dateEpochDay, exerciseId)
                 metaDao.delete(dateEpochDay, exerciseId)
+                touchSession(dateEpochDay)
             }
         }
 
     suspend fun updateSetType(id: Long, setType: SetType) = withContext(Dispatchers.IO) {
+        val target = dao.getById(id) ?: return@withContext
         dao.updateSetType(id, setType)
+        touchSession(target.date)
     }
 
     suspend fun updateSetDone(id: Long, done: Boolean) = withContext(Dispatchers.IO) {
+        val target = dao.getById(id) ?: return@withContext
         dao.updateDone(id, done)
+        touchSession(target.date)
     }
 
     suspend fun updateSetWeight(id: Long, weightKg: Double) = withContext(Dispatchers.IO) {
-        if (weightKg.isFinite() && weightKg >= 0.0) dao.updateWeight(id, weightKg)
+        if (weightKg.isFinite() && weightKg >= 0.0) {
+            val target = dao.getById(id) ?: return@withContext
+            dao.updateWeight(id, weightKg)
+            touchSession(target.date)
+        }
     }
 
     suspend fun updateSetReps(id: Long, reps: Int) = withContext(Dispatchers.IO) {
-        if (reps >= 0) dao.updateReps(id, reps)
+        if (reps >= 0) {
+            val target = dao.getById(id) ?: return@withContext
+            dao.updateReps(id, reps)
+            touchSession(target.date)
+        }
     }
 
     suspend fun updateSetNote(id: Long, note: String?) = withContext(Dispatchers.IO) {
+        val target = dao.getById(id) ?: return@withContext
         dao.updateNote(id, note?.trim()?.takeIf { it.isNotEmpty() })
+        touchSession(target.date)
     }
 
     suspend fun updateSetRpe(id: Long, rpe: Float?) = withContext(Dispatchers.IO) {
         if (rpe == null || (rpe.isFinite() && rpe >= 0f && rpe <= 10f)) {
+            val target = dao.getById(id) ?: return@withContext
             dao.updateRpe(id, rpe)
+            touchSession(target.date)
         }
     }
 
@@ -153,6 +178,7 @@ class WorkoutRepository(private val database: GymLogDatabase) {
                     rpe = null,
                 ),
             )
+            touchSession(original.date)
         }
     }
 
@@ -187,6 +213,7 @@ class WorkoutRepository(private val database: GymLogDatabase) {
                     )
                 },
             )
+            touchSession(dateEpochDay)
         }
     }
 
@@ -268,6 +295,7 @@ class WorkoutRepository(private val database: GymLogDatabase) {
                 } else {
                     metaDao.delete(dateEpochDay, oldExerciseId)
                 }
+                touchSession(dateEpochDay)
             }
         }
     }

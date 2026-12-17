@@ -5,6 +5,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.gymlog.data.GymLogRepositories
 import com.example.gymlog.data.local.SetType
+import com.example.gymlog.data.local.shownName
+import com.example.gymlog.domain.usecase.ObserveTodayWorkoutSummaryUseCase
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -16,6 +18,7 @@ data class HomeExerciseSummary(
     val exerciseName: String,
     val setCount: Int,
     val doneCount: Int,
+    val displayName: String = exerciseName,
 )
 
 data class HomeUiState(
@@ -24,6 +27,8 @@ data class HomeUiState(
     val totalSets: Int = 0,
     val doneSets: Int = 0,
     val formalVolume: Double = 0.0,
+    val progressPercent: Int = 0,
+    val totalDurationMillis: Long = 0L,
 ) {
     val hasRecords: Boolean get() = totalSets > 0
 }
@@ -31,14 +36,24 @@ data class HomeUiState(
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val workoutRepository = GymLogRepositories.workout(application)
     private val daySettingRepository = GymLogRepositories.exerciseDaySettings(application)
+    private val exerciseRepository = GymLogRepositories.exercise(application)
+    private val sessionRepository = GymLogRepositories.workoutSessions(application)
+    private val summaryUseCase = ObserveTodayWorkoutSummaryUseCase(
+        workoutRepository = workoutRepository,
+        workoutSessionRepository = sessionRepository,
+    )
+    private val todayEpochDay = LocalDate.now().toEpochDay()
 
     val uiState: StateFlow<HomeUiState> = combine(
         workoutRepository.records,
         daySettingRepository.all,
-    ) { records, settings ->
-        val today = LocalDate.now().toEpochDay()
+        exerciseRepository.exercises,
+        summaryUseCase(todayEpochDay),
+    ) { records, settings, library, summary ->
+        val today = todayEpochDay
         val todaySets = records.filter { it.date == today }
         val metaByExercise = settings.filter { it.date == today }.associateBy { it.exerciseId }
+        val libraryById = library.associateBy { it.id }
         val exercises = todaySets
             .groupBy { it.exerciseId }
             .map { (exerciseId, sets) ->
@@ -47,6 +62,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     exerciseName = sets.first().exerciseName,
                     setCount = sets.size,
                     doneCount = sets.count { it.done },
+                    displayName = libraryById[exerciseId]?.shownName ?: sets.first().exerciseName,
                 )
             }
             .sortedWith(
@@ -56,11 +72,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         HomeUiState(
             todayEpochDay = today,
             exercises = exercises,
-            totalSets = todaySets.size,
-            doneSets = todaySets.count { it.done },
+            totalSets = summary.totalSets,
+            doneSets = summary.doneSets,
             formalVolume = todaySets
                 .filter { it.setType == SetType.DEFAULT }
                 .sumOf { it.weightKg * it.reps },
+            progressPercent = summary.progressPercent,
+            totalDurationMillis = summary.totalDurationMillis,
         )
     }.stateIn(
         scope = viewModelScope,

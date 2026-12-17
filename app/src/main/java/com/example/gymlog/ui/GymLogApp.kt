@@ -48,7 +48,6 @@ import com.example.gymlog.ui.timer.RestTimerViewModel
 private enum class GymLogTab(@StringRes val labelRes: Int, val icon: ImageVector) {
     Home(R.string.tab_home, Icons.Filled.Home),
     Calendar(R.string.tab_calendar, Icons.Outlined.DateRange),
-    ExerciseLibrary(R.string.tab_exercises, Icons.AutoMirrored.Outlined.List),
     Stats(R.string.tab_stats, StatsIcon),
 }
 
@@ -61,6 +60,7 @@ fun GymLogApp() {
     var openPickerOnStart by rememberSaveable { mutableStateOf(false) }
     var planImportVisible by rememberSaveable { mutableStateOf(false) }
     var settingsVisible by rememberSaveable { mutableStateOf(false) }
+    var exerciseLibraryVisible by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     viewModel<AppStartupViewModel>()
     val timerViewModel: RestTimerViewModel = viewModel()
@@ -87,6 +87,14 @@ fun GymLogApp() {
     Box(modifier = Modifier.fillMaxSize()) {
         if (planImportVisible) {
             PlanImportScreen(onDismiss = { planImportVisible = false })
+        } else if (exerciseLibraryVisible) {
+            ExerciseLibraryScreen(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
+                onBack = { exerciseLibraryVisible = false },
+            )
         } else if (settingsVisible) {
             SettingsScreen(
                 modifier = Modifier
@@ -94,12 +102,14 @@ fun GymLogApp() {
                     .statusBarsPadding()
                     .navigationBarsPadding(),
                 onImportPlan = { planImportVisible = true },
+                onOpenExerciseLibrary = { exerciseLibraryVisible = true },
                 onBack = { settingsVisible = false },
             )
         } else if (todayDetailVisible) {
             TodayWorkoutDetailScreen(
                 openPickerOnStart = openPickerOnStart,
                 onImportPlan = { planImportVisible = true },
+                onOpenExerciseLibrary = { exerciseLibraryVisible = true },
                 onBack = {
                     todayDetailVisible = false
                     openPickerOnStart = false
@@ -139,8 +149,8 @@ fun GymLogApp() {
                     GymLogTab.Calendar -> CalendarScreen(
                         modifier = Modifier.padding(innerPadding),
                         onImportPlan = { planImportVisible = true },
+                        onOpenExerciseLibrary = { exerciseLibraryVisible = true },
                     )
-                    GymLogTab.ExerciseLibrary -> ExerciseLibraryScreen(Modifier.padding(innerPadding))
                     GymLogTab.Stats -> StatsScreen(Modifier.padding(innerPadding))
                 }
             }

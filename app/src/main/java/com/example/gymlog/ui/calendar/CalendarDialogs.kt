@@ -48,6 +48,7 @@ import androidx.compose.ui.window.Dialog
 import com.example.gymlog.R
 import com.example.gymlog.data.ExerciseLabels
 import com.example.gymlog.data.local.ExerciseEntity
+import com.example.gymlog.data.local.shownName
 import com.example.gymlog.data.local.ExerciseRecordType
 import com.example.gymlog.data.matchesExerciseTokens
 import com.example.gymlog.data.tokenizeExerciseQuery
@@ -63,6 +64,7 @@ fun ExercisePickerDialog(
     errorMessage: String?,
     onDismiss: () -> Unit,
     onSelect: (ExerciseEntity) -> Unit,
+    onManageLibrary: (() -> Unit)? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var previewExercise by remember { mutableStateOf<ExerciseEntity?>(null) }
@@ -183,6 +185,11 @@ fun ExercisePickerDialog(
                         .padding(horizontal = 16.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.End,
                 ) {
+                    if (onManageLibrary != null) {
+                        TextButton(onClick = onManageLibrary) {
+                            Text(stringResource(R.string.manage_exercise_library))
+                        }
+                    }
                     TextButton(onClick = onDismiss) {
                         Text(stringResource(R.string.cancel))
                     }
@@ -220,7 +227,7 @@ private fun ExercisePickerRow(
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = exercise.name,
+                text = exercise.shownName,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
                 maxLines = 2,

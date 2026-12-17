@@ -67,6 +67,7 @@ import com.example.gymlog.data.plan.PlanImportMode
 import com.example.gymlog.data.plan.ExerciseNameMatcher
 import com.example.gymlog.data.plan.PlanTextParsing
 import com.example.gymlog.data.local.ExerciseEntity
+import com.example.gymlog.data.local.shownName
 import com.example.gymlog.ui.calendar.ExercisePickerDialog
 import com.example.gymlog.ui.components.ExerciseGifPreviewDialog
 import com.example.gymlog.ui.components.ExerciseThumbnail
@@ -445,7 +446,7 @@ private fun PlanImportPreviewContent(
                                         Text(
                                             text = stringResource(
                                                 R.string.plan_action_matched_to,
-                                                matchedExercise.name,
+                                                matchedExercise.shownName,
                                             ),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.primary,

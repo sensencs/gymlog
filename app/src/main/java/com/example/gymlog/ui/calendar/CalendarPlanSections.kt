@@ -45,6 +45,7 @@ import com.example.gymlog.data.local.PlanEntryEntity
 import com.example.gymlog.data.local.ExerciseEntity
 import com.example.gymlog.data.local.RestDayEntity
 import com.example.gymlog.data.local.SetType
+import com.example.gymlog.data.local.shownName
 import com.example.gymlog.data.plan.PlanTextParsing
 import com.example.gymlog.ui.components.ExerciseThumbnail
 import java.time.LocalDate
@@ -345,7 +346,7 @@ private fun PlanEntryRow(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = stringResource(R.string.plan_action_matched_to, libraryExercise.name),
+                    text = stringResource(R.string.plan_action_matched_to, libraryExercise.shownName),
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,

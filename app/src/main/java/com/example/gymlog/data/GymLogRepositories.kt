@@ -14,8 +14,15 @@ object GymLogRepositories {
     fun workout(context: Context): WorkoutRepository =
         WorkoutRepository(database(context))
 
+    fun workoutSessions(context: Context): WorkoutSessionRepository =
+        WorkoutSessionRepository(database(context))
+
     fun exercise(context: Context): ExerciseRepository =
-        ExerciseRepository(context.applicationContext, database(context).exerciseDao())
+        ExerciseRepository(
+            context.applicationContext,
+            database(context).exerciseDao(),
+            database(context).exerciseAliasDao(),
+        )
 
     fun trainingPlan(context: Context): TrainingPlanRepository =
         TrainingPlanRepository(database(context))

@@ -23,6 +23,10 @@ fun ExerciseEntity.matchesExerciseTokens(tokens: List<String>): Boolean {
         append(equipment.orEmpty())
         append(' ')
         append(ExerciseLabels.equipment(equipment))
+        append(' ')
+        append(displayName.orEmpty())
+        append(' ')
+        append(searchAliases)
     }.lowercase()
     return tokens.all { token -> token in searchable }
 }

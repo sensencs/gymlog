@@ -74,20 +74,58 @@ class RoomExerciseAliasRepository(
             val names = XunjiMovementNameSource(appContext).loadNames()
             database.withTransaction {
                 val exercises = exerciseDao.getAll()
+                if (exercises.isEmpty()) return@withTransaction
+                val idByKey = exercises.associate { it.assetKey() to it.id }
+                val assets = ExerciseLocalizationAssets(appContext)
+                val chineseByKey = assets.loadChineseNamesByKey()
+                val xunjiTargetKeys = assets.loadXunjiAliasKeys()
                 val now = System.currentTimeMillis()
-                val rows = names.map { name ->
-                    val matched = ExerciseNameMatcher.match(name, exercises)
-                    ExerciseAliasEntity(
-                        exerciseId = matched?.exercise?.id,
-                        aliasName = name,
-                        normalizedName = ExerciseNameMatcher.normalizeSimple(name),
-                        source = ExerciseAliasSource.XUNJI_STANDARD,
-                        isPrimary = false,
-                        createdAt = now,
-                    )
+
+                // 1) 1213 个训记标准中文名：高置信映射来自 xunji_alias_map.json，其余保留待匹配。
+                for (name in names) {
+                    val normalized = ExerciseNameMatcher.normalizeSimple(name)
+                    if (normalized.isEmpty()) continue
+                    val targetId = xunjiTargetKeys[name]?.let { idByKey[it] }
+                    val existing = aliasDao.findByNormalizedName(normalized)
+                    if (existing == null) {
+                        aliasDao.upsert(
+                            ExerciseAliasEntity(
+                                exerciseId = targetId,
+                                aliasName = name,
+                                normalizedName = normalized,
+                                source = ExerciseAliasSource.XUNJI_STANDARD,
+                                isPrimary = false,
+                                createdAt = now,
+                            ),
+                        )
+                    } else if (existing.source == ExerciseAliasSource.XUNJI_STANDARD &&
+                        existing.exerciseId != targetId
+                    ) {
+                        aliasDao.upsert(existing.copy(exerciseId = targetId, aliasName = name))
+                    }
                 }
-                // IGNORE 保留已经存在的手动映射，不覆盖用户纠正过的关系。
-                aliasDao.insertAll(rows)
+
+                // 2) 1324 动作库的中文翻译名（Gitee 中文翻译版，按唯一 key 关联），作为首选显示名。
+                for ((key, chineseName) in chineseByKey) {
+                    val exerciseId = idByKey[key] ?: continue
+                    val normalized = ExerciseNameMatcher.normalizeSimple(chineseName)
+                    if (normalized.isEmpty()) continue
+                    val existing = aliasDao.findByNormalizedName(normalized)
+                    if (existing == null) {
+                        aliasDao.upsert(
+                            ExerciseAliasEntity(
+                                exerciseId = exerciseId,
+                                aliasName = chineseName,
+                                normalizedName = normalized,
+                                source = ExerciseAliasSource.DATASET_ZH,
+                                isPrimary = true,
+                                createdAt = now,
+                            ),
+                        )
+                    } else if (existing.exerciseId == exerciseId && !existing.isPrimary) {
+                        aliasDao.upsert(existing.copy(isPrimary = true))
+                    }
+                }
                 preferences.edit().putInt(KEY_SEED_VERSION, SEED_VERSION).apply()
             }
             currentSummary()
@@ -96,11 +134,12 @@ class RoomExerciseAliasRepository(
     override suspend fun rematchUnresolvedAliases(): Int = withContext(Dispatchers.IO) {
         database.withTransaction {
             val exercises = exerciseDao.getAll()
-            val unresolved = aliasDao.getUnresolved()
+            val idByKey = exercises.associate { it.assetKey() to it.id }
+            val xunjiTargetKeys = ExerciseLocalizationAssets(appContext).loadXunjiAliasKeys()
             var linked = 0
-            for (alias in unresolved) {
-                val matched = ExerciseNameMatcher.match(alias.aliasName, exercises) ?: continue
-                aliasDao.setExerciseId(alias.id, matched.exercise.id)
+            for (alias in aliasDao.getUnresolvedBySource(ExerciseAliasSource.XUNJI_STANDARD)) {
+                val targetId = xunjiTargetKeys[alias.aliasName]?.let { idByKey[it] } ?: continue
+                aliasDao.setExerciseId(alias.id, targetId)
                 linked += 1
             }
             linked
@@ -108,19 +147,20 @@ class RoomExerciseAliasRepository(
     }
 
     private suspend fun currentSummary(): XunjiAliasImportSummary {
-        val total = aliasDao.count()
-        val matched = aliasDao.countLinked()
+        val total = aliasDao.countBySource(ExerciseAliasSource.XUNJI_STANDARD)
+        val matched = aliasDao.countLinkedBySource(ExerciseAliasSource.XUNJI_STANDARD)
         return XunjiAliasImportSummary(
             totalNames = total,
             matchedCount = matched,
             unresolvedCount = total - matched,
+            datasetChineseCount = aliasDao.countBySource(ExerciseAliasSource.DATASET_ZH),
         )
     }
 
     private companion object {
         const val PREFERENCES_NAME = "exercise_alias_seed"
         const val KEY_SEED_VERSION = "xunji_seed_version"
-        const val SEED_VERSION = 1
+        const val SEED_VERSION = 2
     }
 }
 

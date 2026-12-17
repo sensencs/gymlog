@@ -76,6 +76,7 @@ import com.example.gymlog.data.local.ExerciseEntity
 import com.example.gymlog.data.local.PlanEntryEntity
 import com.example.gymlog.data.local.RestDayEntity
 import com.example.gymlog.data.local.SetType
+import com.example.gymlog.data.local.shownName
 import com.example.gymlog.data.local.WorkoutSetEntity
 import com.example.gymlog.ui.components.ExerciseGifPreviewDialog
 import com.example.gymlog.ui.components.ExerciseThumbnail
@@ -100,6 +101,7 @@ fun CalendarScreen(
     showCalendarGrid: Boolean = true,
     openPickerOnStart: Boolean = false,
     onImportPlan: () -> Unit = {},
+    onOpenExerciseLibrary: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -404,6 +406,7 @@ fun CalendarScreen(
                     expandedExerciseIds = expandedExerciseIds + exercise.id
                 }
             },
+            onManageLibrary = onOpenExerciseLibrary,
         )
     }
 
@@ -475,7 +478,7 @@ fun CalendarScreen(
     detailGroup?.let { group ->
         val libraryExercise = uiState.exercises.firstOrNull { it.id == group.exerciseId }
         ExerciseDetailDialog(
-            exerciseName = group.exerciseName,
+            exerciseName = libraryExercise?.shownName ?: group.exerciseName,
             libraryExercise = libraryExercise,
             history = uiState.exerciseHistories[group.exerciseId],
             onDismiss = { detailGroup = null },
@@ -625,6 +628,7 @@ fun CalendarScreen(
                 viewModel.updatePlanExerciseMapping(target, exercise)
                 replacingPlanEntry = null
             },
+            onManageLibrary = onOpenExerciseLibrary,
         )
     }
 }
@@ -1026,7 +1030,7 @@ private fun ExerciseCard(
                 Spacer(Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = group.exerciseName,
+                        text = libraryExercise?.shownName ?: group.exerciseName,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 2,

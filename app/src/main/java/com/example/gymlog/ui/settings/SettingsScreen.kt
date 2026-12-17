@@ -67,6 +67,7 @@ import kotlinx.coroutines.withContext
 fun SettingsScreen(
     modifier: Modifier = Modifier,
     onImportPlan: () -> Unit = {},
+    onOpenExerciseLibrary: () -> Unit = {},
     onBack: (() -> Unit)? = null,
     viewModel: SettingsViewModel = viewModel(),
     timerViewModel: RestTimerViewModel = viewModel(),
@@ -178,6 +179,24 @@ fun SettingsScreen(
         }
         Text(
             text = stringResource(R.string.settings_home_image_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        Text(
+            text = stringResource(R.string.settings_exercise_library_title),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        OutlinedButton(
+            onClick = onOpenExerciseLibrary,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(R.string.manage_exercise_library))
+        }
+        Text(
+            text = stringResource(R.string.settings_exercise_library_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

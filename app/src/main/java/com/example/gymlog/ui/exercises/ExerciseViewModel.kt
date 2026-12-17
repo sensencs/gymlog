@@ -1,6 +1,7 @@
 package com.example.gymlog.ui.exercises
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.gymlog.data.GymLogRepositories
@@ -25,6 +26,7 @@ data class ExerciseUiState(
 
 class ExerciseViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = GymLogRepositories.exercise(application)
+    private val aliasRepository = GymLogRepositories.exerciseAliases(application)
 
     private val query = MutableStateFlow("")
     private val seeding = MutableStateFlow(true)
@@ -34,6 +36,7 @@ class ExerciseViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 repository.seedIfNeeded()
+                runCatching { aliasRepository.seedXunjiAliasesIfNeeded() }
             } catch (error: Exception) {
                 seedError.value = error.message ?: error.javaClass.simpleName
             } finally {
@@ -71,20 +74,56 @@ class ExerciseViewModel(application: Application) : AndroidViewModel(application
         query.value = value
     }
 
-    fun addExercise(name: String, category: String?) {
+    fun addCustomExercise(
+        name: String,
+        bodyPart: String?,
+        equipment: String?,
+        target: String?,
+        imageUri: Uri?,
+    ) {
         val trimmedName = name.trim()
         if (trimmedName.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
-            repository.addExercise(
-                name = trimmedName,
-                category = category?.trim()?.takeIf { it.isNotEmpty() },
-            )
+            runCatching {
+                repository.addCustomExercise(
+                    name = trimmedName,
+                    bodyPart = bodyPart,
+                    equipment = equipment,
+                    target = target,
+                    imageUri = imageUri,
+                )
+            }
+        }
+    }
+
+    fun updateCustomExercise(
+        exercise: ExerciseEntity,
+        name: String,
+        bodyPart: String?,
+        equipment: String?,
+        target: String?,
+        newImageUri: Uri?,
+    ) {
+        val trimmedName = name.trim()
+        if (trimmedName.isEmpty() || !exercise.isCustom) return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                repository.updateCustomExercise(
+                    id = exercise.id,
+                    name = trimmedName,
+                    bodyPart = bodyPart,
+                    equipment = equipment,
+                    target = target,
+                    newImageUri = newImageUri,
+                )
+            }
         }
     }
 
     fun deleteExercise(exercise: ExerciseEntity) {
+        if (!exercise.isCustom) return
         viewModelScope.launch(Dispatchers.IO) {
-            repository.deleteExercise(exercise.id)
+            runCatching { repository.deleteExercise(exercise.id) }
         }
     }
 }

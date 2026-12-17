@@ -1,11 +1,14 @@
 package com.example.gymlog.data
 
 import android.content.Context
+import android.net.Uri
 import android.util.JsonReader
+import com.example.gymlog.data.local.ExerciseAliasDao
 import com.example.gymlog.data.local.ExerciseDao
 import com.example.gymlog.data.local.ExerciseEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -13,8 +16,12 @@ import kotlinx.coroutines.withContext
 class ExerciseRepository(
     private val context: Context,
     private val dao: ExerciseDao,
+    private val aliasDao: ExerciseAliasDao,
 ) {
-    val exercises: Flow<List<ExerciseEntity>> = dao.observeAll()
+    val exercises: Flow<List<ExerciseEntity>> =
+        combine(dao.observeAll(), aliasDao.observeAll()) { rows, aliases ->
+            enrichExercisesWithAliases(rows, aliases)
+        }
 
     /**
      * 首次安装时把 assets/exercises.json 导入 Room。
@@ -42,18 +49,75 @@ class ExerciseRepository(
         }
     }
 
-    suspend fun addExercise(name: String, category: String?) = withContext(Dispatchers.IO) {
-        dao.insert(
+    suspend fun addCustomExercise(
+        name: String,
+        bodyPart: String? = null,
+        equipment: String? = null,
+        target: String? = null,
+        imageUri: Uri? = null,
+    ): Long = withContext(Dispatchers.IO) {
+        val trimmedName = name.trim()
+        require(trimmedName.isNotEmpty()) { "动作名称不能为空" }
+        val id = dao.insert(
             ExerciseEntity(
-                name = name,
-                bodyPart = category,
+                name = trimmedName,
+                bodyPart = bodyPart?.trim()?.takeIf { it.isNotEmpty() },
+                equipment = equipment?.trim()?.takeIf { it.isNotEmpty() },
+                target = target?.trim()?.takeIf { it.isNotEmpty() },
                 isCustom = true,
             ),
         )
+        if (imageUri != null) {
+            val imageResult = ExerciseImageOverrideStore.importFromUri(context, id, imageUri)
+            if (imageResult.isFailure) {
+                dao.deleteById(id)
+                throw imageResult.exceptionOrNull() ?: error("保存动作图片失败")
+            }
+        }
+        id
     }
 
-    suspend fun deleteExercise(id: Long) = withContext(Dispatchers.IO) {
+    /** 只允许编辑自定义动作；系统预置动作保持不可修改。 */
+    suspend fun updateCustomExercise(
+        id: Long,
+        name: String,
+        bodyPart: String?,
+        equipment: String?,
+        target: String?,
+        newImageUri: Uri? = null,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val existing = dao.getById(id) ?: return@withContext false
+        if (!existing.isCustom) return@withContext false
+        val trimmedName = name.trim()
+        if (trimmedName.isEmpty()) return@withContext false
+        dao.update(
+            existing.copy(
+                name = trimmedName,
+                bodyPart = bodyPart?.trim()?.takeIf { it.isNotEmpty() },
+                equipment = equipment?.trim()?.takeIf { it.isNotEmpty() },
+                target = target?.trim()?.takeIf { it.isNotEmpty() },
+            ),
+        )
+        if (newImageUri != null) {
+            val imageResult = ExerciseImageOverrideStore.importFromUri(context, id, newImageUri)
+            if (imageResult.isFailure) {
+                throw imageResult.exceptionOrNull() ?: error("保存动作图片失败")
+            }
+        }
+        true
+    }
+
+    /** 只删除自定义动作；预置系统动作永远不删除。 */
+    suspend fun deleteExercise(id: Long): Boolean = withContext(Dispatchers.IO) {
+        val existing = dao.getById(id) ?: return@withContext false
+        if (!existing.isCustom) return@withContext false
         dao.deleteById(id)
+        ExerciseImageOverrideStore.restoreDefault(context, id)
+        true
+    }
+
+    suspend fun getAllEnriched(): List<ExerciseEntity> = withContext(Dispatchers.IO) {
+        enrichExercisesWithAliases(dao.getAll(), aliasDao.getAll())
     }
 
     /**

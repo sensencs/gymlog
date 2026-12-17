@@ -8,6 +8,7 @@ data class XunjiAliasImportSummary(
     val totalNames: Int,
     val matchedCount: Int,
     val unresolvedCount: Int,
+    val datasetChineseCount: Int = 0,
 )
 
 interface ExerciseAliasRepository {
