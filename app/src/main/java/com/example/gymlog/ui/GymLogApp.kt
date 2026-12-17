@@ -219,9 +219,7 @@ fun GymLogApp() {
         } else {
             // 根 Tab 页面不退出 App：非首页先回首页，首页则忽略；避免右滑/系统返回误 finish Activity。
             BackHandler {
-                if (pagerState.currentPage != 0) {
-                    selectTab(0)
-                }
+                rootBackTargetPage(pagerState.currentPage)?.let(selectTab)
             }
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
@@ -297,3 +295,7 @@ fun GymLogApp() {
         }
     }
 }
+
+/** 根页面返回策略：非首页返回首页，首页返回 null（消费但不退出 App）。 */
+internal fun rootBackTargetPage(currentPage: Int): Int? =
+    if (currentPage == 0) null else 0
