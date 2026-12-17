@@ -32,6 +32,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +48,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.gymlog.R
 import com.example.gymlog.data.GymLogSettings
 import com.example.gymlog.timer.RestTimerController
+import com.example.gymlog.ui.plan.PlanImportDialog
 
 @Composable
 fun SettingsScreen(
@@ -61,6 +63,7 @@ fun SettingsScreen(
     var vibrationEnabled by remember { mutableStateOf(GymLogSettings.vibrationEnabled(context)) }
     var soundEnabled by remember { mutableStateOf(GymLogSettings.soundEnabled(context)) }
     var hasOverlayPermission by remember { mutableStateOf(AndroidSettings.canDrawOverlays(context)) }
+    var showPlanImport by rememberSaveable { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -229,6 +232,24 @@ fun SettingsScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
+        Text(
+            text = stringResource(R.string.settings_plan_title),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        Button(
+            onClick = { showPlanImport = true },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(R.string.plan_import_entry))
+        }
+        Text(
+            text = stringResource(R.string.settings_plan_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
         Text(
             text = stringResource(R.string.settings_csv_title),
@@ -300,6 +321,10 @@ fun SettingsScreen(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+
+    if (showPlanImport) {
+        PlanImportDialog(onDismiss = { showPlanImport = false })
     }
 }
 

@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
@@ -56,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -69,9 +71,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.gymlog.R
 import com.example.gymlog.data.GymLogSettings
 import com.example.gymlog.data.local.ExerciseRecordType
+import com.example.gymlog.data.local.RestDayEntity
 import com.example.gymlog.data.local.SetType
 import com.example.gymlog.data.local.WorkoutSetEntity
 import com.example.gymlog.timer.RestTimerController
+import com.example.gymlog.ui.plan.PlanImportDialog
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
@@ -79,6 +83,8 @@ import java.util.Locale
 
 private val weekdayLabels = listOf("一", "二", "三", "四", "五", "六", "日")
 private val DoneDotBlue = Color(0xFF2F80ED)
+private val PlanMarkerBlue = Color(0xFF2F80ED)
+private const val DAY_CELL_ASPECT = 0.82f
 
 @Composable
 fun CalendarScreen(
@@ -100,6 +106,11 @@ fun CalendarScreen(
     var restSettingGroup by remember { mutableStateOf<ExerciseGroup?>(null) }
     var recordTypeGroup by remember { mutableStateOf<ExerciseGroup?>(null) }
     var editingRpe by remember { mutableStateOf<Pair<WorkoutSetEntity, Int>?>(null) }
+    var pickerForCardio by rememberSaveable { mutableStateOf(false) }
+    var showPlanImport by rememberSaveable { mutableStateOf(false) }
+    var restDayEditorInitialDate by remember { mutableStateOf<LocalDate?>(null) }
+    var pendingDeleteRestDay by remember { mutableStateOf<LocalDate?>(null) }
+    var planRulesDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
     var expandedExerciseIds by remember(uiState.selectedDate) { mutableStateOf(setOf<Long>()) }
     val today = LocalDate.now()
 
@@ -116,6 +127,20 @@ fun CalendarScreen(
     val totalVolume = allSets
         .filter { it.setType == SetType.DEFAULT }
         .sumOf { it.weightKg * it.reps }
+    val selectedPlanEntries = uiState.selectedPlanEntries
+    val selectedRestDay = uiState.selectedRestDay
+    val selectedPlans = uiState.plans.filter { plan ->
+        selectedPlanEntries.any { it.planId == plan.id }
+    }
+    val selectedPlanTitle = when {
+        selectedPlans.isNotEmpty() -> selectedPlans.joinToString(" / ") { it.name }
+        else -> selectedPlanEntries.firstOrNull()?.planName.orEmpty()
+    }
+    val selectedPlanRules = selectedPlans.mapNotNull { plan ->
+        plan.notes?.takeIf { it.isNotBlank() }?.let { notes ->
+            if (selectedPlans.size > 1) "【${plan.name}】\n$notes" else notes
+        }
+    }.joinToString("\n\n")
 
     fun startRestTimer(restSecondsOverride: Int? = null) {
         RestTimerController.start(
@@ -148,6 +173,8 @@ fun CalendarScreen(
                         selectedDate = uiState.selectedDate,
                         today = today,
                         dayVolumes = uiState.dayVolumes,
+                        plannedDates = uiState.plannedDates,
+                        restDays = uiState.restDays,
                         onSelectDate = viewModel::selectDate,
                     )
                 }
@@ -180,9 +207,62 @@ fun CalendarScreen(
                         onEditTitle = { editingDayTitle = true },
                     )
                 }
+                if (selectedRestDay != null) {
+                    item(key = "rest-day-section") {
+                        RestDaySection(
+                            restDay = selectedRestDay,
+                            onEdit = { restDayEditorInitialDate = selectedDate },
+                            onDelete = { pendingDeleteRestDay = selectedDate },
+                        )
+                    }
+                }
+                if (selectedPlanEntries.isNotEmpty()) {
+                    item(key = "plan-section") {
+                        DayPlanSection(
+                            planName = selectedPlanTitle,
+                            days = uiState.selectedPlanDays,
+                            entries = selectedPlanEntries,
+                            actualGroups = selectedGroups,
+                            rulesAvailable = selectedPlanRules.isNotBlank(),
+                            onFillAll = { viewModel.fillPlanEntries(selectedDate, selectedPlanEntries) },
+                            onFillEntry = { entry -> viewModel.fillPlanEntries(selectedDate, listOf(entry)) },
+                            onToggleCompleted = { entry -> viewModel.togglePlanEntryCompleted(entry) },
+                            onViewRules = {
+                                if (selectedPlanRules.isNotBlank()) {
+                                    planRulesDialog = selectedPlanTitle to selectedPlanRules
+                                }
+                            },
+                        )
+                    }
+                }
                 if (selectedGroups.isEmpty()) {
-                    item(key = "empty-day") {
-                        EmptyDayMessage()
+                    if (selectedPlanEntries.isEmpty() && selectedRestDay == null) {
+                        item(key = "empty-day") {
+                            CalendarEmptyState(
+                                date = selectedDate,
+                                onStartStrength = {
+                                    replacingGroup = null
+                                    pickerForCardio = false
+                                    pickerVisible = true
+                                },
+                                onStartCardio = {
+                                    replacingGroup = null
+                                    pickerForCardio = true
+                                    pickerVisible = true
+                                },
+                                onImportPlan = { showPlanImport = true },
+                                onAddRestDay = { restDayEditorInitialDate = selectedDate },
+                            )
+                        }
+                    } else if (selectedPlanEntries.isNotEmpty()) {
+                        item(key = "plan-actual-empty-hint") {
+                            Text(
+                                text = stringResource(R.string.plan_actual_empty_hint),
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 } else {
                     selectedGroups.forEachIndexed { groupIndex, group ->
@@ -209,6 +289,7 @@ fun CalendarScreen(
                                 onMoveDown = { viewModel.moveExercise(group, 1) },
                                 onReplace = {
                                     replacingGroup = group
+                                    pickerForCardio = false
                                     pickerVisible = true
                                 },
                                 onClearGroup = { pendingDeleteGroup = group },
@@ -256,6 +337,7 @@ fun CalendarScreen(
             ExtendedFloatingActionButton(
                 onClick = {
                     replacingGroup = null
+                    pickerForCardio = false
                     pickerVisible = true
                 },
                 icon = {
@@ -275,8 +357,11 @@ fun CalendarScreen(
     if (pickerVisible) {
         ExercisePickerDialog(
             title = stringResource(
-                if (replacingGroup != null) R.string.replace_exercise_title
-                else R.string.choose_exercise_title,
+                when {
+                    replacingGroup != null -> R.string.replace_exercise_title
+                    pickerForCardio -> R.string.choose_cardio_exercise_title
+                    else -> R.string.choose_exercise_title
+                },
             ),
             exercises = uiState.exercises,
             isLoading = uiState.isLoadingLibrary,
@@ -284,9 +369,11 @@ fun CalendarScreen(
             onDismiss = {
                 pickerVisible = false
                 replacingGroup = null
+                pickerForCardio = false
             },
             onSelect = { exercise ->
                 pickerVisible = false
+                pickerForCardio = false
                 val targetGroup = replacingGroup
                 replacingGroup = null
                 if (targetGroup != null) {
@@ -413,6 +500,70 @@ fun CalendarScreen(
             },
         )
     }
+
+    if (showPlanImport) {
+        PlanImportDialog(onDismiss = { showPlanImport = false })
+    }
+
+    restDayEditorInitialDate?.let { initialDate ->
+        val existing = uiState.restDays[initialDate]
+        RestDayEditorDialog(
+            initialDate = initialDate,
+            initialReason = existing?.reason,
+            initialColorHex = existing?.colorHex,
+            onDismiss = { restDayEditorInitialDate = null },
+            onSave = { newDate, reason, colorHex ->
+                viewModel.saveRestDay(newDate, reason, colorHex)
+                if (newDate != initialDate) {
+                    viewModel.deleteRestDay(initialDate)
+                }
+                restDayEditorInitialDate = null
+            },
+        )
+    }
+
+    pendingDeleteRestDay?.let { date ->
+        val existing = uiState.restDays[date]
+        AlertDialog(
+            onDismissRequest = { pendingDeleteRestDay = null },
+            title = { Text(stringResource(R.string.rest_day_delete_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.rest_day_delete_message,
+                        date.toString(),
+                        existing?.reason.orEmpty(),
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteRestDay(date)
+                        pendingDeleteRestDay = null
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.delete),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteRestDay = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    planRulesDialog?.let { (name, notes) ->
+        PlanRulesDialog(
+            planName = name,
+            notes = notes,
+            onDismiss = { planRulesDialog = null },
+        )
+    }
 }
 
 @Composable
@@ -474,6 +625,8 @@ private fun MonthGrid(
     selectedDate: LocalDate?,
     today: LocalDate,
     dayVolumes: Map<LocalDate, Double>,
+    plannedDates: Set<LocalDate>,
+    restDays: Map<LocalDate, RestDayEntity>,
     onSelectDate: (LocalDate) -> Unit,
 ) {
     val firstDay = month.atDay(1)
@@ -497,6 +650,8 @@ private fun MonthGrid(
                             isSelected = date == selectedDate,
                             isToday = date == today,
                             totalVolume = dayVolumes[date],
+                            hasPlan = date in plannedDates,
+                            restDay = restDays[date],
                             onClick = { onSelectDate(date) },
                             modifier = Modifier.weight(1f),
                         )
@@ -504,7 +659,7 @@ private fun MonthGrid(
                         Spacer(
                             modifier = Modifier
                                 .weight(1f)
-                                .aspectRatio(1f),
+                                .aspectRatio(DAY_CELL_ASPECT),
                         )
                     }
                 }
@@ -519,6 +674,8 @@ private fun DayCell(
     isSelected: Boolean,
     isToday: Boolean,
     totalVolume: Double?,
+    hasPlan: Boolean,
+    restDay: RestDayEntity?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -535,7 +692,7 @@ private fun DayCell(
 
     Box(
         modifier = modifier
-            .aspectRatio(1f)
+            .aspectRatio(DAY_CELL_ASPECT)
             .padding(2.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(background)
@@ -545,29 +702,81 @@ private fun DayCell(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 5.dp, bottom = 4.dp),
+                .padding(start = 2.dp, top = 3.dp, end = 2.dp, bottom = 3.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(
-                text = date.dayOfMonth.toString(),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Normal,
-                color = contentColor,
-            )
-            if (totalVolume != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(22.dp),
+            ) {
                 Text(
-                    text = stringResource(R.string.day_cell_volume, formatAmount(totalVolume)),
-                    fontSize = 9.sp,
-                    lineHeight = 10.sp,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Clip,
-                    color = contentColor.copy(alpha = 0.9f),
+                    text = date.dayOfMonth.toString(),
+                    modifier = Modifier.align(Alignment.Center),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (isSelected || isToday || hasPlan) FontWeight.Bold else FontWeight.Normal,
+                    color = contentColor,
                 )
+                if (hasPlan) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(if (isSelected) Color.White.copy(alpha = 0.9f) else PlanMarkerBlue)
+                            .padding(horizontal = 3.dp, vertical = 0.5.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.plan_marker_short),
+                            fontSize = 8.sp,
+                            lineHeight = 9.sp,
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else Color.White,
+                        )
+                    }
+                }
+            }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
+                if (totalVolume != null) {
+                    Text(
+                        text = stringResource(R.string.day_cell_volume, formatAmount(totalVolume)),
+                        fontSize = 8.sp,
+                        lineHeight = 9.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip,
+                        color = contentColor.copy(alpha = 0.9f),
+                    )
+                }
+                if (restDay != null) {
+                    val restColor = restColorFromHex(restDay.colorHex)
+                    val restContent = if (restColor.luminance() > 0.52f) Color.Black else Color.White
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(restColor)
+                            .padding(horizontal = 4.dp, vertical = 0.5.dp),
+                    ) {
+                        Text(
+                            text = restDayShortLabel(restDay.reason),
+                            fontSize = 8.sp,
+                            lineHeight = 9.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            color = restContent,
+                        )
+                    }
+                }
             }
         }
     }
+}
+
+private fun restDayShortLabel(reason: String): String {
+    val trimmed = reason.trim()
+    return if (trimmed.length <= 3) trimmed else trimmed.take(2) + "…"
 }
 
 @Composable

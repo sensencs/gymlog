@@ -13,8 +13,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WorkoutSetEntity::class,
         DayTitleEntity::class,
         ExerciseDaySettingEntity::class,
+        TrainingPlanEntity::class,
+        PlanEntryEntity::class,
+        PlanDayEntity::class,
+        RestDayEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 abstract class GymLogDatabase : RoomDatabase() {
@@ -25,6 +29,10 @@ abstract class GymLogDatabase : RoomDatabase() {
     abstract fun dayTitleDao(): DayTitleDao
 
     abstract fun exerciseDaySettingDao(): ExerciseDaySettingDao
+
+    abstract fun trainingPlanDao(): TrainingPlanDao
+
+    abstract fun restDayDao(): RestDayDao
 
     companion object {
         @Volatile
@@ -230,6 +238,82 @@ abstract class GymLogDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `training_plans` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `sourceFileName` TEXT NOT NULL,
+                        `importedAt` INTEGER NOT NULL,
+                        `startDate` INTEGER NOT NULL,
+                        `totalWeeks` INTEGER,
+                        `notes` TEXT
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `plan_entries` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `planId` INTEGER NOT NULL,
+                        `planName` TEXT NOT NULL,
+                        `workoutDate` INTEGER NOT NULL,
+                        `weekNumber` INTEGER,
+                        `weekday` INTEGER,
+                        `exerciseName` TEXT NOT NULL,
+                        `targetSets` INTEGER,
+                        `targetReps` INTEGER,
+                        `targetRepsMax` INTEGER,
+                        `targetDurationSeconds` INTEGER,
+                        `targetDistanceMeters` INTEGER,
+                        `targetRaw` TEXT,
+                        `targetWeightText` TEXT,
+                        `targetWeightKg` REAL,
+                        `notes` TEXT,
+                        `completed` INTEGER NOT NULL,
+                        `itemOrder` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_plan_entries_planId` ON `plan_entries` (`planId`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_plan_entries_workoutDate` ON `plan_entries` (`workoutDate`)",
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `plan_days` (
+                        `planId` INTEGER NOT NULL,
+                        `planName` TEXT NOT NULL,
+                        `date` INTEGER NOT NULL,
+                        `weekNumber` INTEGER,
+                        `weekday` INTEGER,
+                        `focus` TEXT,
+                        `notes` TEXT,
+                        PRIMARY KEY(`planId`, `date`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_plan_days_date` ON `plan_days` (`date`)",
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `rest_days` (
+                        `date` INTEGER NOT NULL,
+                        `reason` TEXT NOT NULL,
+                        `colorHex` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`date`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
         fun getInstance(context: Context): GymLogDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -243,6 +327,7 @@ abstract class GymLogDatabase : RoomDatabase() {
                         MIGRATION_3_4,
                         MIGRATION_4_5,
                         MIGRATION_5_6,
+                        MIGRATION_6_7,
                     )
                     .build()
                     .also { instance = it }

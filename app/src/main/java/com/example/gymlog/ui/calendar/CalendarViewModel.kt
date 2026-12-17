@@ -4,13 +4,18 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.gymlog.data.ExerciseRepository
+import com.example.gymlog.data.TrainingPlanRepository
 import com.example.gymlog.data.WorkoutRepository
 import com.example.gymlog.data.local.DayTitleEntity
 import com.example.gymlog.data.local.ExerciseDaySettingEntity
 import com.example.gymlog.data.local.ExerciseEntity
 import com.example.gymlog.data.local.ExerciseRecordType
 import com.example.gymlog.data.local.GymLogDatabase
+import com.example.gymlog.data.local.PlanDayEntity
+import com.example.gymlog.data.local.PlanEntryEntity
+import com.example.gymlog.data.local.RestDayEntity
 import com.example.gymlog.data.local.SetType
+import com.example.gymlog.data.local.TrainingPlanEntity
 import com.example.gymlog.data.local.WorkoutSetEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,6 +52,12 @@ data class CalendarUiState(
     val exerciseHistories: Map<Long, ExerciseHistorySummary> = emptyMap(),
     val isLoadingLibrary: Boolean = true,
     val libraryError: String? = null,
+    val plannedDates: Set<LocalDate> = emptySet(),
+    val restDays: Map<LocalDate, RestDayEntity> = emptyMap(),
+    val selectedPlanEntries: List<PlanEntryEntity> = emptyList(),
+    val selectedPlanDays: List<PlanDayEntity> = emptyList(),
+    val selectedRestDay: RestDayEntity? = null,
+    val plans: List<TrainingPlanEntity> = emptyList(),
 )
 
 private sealed interface SeedState {
@@ -60,6 +71,24 @@ private data class CalendarContent(
     val exercises: List<ExerciseEntity>,
     val titles: List<DayTitleEntity>,
     val settings: List<ExerciseDaySettingEntity>,
+    val planEntries: List<PlanEntryEntity>,
+    val planDays: List<PlanDayEntity>,
+    val plans: List<TrainingPlanEntity>,
+    val restDays: List<RestDayEntity>,
+)
+
+private data class CalendarBaseContent(
+    val records: List<WorkoutSetEntity>,
+    val exercises: List<ExerciseEntity>,
+    val titles: List<DayTitleEntity>,
+    val settings: List<ExerciseDaySettingEntity>,
+)
+
+private data class CalendarPlanContent(
+    val entries: List<PlanEntryEntity>,
+    val days: List<PlanDayEntity>,
+    val plans: List<TrainingPlanEntity>,
+    val restDays: List<RestDayEntity>,
 )
 
 class CalendarViewModel(application: Application) : AndroidViewModel(application) {
@@ -69,6 +98,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         dao = database.exerciseDao(),
     )
     private val workoutRepository = WorkoutRepository(database)
+    private val trainingPlanRepository = TrainingPlanRepository(database)
     private val dayTitleDao = database.dayTitleDao()
     private val daySettingDao = database.exerciseDaySettingDao()
 
@@ -88,13 +118,35 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private val contentFlow = combine(
+    private val baseContentFlow = combine(
         workoutRepository.records,
         exerciseRepository.exercises,
         dayTitleDao.observeAll(),
         daySettingDao.observeAll(),
     ) { records, exercises, titles, settings ->
-        CalendarContent(records, exercises, titles, settings)
+        CalendarBaseContent(records, exercises, titles, settings)
+    }
+
+    private val planContentFlow = combine(
+        trainingPlanRepository.allEntries,
+        trainingPlanRepository.allDays,
+        trainingPlanRepository.plans,
+        trainingPlanRepository.restDays,
+    ) { entries, days, plans, restDays ->
+        CalendarPlanContent(entries, days, plans, restDays)
+    }
+
+    private val contentFlow = combine(baseContentFlow, planContentFlow) { base, plan ->
+        CalendarContent(
+            records = base.records,
+            exercises = base.exercises,
+            titles = base.titles,
+            settings = base.settings,
+            planEntries = plan.entries,
+            planDays = plan.days,
+            plans = plan.plans,
+            restDays = plan.restDays,
+        )
     }
 
     val uiState: StateFlow<CalendarUiState> = combine(
@@ -155,6 +207,22 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
             )
         }
 
+        val epochDay = date?.toEpochDay()
+        val plannedDates = content.planEntries.map { LocalDate.ofEpochDay(it.workoutDate) }.toSet()
+        val restDays = content.restDays.associateBy { LocalDate.ofEpochDay(it.date) }
+        val selectedPlanEntries = if (epochDay == null) {
+            emptyList()
+        } else {
+            content.planEntries
+                .filter { it.workoutDate == epochDay }
+                .sortedWith(compareBy<PlanEntryEntity> { it.planId }.thenBy { it.itemOrder }.thenBy { it.id })
+        }
+        val selectedPlanDays = if (epochDay == null) {
+            emptyList()
+        } else {
+            content.planDays.filter { it.date == epochDay }
+        }
+
         CalendarUiState(
             visibleMonth = month,
             selectedDate = date,
@@ -165,6 +233,12 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
             exerciseHistories = histories,
             isLoadingLibrary = seed is SeedState.Loading,
             libraryError = (seed as? SeedState.Failed)?.message,
+            plannedDates = plannedDates,
+            restDays = restDays,
+            selectedPlanEntries = selectedPlanEntries,
+            selectedPlanDays = selectedPlanDays,
+            selectedRestDay = date?.let { restDays[it] },
+            plans = content.plans,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -332,6 +406,31 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
             } else {
                 dayTitleDao.upsert(DayTitleEntity(date.toEpochDay(), trimmed))
             }
+        }
+    }
+
+    fun saveRestDay(date: LocalDate, reason: String, colorHex: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            trainingPlanRepository.saveRestDay(date, reason, colorHex)
+        }
+    }
+
+    fun deleteRestDay(date: LocalDate) {
+        viewModelScope.launch(Dispatchers.IO) {
+            trainingPlanRepository.deleteRestDay(date)
+        }
+    }
+
+    fun togglePlanEntryCompleted(entry: PlanEntryEntity) {
+        viewModelScope.launch(Dispatchers.IO) {
+            trainingPlanRepository.togglePlanEntryCompleted(entry.id, !entry.completed)
+        }
+    }
+
+    fun fillPlanEntries(date: LocalDate, entries: List<PlanEntryEntity>) {
+        if (entries.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            trainingPlanRepository.fillPlanEntriesToWorkout(date.toEpochDay(), entries)
         }
     }
 }

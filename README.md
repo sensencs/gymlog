@@ -5,7 +5,7 @@
 ## 当前进度
 
 - 包名：`com.example.gymlog`
-- 版本：`0.2.0`（versionCode 2），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
+- 版本：`0.3.0`（versionCode 3），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
 - 底部导航：**主页**、**日历**、**动作库**、**统计**、**设置** 五个 Tab
 - **主页**（默认首页）：
   - 顶部横版「今日训练项目」卡片：显示今天动作名称、动作数、已完成/总组数、正式容量；点击进入今天训练详情页
@@ -15,6 +15,10 @@
 - **日历**：
   - 7 列月历网格，显示当前年月，可左右切换月份
   - 有记录的日期格底部显示当日**正式容量**（只算默认组，重量 × 次数）
+  - 有计划安排的日期格右上角显示蓝色「计」标记，不遮挡/不替换实际容量；休息日日期格底部显示带自定义颜色的休息理由短标签
+  - 某天既无实际记录、无计划、也不是休息日时，显示参考图样式的空状态：「今天还没有安排哦，快去安排吧~」、插图、四个按钮（启动力量训练 / 启动有氧训练 / 导入训练计划 / 添加休息日）以及底部 `YYYY-MM-DD 无安排`
+  - 有计划的日期在当天顶部先显示「今日计划」：计划名、训练重点/备注、动作目标（组×次/时长/距离、重量原文）与执行要点，并与实际记录对比（已记录组数、完成组数、正式容量）；可「填入今天训练」一键转成实际组，也可按动作单独填入；每个计划动作可标记完成；计划条目已完成/未完成保存在 Room
+  - 计划动作填成实际训练时：本地动作库没有的动作名会自动创建自定义动作；同一天同一动作已有实际记录会跳过，避免重复；重量文本只在是纯数字/kg 时转成数值，区间/文字/自重保留在目标中
   - 点击日期：顶部显示可编辑的当天标题、正式容量、动作数、总组数（完成/计划）及正式/热身/递减分类
   - 动作以卡片展示，默认收起；展开后显示每组：组标记（默认序号 / 热 / 减）、重量输入框、次数输入框、对号完成按钮、三点菜单
   - 卡片底部圆点显示每组完成状态（蓝色完成、灰色未完成）；点卡片展开/收起
@@ -49,11 +53,23 @@
 - **设置**：
   - 默认组间休息时长（秒）、倒计时结束「铃声提醒」和「震动提醒」开关
   - 「显示在其他应用上层」悬浮窗权限引导入口与当前授权状态
+  - 训练计划导入入口（主页、日历无安排空状态、设置页均可进入）
   - **复制 CSV**：把全部训练记录生成 CSV，写入系统剪贴板
   - **导出 CSV 文件**：写入 `cacheDir/exports/`（UTF-8），通过 FileProvider 生成 `content://` URI，再调用系统分享面板
   - CSV 表头：`date,exercise,set_type,weight_kg,reps,done,rpe,note`，每行一条组记录，`set_type` 为 `default` / `warmup` / `drop`，`done` 为 `1` 或 `0`，`rpe` 为空或数字
   - 按日期和记录 id 排序，字段按 RFC 4180 规则转义
-- **Room 数据库 v6**：`workout_sets` 按组存储（id、date、exerciseId、exerciseName、setType、weightKg、reps、done、orderIndex、note、rpe），新增 `day_titles` 和 `exercise_day_settings`（date、exerciseId、restSeconds、recordType、orderIndex，联合主键 date+exerciseId）；迁移链 1→2→3→4→5→6 保留旧记录，v5→v6 为旧组追加空 rpe 并为已有动作日数据补齐设置行
+- **通用训练计划导入**（主页/日历空状态/设置页入口，系统文件选择器支持 `.xlsx` 与 `.csv`）：
+  - 通用解析器：自动扫描并识别明细表头（日期 / 星期 / 周数 / 动作 / 组数×次数或分开的组数、次数列 / 重量或起始重量 / 备注、执行要点）；有日期按日期导入，有周数+星期按开始日期所在自然周排期并跳过早于开始日期的日期，无周数时按进阶表的最大周数重复排期（默认 1 周）
+  - 多工作表 XLSX 读取：ZIP+XmlPullParser 读取 workbook/rels/sharedStrings/styles/worksheets，支持共享字符串、内联字符串、日期样式；CSV 支持 UTF-8 BOM、GB18030 回退、逗号/分号/Tab/竖线分隔与带引号/换行字段
+  - 目标文本解析：`4×4`、`4×6–10`、`3×30米`、`3×30秒`、`3×30分钟`、`3组 10次` 等拆出组数/次数区间/时长/距离，同时保留原始文本；重量 `45–55kg`、`60kg起`、`10–12kg/手`、`自重`、`适中`、`按主计划` 等原文保留不崩溃
+  - 针对上传的《8周力量增肌训练计划-2.xlsx》：识别「训练总览」每天训练重点/备注、「三大项8周进阶」各周深蹲/卧推/硬拉的重量与组×次、「每日训练明细」的星期/动作/目标/起始重量/执行要点、「体能与执行规则」作为计划规则；主项明细中的“按8周主计划/按主计划”会被替换成对应周的重量与组×次
+  - 导入流程：选文件 → 解析预览（识别到的表头 + 前几行 + 排期摘要）→ 选择开始日期（默认今天）→ 按星期批量或逐日勾选跳过（有实际记录的日期默认勾选）→ 选择追加或覆盖未来计划（覆盖只删除开始日期起的计划条目，不删任何 `workout_sets` 实际记录）→ 确认导入；失败/损坏/未识别表头给出清晰提示
+- **休息日**：
+  - 新增/编辑休息日全屏页面（参考上传图）：左上取消、右上保存；预置理由「休息日、有事、月经、姨妈了、生病、受伤、没心情、没动力、压力大、天气不好、加班、出差」
+  - 自定义理由最多 10 条，显示「自定义」后缀，可新增和管理删除；保存在 SharedPreferences
+  - 日期默认当前选中日期可修改；色板 + 更多颜色 + 输入十六进制色值（如 #51782B）
+  - 保存后日历格子显示带颜色的休息标签；点该天显示休息理由、可编辑/删除休息日（带确认），不再显示无安排
+- **Room 数据库 v7**：保留 v6 全部表；新增 `training_plans`（计划名、源文件、导入时间、开始日期、总周数、规则备注）、`plan_entries`（planId/planName、workoutDate、周数、星期、动作名、targetSets/targetReps/targetRepsMax/targetDurationSeconds/targetDistanceMeters/targetRaw、targetWeightText/targetWeightKg、notes、completed、itemOrder，planId 与 workoutDate 索引）、`plan_days`（planId+date 主键、周数、星期、训练重点 focus、备注）、`rest_days`（date 主键、reason、colorHex、createdAt）；迁移链 1→2→3→4→5→6→7，v6→v7 只创建新表，不清空旧数据
 - 技术栈：Kotlin 2.0.21、Jetpack Compose（BOM 2024.12.01）、Room 2.7.2 + KSP、Coil 2.7.0（coil-compose + coil-gif）、AGP 8.7.3、Gradle 8.11.1
 
 ## 环境
@@ -80,10 +96,13 @@ app/src/main/java/com/example/gymlog/
 │   ├── ExerciseMediaRepository.kt # 数据集图片/GIF 地址映射
 │   ├── ExerciseRepository.kt # 资产 JSON 解析与 Room 读写
 │   ├── HomeImageStore.kt      # 图库选图复制到私有目录
+│   ├── TrainingPlanRepository.kt # 计划导入/填充/休息日数据操作
+│   ├── plan/                  # 通用 xlsx/csv 解析、表头识别、进阶解析与排期
 │   └── local/                # Room 数据库、DAO、实体
 ├── ui/
 │   ├── GymLogApp.kt          # Scaffold + 底部导航
 │   ├── home/                 # 主页、今日训练卡片、今日训练详情
+│   ├── plan/                 # 导入计划弹窗与预览/排期/跳过/导入 ViewModel
 │   ├── calendar/             # 月历、训练记录、动作选择器、ViewModel
 │   ├── exercises/            # 动作库页面 + ViewModel
 │   ├── components/           # 搜索列表缩略图与 GIF 预览弹窗

@@ -33,6 +33,7 @@ import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +62,7 @@ import com.example.gymlog.R
 import com.example.gymlog.data.GymLogSettings
 import com.example.gymlog.data.HomeImageStore
 import com.example.gymlog.ui.calendar.formatAmount
+import com.example.gymlog.ui.plan.PlanImportDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -77,6 +80,7 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     var homeImagePath by remember { mutableStateOf(GymLogSettings.homeImagePath(context)) }
     var isImporting by remember { mutableStateOf(false) }
+    var showPlanImport by rememberSaveable { mutableStateOf(false) }
 
     val photoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
@@ -117,6 +121,15 @@ fun HomeScreen(
             onStartTodayWorkout = onStartTodayWorkout,
         )
 
+        OutlinedButton(
+            onClick = { showPlanImport = true },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(46.dp),
+        ) {
+            Text(stringResource(R.string.plan_import_entry))
+        }
+
         HomeImageSection(
             homeImagePath = homeImagePath,
             isImporting = isImporting,
@@ -127,6 +140,10 @@ fun HomeScreen(
             },
         )
         Spacer(Modifier.height(8.dp))
+    }
+
+    if (showPlanImport) {
+        PlanImportDialog(onDismiss = { showPlanImport = false })
     }
 }
 

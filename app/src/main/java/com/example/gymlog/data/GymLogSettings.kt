@@ -9,6 +9,7 @@ object GymLogSettings {
     private const val KEY_VIBRATION_ENABLED = "vibration_enabled"
     private const val KEY_SOUND_ENABLED = "sound_enabled"
     private const val KEY_HOME_IMAGE_PATH = "home_image_path"
+    private const val KEY_CUSTOM_REST_REASONS = "custom_rest_reasons"
 
     const val DEFAULT_REST_SECONDS = 180
     const val MIN_REST_SECONDS = 10
@@ -63,5 +64,24 @@ object GymLogSettings {
             .edit()
         if (path.isNullOrBlank()) editor.remove(KEY_HOME_IMAGE_PATH) else editor.putString(KEY_HOME_IMAGE_PATH, path)
         editor.apply()
+    }
+
+    /** 用户自定义的休息理由，按换行分隔保存，最多 10 条。 */
+    fun customRestReasons(context: Context): List<String> =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_CUSTOM_REST_REASONS, "")
+            .orEmpty()
+            .split('\n')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(10)
+
+    fun setCustomRestReasons(context: Context, reasons: List<String>) {
+        val cleaned = reasons.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(10)
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_CUSTOM_REST_REASONS, cleaned.joinToString("\n"))
+            .apply()
     }
 }

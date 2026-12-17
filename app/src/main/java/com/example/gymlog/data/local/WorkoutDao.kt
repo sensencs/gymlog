@@ -52,6 +52,12 @@ interface WorkoutDao {
     )
     suspend fun getSetsForExercise(date: Long, exerciseId: Long): List<WorkoutSetEntity>
 
+    @Query("SELECT * FROM workout_sets WHERE date = :date ORDER BY exerciseId ASC, orderIndex ASC, id ASC")
+    suspend fun getForDate(date: Long): List<WorkoutSetEntity>
+
+    @Query("SELECT DISTINCT date FROM workout_sets ORDER BY date ASC")
+    suspend fun getDistinctDates(): List<Long>
+
     @Query("SELECT * FROM workout_sets WHERE id = :id")
     suspend fun getById(id: Long): WorkoutSetEntity?
 
