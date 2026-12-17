@@ -40,6 +40,36 @@ interface WorkoutDao {
     @Query("UPDATE workout_sets SET note = :note WHERE id = :id")
     suspend fun updateNote(id: Long, note: String?)
 
+    @Query("UPDATE workout_sets SET rpe = :rpe WHERE id = :id")
+    suspend fun updateRpe(id: Long, rpe: Float?)
+
+    @Query("SELECT * FROM workout_sets WHERE id = :id")
+    suspend fun getById(id: Long): WorkoutSetEntity?
+
+    @Query(
+        "UPDATE workout_sets SET orderIndex = orderIndex + 1 " +
+            "WHERE date = :date AND exerciseId = :exerciseId AND orderIndex > :orderIndex",
+    )
+    suspend fun shiftOrderIndexAfter(date: Long, exerciseId: Long, orderIndex: Int)
+
+    @Query(
+        "SELECT COALESCE(MAX(orderIndex), -1) FROM workout_sets " +
+            "WHERE date = :date AND exerciseId = :exerciseId",
+    )
+    suspend fun maxSetOrderIndex(date: Long, exerciseId: Long): Int
+
+    @Query(
+        "UPDATE workout_sets SET exerciseId = :newExerciseId, exerciseName = :newExerciseName, " +
+            "orderIndex = orderIndex + :orderOffset WHERE date = :date AND exerciseId = :oldExerciseId",
+    )
+    suspend fun reassignExercise(
+        date: Long,
+        oldExerciseId: Long,
+        newExerciseId: Long,
+        newExerciseName: String,
+        orderOffset: Int,
+    ): Int
+
     @Query(
         "SELECT * FROM workout_sets WHERE date = :date AND exerciseId = :exerciseId " +
             "ORDER BY orderIndex DESC, id DESC LIMIT 1",

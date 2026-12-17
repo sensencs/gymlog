@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
@@ -66,6 +67,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.gymlog.R
 import com.example.gymlog.data.GymLogSettings
+import com.example.gymlog.data.local.ExerciseRecordType
 import com.example.gymlog.data.local.SetType
 import com.example.gymlog.data.local.WorkoutSetEntity
 import com.example.gymlog.timer.RestTimerController
@@ -90,6 +92,11 @@ fun CalendarScreen(
     var batchFillGroup by remember { mutableStateOf<ExerciseGroup?>(null) }
     var pendingDeleteSet by remember { mutableStateOf<Pair<WorkoutSetEntity, Int>?>(null) }
     var pendingDeleteGroup by remember { mutableStateOf<ExerciseGroup?>(null) }
+    var replacingGroup by remember { mutableStateOf<ExerciseGroup?>(null) }
+    var detailGroup by remember { mutableStateOf<ExerciseGroup?>(null) }
+    var restSettingGroup by remember { mutableStateOf<ExerciseGroup?>(null) }
+    var recordTypeGroup by remember { mutableStateOf<ExerciseGroup?>(null) }
+    var editingRpe by remember { mutableStateOf<Pair<WorkoutSetEntity, Int>?>(null) }
     var expandedExerciseIds by remember(uiState.selectedDate) { mutableStateOf(setOf<Long>()) }
     val today = LocalDate.now()
 
@@ -103,10 +110,10 @@ fun CalendarScreen(
         .filter { it.setType == SetType.DEFAULT }
         .sumOf { it.weightKg * it.reps }
 
-    fun startRestTimer() {
+    fun startRestTimer(restSecondsOverride: Int? = null) {
         RestTimerController.start(
             context = context,
-            seconds = GymLogSettings.restSeconds(context),
+            seconds = restSecondsOverride ?: GymLogSettings.restSeconds(context),
             vibrationEnabled = GymLogSettings.vibrationEnabled(context),
         )
     }
@@ -168,12 +175,14 @@ fun CalendarScreen(
                         EmptyDayMessage()
                     }
                 } else {
-                    selectedGroups.forEach { group ->
+                    selectedGroups.forEachIndexed { groupIndex, group ->
                         val expanded = group.exerciseId in expandedExerciseIds
                         item(key = "group-${group.exerciseId}") {
                             ExerciseCard(
                                 group = group,
                                 expanded = expanded,
+                                canMoveUp = groupIndex > 0,
+                                canMoveDown = groupIndex < selectedGroups.lastIndex,
                                 onToggleExpanded = {
                                     expandedExerciseIds = if (expanded) {
                                         expandedExerciseIds - group.exerciseId
@@ -183,6 +192,15 @@ fun CalendarScreen(
                                 },
                                 onAddSet = { viewModel.addSetToExercise(group) },
                                 onBatchFill = { batchFillGroup = group },
+                                onShowDetail = { detailGroup = group },
+                                onSetRest = { restSettingGroup = group },
+                                onSetRecordType = { recordTypeGroup = group },
+                                onMoveUp = { viewModel.moveExercise(group, -1) },
+                                onMoveDown = { viewModel.moveExercise(group, 1) },
+                                onReplace = {
+                                    replacingGroup = group
+                                    pickerVisible = true
+                                },
                                 onClearGroup = { pendingDeleteGroup = group },
                                 onSetTypeChange = { set, type ->
                                     viewModel.updateSetType(set.id, type)
@@ -192,9 +210,11 @@ fun CalendarScreen(
                                         viewModel.updateSetDone(set.id, false)
                                     } else {
                                         viewModel.updateSetDone(set.id, true)
-                                        startRestTimer()
+                                        startRestTimer(group.restSeconds)
                                     }
                                 },
+                                onManualRest = { startRestTimer(group.restSeconds) },
+                                onDuplicateSet = { set -> viewModel.duplicateSet(set.id) },
                                 onSetWeightChange = { set, weightKg ->
                                     viewModel.updateSetWeight(set.id, weightKg)
                                 },
@@ -202,6 +222,7 @@ fun CalendarScreen(
                                     viewModel.updateSetReps(set.id, reps)
                                 },
                                 onEditNote = { set, index -> editingNote = set to index },
+                                onEditRpe = { set, index -> editingRpe = set to index },
                                 onDeleteSet = { set, index -> pendingDeleteSet = set to index },
                             )
                         }
@@ -223,7 +244,10 @@ fun CalendarScreen(
 
         if (uiState.selectedDate != null) {
             ExtendedFloatingActionButton(
-                onClick = { pickerVisible = true },
+                onClick = {
+                    replacingGroup = null
+                    pickerVisible = true
+                },
                 icon = {
                     Icon(
                         imageVector = Icons.Filled.Add,
@@ -240,14 +264,30 @@ fun CalendarScreen(
 
     if (pickerVisible) {
         ExercisePickerDialog(
+            title = stringResource(
+                if (replacingGroup != null) R.string.replace_exercise_title
+                else R.string.choose_exercise_title,
+            ),
             exercises = uiState.exercises,
             isLoading = uiState.isLoadingLibrary,
             errorMessage = uiState.libraryError,
-            onDismiss = { pickerVisible = false },
+            onDismiss = {
+                pickerVisible = false
+                replacingGroup = null
+            },
             onSelect = { exercise ->
                 pickerVisible = false
-                viewModel.addExercise(exercise)
-                expandedExerciseIds = expandedExerciseIds + exercise.id
+                val targetGroup = replacingGroup
+                replacingGroup = null
+                if (targetGroup != null) {
+                    viewModel.replaceExercise(targetGroup, exercise)
+                    if (targetGroup.exerciseId in expandedExerciseIds) {
+                        expandedExerciseIds = expandedExerciseIds - targetGroup.exerciseId + exercise.id
+                    }
+                } else {
+                    viewModel.addExercise(exercise)
+                    expandedExerciseIds = expandedExerciseIds + exercise.id
+                }
             },
         )
     }
@@ -261,6 +301,19 @@ fun CalendarScreen(
             onConfirm = { note ->
                 viewModel.updateSetNote(set.id, note)
                 editingNote = null
+            },
+        )
+    }
+
+    editingRpe?.let { (set, index) ->
+        EditRpeDialog(
+            exerciseName = set.exerciseName,
+            setNumber = index + 1,
+            initialRpe = set.rpe,
+            onDismiss = { editingRpe = null },
+            onConfirm = { rpe ->
+                viewModel.updateSetRpe(set.id, rpe)
+                editingRpe = null
             },
         )
     }
@@ -300,6 +353,40 @@ fun CalendarScreen(
             onConfirm = {
                 viewModel.deleteExerciseGroup(group)
                 pendingDeleteGroup = null
+            },
+        )
+    }
+
+    detailGroup?.let { group ->
+        ExerciseDetailDialog(
+            exerciseName = group.exerciseName,
+            libraryExercise = uiState.exercises.firstOrNull { it.id == group.exerciseId },
+            history = uiState.exerciseHistories[group.exerciseId],
+            onDismiss = { detailGroup = null },
+        )
+    }
+
+    restSettingGroup?.let { group ->
+        SetGroupRestDialog(
+            exerciseName = group.exerciseName,
+            initialRestSeconds = group.restSeconds,
+            globalDefaultSeconds = GymLogSettings.restSeconds(context),
+            onDismiss = { restSettingGroup = null },
+            onConfirm = { seconds ->
+                viewModel.updateGroupRestSeconds(group, seconds)
+                restSettingGroup = null
+            },
+        )
+    }
+
+    recordTypeGroup?.let { group ->
+        SetRecordTypeDialog(
+            exerciseName = group.exerciseName,
+            initialType = group.recordType,
+            onDismiss = { recordTypeGroup = null },
+            onConfirm = { type ->
+                viewModel.updateGroupRecordType(group, type)
+                recordTypeGroup = null
             },
         )
     }
@@ -591,15 +678,26 @@ private fun EmptyDayMessage() {
 private fun ExerciseCard(
     group: ExerciseGroup,
     expanded: Boolean,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
     onToggleExpanded: () -> Unit,
     onAddSet: () -> Unit,
     onBatchFill: () -> Unit,
+    onShowDetail: () -> Unit,
+    onSetRest: () -> Unit,
+    onSetRecordType: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onReplace: () -> Unit,
     onClearGroup: () -> Unit,
     onSetTypeChange: (WorkoutSetEntity, SetType) -> Unit,
     onSetDoneClick: (WorkoutSetEntity) -> Unit,
+    onManualRest: () -> Unit,
+    onDuplicateSet: (WorkoutSetEntity) -> Unit,
     onSetWeightChange: (WorkoutSetEntity, Double) -> Unit,
     onSetRepsChange: (WorkoutSetEntity, Int) -> Unit,
     onEditNote: (WorkoutSetEntity, Int) -> Unit,
+    onEditRpe: (WorkoutSetEntity, Int) -> Unit,
     onDeleteSet: (WorkoutSetEntity, Int) -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -642,14 +740,58 @@ private fun ExerciseCard(
                 Box {
                     IconButton(onClick = { menuExpanded = true }) {
                         Icon(
-                            imageVector = Icons.Filled.MoreVert,
-                            contentDescription = stringResource(R.string.more_actions),
+                            imageVector = Icons.Filled.Settings,
+                            contentDescription = stringResource(R.string.exercise_settings),
                         )
                     }
                     DropdownMenu(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false },
                     ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.action_detail_menu)) },
+                            onClick = {
+                                menuExpanded = false
+                                onShowDetail()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.set_group_rest_menu)) },
+                            onClick = {
+                                menuExpanded = false
+                                onSetRest()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.set_record_type_menu)) },
+                            onClick = {
+                                menuExpanded = false
+                                onSetRecordType()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.move_up)) },
+                            enabled = canMoveUp,
+                            onClick = {
+                                menuExpanded = false
+                                onMoveUp()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.move_down)) },
+                            enabled = canMoveDown,
+                            onClick = {
+                                menuExpanded = false
+                                onMoveDown()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.replace_exercise_menu)) },
+                            onClick = {
+                                menuExpanded = false
+                                onReplace()
+                            },
+                        )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.batch_fill_title)) },
                             onClick = {
@@ -660,7 +802,7 @@ private fun ExerciseCard(
                         DropdownMenuItem(
                             text = {
                                 Text(
-                                    text = stringResource(R.string.clear_exercise_group),
+                                    text = stringResource(R.string.delete_exercise_group_menu),
                                     color = MaterialTheme.colorScheme.error,
                                 )
                             },
@@ -712,11 +854,15 @@ private fun ExerciseCard(
                     SetRow(
                         set = set,
                         index = index,
+                        recordType = group.recordType,
                         onTypeChange = { type -> onSetTypeChange(set, type) },
                         onDoneClick = { onSetDoneClick(set) },
+                        onManualRest = onManualRest,
+                        onDuplicate = { onDuplicateSet(set) },
                         onWeightChange = { weightKg -> onSetWeightChange(set, weightKg) },
                         onRepsChange = { reps -> onSetRepsChange(set, reps) },
                         onEditNote = { onEditNote(set, index) },
+                        onEditRpe = { onEditRpe(set, index) },
                         onDelete = { onDeleteSet(set, index) },
                         onClearGroup = onClearGroup,
                     )
@@ -750,11 +896,15 @@ private fun ExerciseCard(
 private fun SetRow(
     set: WorkoutSetEntity,
     index: Int,
+    recordType: ExerciseRecordType,
     onTypeChange: (SetType) -> Unit,
     onDoneClick: () -> Unit,
+    onManualRest: () -> Unit,
+    onDuplicate: () -> Unit,
     onWeightChange: (Double) -> Unit,
     onRepsChange: (Int) -> Unit,
     onEditNote: () -> Unit,
+    onEditRpe: () -> Unit,
     onDelete: () -> Unit,
     onClearGroup: () -> Unit,
 ) {
@@ -834,34 +984,49 @@ private fun SetRow(
             }
 
             Spacer(Modifier.width(6.dp))
-            InlineNumberField(
-                value = weightText,
-                onValueChange = { raw ->
-                    val filtered = raw
-                        .filter { it.isDigit() || it == '.' || it == ',' }
-                        .take(8)
-                    weightText = filtered
-                    val parsed = filtered.trim().replace(',', '.').toDoubleOrNull()
-                    if (parsed != null && parsed.isFinite() && parsed >= 0.0 && parsed != set.weightKg) {
-                        onWeightChange(parsed)
-                    }
-                },
-                onFocusLost = {
-                    val parsed = weightText.trim().replace(',', '.').toDoubleOrNull()
-                    if (parsed != null && parsed.isFinite() && parsed >= 0.0) {
-                        weightText = formatAmount(parsed)
-                    } else {
-                        weightText = formatAmount(set.weightKg)
-                    }
-                },
-                keyboardType = KeyboardType.Decimal,
-            )
-            Text(
-                text = "kg",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 2.dp),
-            )
+            if (recordType == ExerciseRecordType.WEIGHT_REPS) {
+                InlineNumberField(
+                    value = weightText,
+                    onValueChange = { raw ->
+                        val filtered = raw
+                            .filter { it.isDigit() || it == '.' || it == ',' }
+                            .take(8)
+                        weightText = filtered
+                        val parsed = filtered.trim().replace(',', '.').toDoubleOrNull()
+                        if (parsed != null && parsed.isFinite() && parsed >= 0.0 && parsed != set.weightKg) {
+                            onWeightChange(parsed)
+                        }
+                    },
+                    onFocusLost = {
+                        val parsed = weightText.trim().replace(',', '.').toDoubleOrNull()
+                        if (parsed != null && parsed.isFinite() && parsed >= 0.0) {
+                            weightText = formatAmount(parsed)
+                        } else {
+                            weightText = formatAmount(set.weightKg)
+                        }
+                    },
+                    keyboardType = KeyboardType.Decimal,
+                )
+                Text(
+                    text = "kg",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 2.dp),
+                )
+            } else {
+                Text(
+                    text = stringResource(
+                        if (recordType == ExerciseRecordType.BODYWEIGHT) {
+                            R.string.record_type_bodyweight
+                        } else {
+                            R.string.record_type_reps_only
+                        },
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 3.dp),
+                )
+            }
             Text(
                 text = "×",
                 style = MaterialTheme.typography.bodySmall,
@@ -932,10 +1097,45 @@ private fun SetRow(
                     onDismissRequest = { moreMenuExpanded = false },
                 ) {
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.edit_note_menu)) },
+                        text = { Text(stringResource(R.string.start_rest_manually)) },
+                        onClick = {
+                            moreMenuExpanded = false
+                            onManualRest()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.duplicate_this_set)) },
+                        onClick = {
+                            moreMenuExpanded = false
+                            onDuplicate()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.mark_as_warmup)) },
+                        onClick = {
+                            moreMenuExpanded = false
+                            if (set.setType != SetType.WARMUP) onTypeChange(SetType.WARMUP)
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.mark_as_drop)) },
+                        onClick = {
+                            moreMenuExpanded = false
+                            if (set.setType != SetType.DROP) onTypeChange(SetType.DROP)
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.input_set_note)) },
                         onClick = {
                             moreMenuExpanded = false
                             onEditNote()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.set_rpe_menu)) },
+                        onClick = {
+                            moreMenuExpanded = false
+                            onEditRpe()
                         },
                     )
                     DropdownMenuItem(
@@ -960,12 +1160,14 @@ private fun SetRow(
                 }
             }
         }
-        if (!set.note.isNullOrBlank()) {
+        val extraParts = listOfNotNull(
+            set.rpe?.let { stringResource(R.string.set_rpe_summary, formatAmount(it.toDouble())) },
+            set.note?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.record_note, it) },
+        )
+        if (extraParts.isNotEmpty()) {
             Text(
-                text = stringResource(R.string.record_note, set.note),
-                modifier = Modifier
-                    .padding(start = 38.dp, end = 8.dp, bottom = 4.dp)
-                    .clickable(onClick = onEditNote),
+                text = extraParts.joinToString(" · "),
+                modifier = Modifier.padding(start = 38.dp, end = 8.dp, bottom = 4.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,

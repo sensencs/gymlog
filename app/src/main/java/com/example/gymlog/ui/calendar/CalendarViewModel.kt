@@ -6,7 +6,9 @@ import androidx.lifecycle.viewModelScope
 import com.example.gymlog.data.ExerciseRepository
 import com.example.gymlog.data.WorkoutRepository
 import com.example.gymlog.data.local.DayTitleEntity
+import com.example.gymlog.data.local.ExerciseDaySettingEntity
 import com.example.gymlog.data.local.ExerciseEntity
+import com.example.gymlog.data.local.ExerciseRecordType
 import com.example.gymlog.data.local.GymLogDatabase
 import com.example.gymlog.data.local.SetType
 import com.example.gymlog.data.local.WorkoutSetEntity
@@ -24,6 +26,15 @@ data class ExerciseGroup(
     val exerciseId: Long,
     val exerciseName: String,
     val sets: List<WorkoutSetEntity>,
+    val restSeconds: Int? = null,
+    val recordType: ExerciseRecordType = ExerciseRecordType.WEIGHT_REPS,
+    val actionOrder: Int = Int.MAX_VALUE,
+)
+
+data class ExerciseHistorySummary(
+    val totalSets: Int,
+    val maxWeightKg: Double,
+    val estimatedOneRm: Double,
 )
 
 data class CalendarUiState(
@@ -33,6 +44,7 @@ data class CalendarUiState(
     val selectedGroups: List<ExerciseGroup> = emptyList(),
     val selectedTitle: String? = null,
     val exercises: List<ExerciseEntity> = emptyList(),
+    val exerciseHistories: Map<Long, ExerciseHistorySummary> = emptyMap(),
     val isLoadingLibrary: Boolean = true,
     val libraryError: String? = null,
 )
@@ -47,6 +59,7 @@ private data class CalendarContent(
     val records: List<WorkoutSetEntity>,
     val exercises: List<ExerciseEntity>,
     val titles: List<DayTitleEntity>,
+    val settings: List<ExerciseDaySettingEntity>,
 )
 
 class CalendarViewModel(application: Application) : AndroidViewModel(application) {
@@ -57,6 +70,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     )
     private val workoutRepository = WorkoutRepository(database)
     private val dayTitleDao = database.dayTitleDao()
+    private val daySettingDao = database.exerciseDaySettingDao()
 
     private val visibleMonth = MutableStateFlow(YearMonth.now())
     private val selectedDate = MutableStateFlow<LocalDate?>(LocalDate.now())
@@ -78,8 +92,9 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         workoutRepository.records,
         exerciseRepository.exercises,
         dayTitleDao.observeAll(),
-    ) { records, exercises, titles ->
-        CalendarContent(records, exercises, titles)
+        daySettingDao.observeAll(),
+    ) { records, exercises, titles, settings ->
+        CalendarContent(records, exercises, titles, settings)
     }
 
     val uiState: StateFlow<CalendarUiState> = combine(
@@ -89,6 +104,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         seedState,
     ) { content, month, date, seed ->
         val records = content.records
+        val settingByKey = content.settings.associateBy { it.date to it.exerciseId }
         val dayVolumes = records
             .filter { YearMonth.from(LocalDate.ofEpochDay(it.date)) == month }
             .groupBy { LocalDate.ofEpochDay(it.date) }
@@ -102,23 +118,41 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         val selectedGroups = if (date == null) {
             emptyList()
         } else {
+            val epochDay = date.toEpochDay()
             records
-                .filter { it.date == date.toEpochDay() }
+                .filter { it.date == epochDay }
                 .groupBy { it.exerciseId }
                 .map { (exerciseId, setsForExercise) ->
                     val orderedSets = setsForExercise.sortedWith(
                         compareBy<WorkoutSetEntity> { it.orderIndex }.thenBy { it.id },
                     )
+                    val setting = settingByKey[epochDay to exerciseId]
                     ExerciseGroup(
                         exerciseId = exerciseId,
                         exerciseName = orderedSets.first().exerciseName,
                         sets = orderedSets,
+                        restSeconds = setting?.restSeconds,
+                        recordType = setting?.recordType ?: ExerciseRecordType.WEIGHT_REPS,
+                        actionOrder = setting?.orderIndex ?: Int.MAX_VALUE,
                     )
                 }
+                .sortedWith(
+                    compareBy<ExerciseGroup> { it.actionOrder }
+                        .thenBy { it.sets.first().id },
+                )
         }
 
         val selectedTitle = date?.let { selected ->
             content.titles.firstOrNull { it.date == selected.toEpochDay() }?.title
+        }
+
+        val histories = records.groupBy { it.exerciseId }.mapValues { (_, sets) ->
+            val formalSets = sets.filter { it.setType == SetType.DEFAULT }
+            ExerciseHistorySummary(
+                totalSets = sets.size,
+                maxWeightKg = formalSets.maxOfOrNull { it.weightKg } ?: 0.0,
+                estimatedOneRm = formalSets.maxOfOrNull { it.estimatedOneRepMax() } ?: 0.0,
+            )
         }
 
         CalendarUiState(
@@ -128,6 +162,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
             selectedGroups = selectedGroups,
             selectedTitle = selectedTitle,
             exercises = content.exercises,
+            exerciseHistories = histories,
             isLoadingLibrary = seed is SeedState.Loading,
             libraryError = (seed as? SeedState.Failed)?.message,
         )
@@ -208,6 +243,63 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     fun updateSetNote(id: Long, note: String?) {
         viewModelScope.launch(Dispatchers.IO) {
             workoutRepository.updateSetNote(id, note)
+        }
+    }
+
+    fun updateSetRpe(id: Long, rpe: Float?) {
+        viewModelScope.launch(Dispatchers.IO) {
+            workoutRepository.updateSetRpe(id, rpe)
+        }
+    }
+
+    fun duplicateSet(setId: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            workoutRepository.duplicateSet(setId)
+        }
+    }
+
+    fun updateGroupRestSeconds(group: ExerciseGroup, restSeconds: Int?) {
+        val date = selectedDate.value ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            workoutRepository.updateGroupRestSeconds(date.toEpochDay(), group.exerciseId, restSeconds)
+        }
+    }
+
+    fun updateGroupRecordType(group: ExerciseGroup, recordType: ExerciseRecordType) {
+        val date = selectedDate.value ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            workoutRepository.updateGroupRecordType(date.toEpochDay(), group.exerciseId, recordType)
+        }
+    }
+
+    fun moveExercise(group: ExerciseGroup, direction: Int) {
+        val date = selectedDate.value ?: return
+        val groups = uiState.value.selectedGroups
+        val index = groups.indexOfFirst { it.exerciseId == group.exerciseId }
+        val target = index + direction
+        if (index < 0 || target !in groups.indices) return
+        val reordered = groups.toMutableList().apply {
+            val moved = removeAt(index)
+            add(target, moved)
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            workoutRepository.reorderExerciseGroups(
+                date.toEpochDay(),
+                reordered.map { it.exerciseId },
+            )
+        }
+    }
+
+    fun replaceExercise(group: ExerciseGroup, replacement: ExerciseEntity) {
+        val date = selectedDate.value ?: return
+        if (group.exerciseId == replacement.id) return
+        viewModelScope.launch(Dispatchers.IO) {
+            workoutRepository.replaceExercise(
+                dateEpochDay = date.toEpochDay(),
+                oldExerciseId = group.exerciseId,
+                newExerciseId = replacement.id,
+                newExerciseName = replacement.name,
+            )
         }
     }
 

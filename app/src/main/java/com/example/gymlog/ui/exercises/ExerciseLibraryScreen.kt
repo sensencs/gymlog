@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,6 +46,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.gymlog.R
 import com.example.gymlog.data.ExerciseLabels
 import com.example.gymlog.data.local.ExerciseEntity
+import com.example.gymlog.ui.components.ExerciseGifPreviewDialog
+import com.example.gymlog.ui.components.ExerciseThumbnail
 
 @Composable
 fun ExerciseLibraryScreen(
@@ -54,6 +57,7 @@ fun ExerciseLibraryScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<ExerciseEntity?>(null) }
+    var previewExercise by remember { mutableStateOf<ExerciseEntity?>(null) }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -133,6 +137,7 @@ fun ExerciseLibraryScreen(
                             ExerciseRow(
                                 exercise = exercise,
                                 onDelete = { pendingDelete = exercise },
+                                onPreview = { previewExercise = exercise },
                             )
                         }
                     }
@@ -197,19 +202,33 @@ fun ExerciseLibraryScreen(
             },
         )
     }
+
+    previewExercise?.let { exercise ->
+        ExerciseGifPreviewDialog(
+            exercise = exercise,
+            onDismiss = { previewExercise = null },
+        )
+    }
 }
 
 @Composable
 private fun ExerciseRow(
     exercise: ExerciseEntity,
     onDelete: () -> Unit,
+    onPreview: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, top = 10.dp, end = 8.dp, bottom = 10.dp),
+            .padding(start = 12.dp, top = 8.dp, end = 4.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        ExerciseThumbnail(
+            exercise = exercise,
+            size = 52.dp,
+            onClick = onPreview,
+        )
+        Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = exercise.name,
@@ -238,6 +257,16 @@ private fun ExerciseRow(
             }
         }
 
+        TextButton(
+            onClick = onPreview,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.view_gif),
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
+
         IconButton(onClick = onDelete) {
             Icon(
                 imageVector = Icons.Outlined.Delete,
@@ -251,7 +280,7 @@ private fun ExerciseRow(
     }
 
     HorizontalDivider(
-        modifier = Modifier.padding(start = 20.dp),
+        modifier = Modifier.padding(start = 74.dp),
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
     )
 }

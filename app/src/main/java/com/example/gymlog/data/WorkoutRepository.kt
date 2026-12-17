@@ -1,6 +1,8 @@
 package com.example.gymlog.data
 
 import androidx.room.withTransaction
+import com.example.gymlog.data.local.ExerciseDaySettingEntity
+import com.example.gymlog.data.local.ExerciseRecordType
 import com.example.gymlog.data.local.GymLogDatabase
 import com.example.gymlog.data.local.SetType
 import com.example.gymlog.data.local.WorkoutSetEntity
@@ -10,10 +12,23 @@ import kotlinx.coroutines.withContext
 
 class WorkoutRepository(private val database: GymLogDatabase) {
     private val dao = database.workoutDao()
+    private val metaDao = database.exerciseDaySettingDao()
 
     val records: Flow<List<WorkoutSetEntity>> = dao.observeAll()
 
     suspend fun getAllForExport(): List<WorkoutSetEntity> = dao.getAll()
+
+    private suspend fun ensureMeta(date: Long, exerciseId: Long) {
+        if (metaDao.get(date, exerciseId) == null) {
+            metaDao.upsert(
+                ExerciseDaySettingEntity(
+                    date = date,
+                    exerciseId = exerciseId,
+                    orderIndex = metaDao.maxOrderIndex(date) + 1,
+                ),
+            )
+        }
+    }
 
     /** 为同一动作追加一行默认组，复制当天该动作上一组的重量和次数。 */
     suspend fun addDefaultSet(
@@ -22,6 +37,7 @@ class WorkoutRepository(private val database: GymLogDatabase) {
         exerciseName: String,
     ) = withContext(Dispatchers.IO) {
         database.withTransaction {
+            ensureMeta(dateEpochDay, exerciseId)
             val latest = dao.latestSet(dateEpochDay, exerciseId)
             dao.insert(
                 WorkoutSetEntity(
@@ -34,6 +50,7 @@ class WorkoutRepository(private val database: GymLogDatabase) {
                     done = false,
                     orderIndex = (latest?.orderIndex ?: -1) + 1,
                     note = null,
+                    rpe = null,
                 ),
             )
         }
@@ -48,6 +65,7 @@ class WorkoutRepository(private val database: GymLogDatabase) {
     ) = withContext(Dispatchers.IO) {
         if (count !in 1..MAX_BATCH_SETS) return@withContext
         database.withTransaction {
+            ensureMeta(dateEpochDay, exerciseId)
             val latest = dao.latestSet(dateEpochDay, exerciseId)
             val startIndex = (latest?.orderIndex ?: -1) + 1
             val resolvedName = latest?.exerciseName ?: exerciseName
@@ -63,6 +81,7 @@ class WorkoutRepository(private val database: GymLogDatabase) {
                         done = false,
                         orderIndex = startIndex + offset,
                         note = null,
+                        rpe = null,
                     )
                 },
             )
@@ -75,7 +94,10 @@ class WorkoutRepository(private val database: GymLogDatabase) {
 
     suspend fun deleteExerciseSets(dateEpochDay: Long, exerciseId: Long) =
         withContext(Dispatchers.IO) {
-            dao.deleteForExercise(dateEpochDay, exerciseId)
+            database.withTransaction {
+                dao.deleteForExercise(dateEpochDay, exerciseId)
+                metaDao.delete(dateEpochDay, exerciseId)
+            }
         }
 
     suspend fun updateSetType(id: Long, setType: SetType) = withContext(Dispatchers.IO) {
@@ -98,6 +120,34 @@ class WorkoutRepository(private val database: GymLogDatabase) {
         dao.updateNote(id, note?.trim()?.takeIf { it.isNotEmpty() })
     }
 
+    suspend fun updateSetRpe(id: Long, rpe: Float?) = withContext(Dispatchers.IO) {
+        if (rpe == null || (rpe.isFinite() && rpe >= 0f && rpe <= 10f)) {
+            dao.updateRpe(id, rpe)
+        }
+    }
+
+    /** 复制一组（重量、次数、组类型），插入到原组的下一行；完成状态、备注和 RPE 不带过去。 */
+    suspend fun duplicateSet(setId: Long) = withContext(Dispatchers.IO) {
+        database.withTransaction {
+            val original = dao.getById(setId) ?: return@withTransaction
+            dao.shiftOrderIndexAfter(original.date, original.exerciseId, original.orderIndex)
+            dao.insert(
+                WorkoutSetEntity(
+                    date = original.date,
+                    exerciseId = original.exerciseId,
+                    exerciseName = original.exerciseName,
+                    setType = original.setType,
+                    weightKg = original.weightKg,
+                    reps = original.reps,
+                    done = false,
+                    orderIndex = original.orderIndex + 1,
+                    note = null,
+                    rpe = null,
+                ),
+            )
+        }
+    }
+
     /** 用一个动作当天的全部新默认组替换旧组（批量填充）。 */
     suspend fun replaceExerciseSets(
         dateEpochDay: Long,
@@ -111,6 +161,7 @@ class WorkoutRepository(private val database: GymLogDatabase) {
             return@withContext
         }
         database.withTransaction {
+            ensureMeta(dateEpochDay, exerciseId)
             dao.deleteForExercise(dateEpochDay, exerciseId)
             dao.insertAll(
                 List(count) { index ->
@@ -124,9 +175,92 @@ class WorkoutRepository(private val database: GymLogDatabase) {
                         done = false,
                         orderIndex = index,
                         note = null,
+                        rpe = null,
                     )
                 },
             )
+        }
+    }
+
+    suspend fun updateGroupRestSeconds(
+        dateEpochDay: Long,
+        exerciseId: Long,
+        restSeconds: Int?,
+    ) = withContext(Dispatchers.IO) {
+        val normalized = restSeconds?.coerceIn(1, 3600)
+        database.withTransaction {
+            ensureMeta(dateEpochDay, exerciseId)
+            val meta = metaDao.get(dateEpochDay, exerciseId) ?: return@withTransaction
+            metaDao.upsert(meta.copy(restSeconds = normalized))
+        }
+    }
+
+    suspend fun updateGroupRecordType(
+        dateEpochDay: Long,
+        exerciseId: Long,
+        recordType: ExerciseRecordType,
+    ) = withContext(Dispatchers.IO) {
+        database.withTransaction {
+            ensureMeta(dateEpochDay, exerciseId)
+            val meta = metaDao.get(dateEpochDay, exerciseId) ?: return@withTransaction
+            metaDao.upsert(meta.copy(recordType = recordType))
+        }
+    }
+
+    suspend fun reorderExerciseGroups(dateEpochDay: Long, orderedExerciseIds: List<Long>) =
+        withContext(Dispatchers.IO) {
+            database.withTransaction {
+                orderedExerciseIds.forEachIndexed { index, exerciseId ->
+                    val existing = metaDao.get(dateEpochDay, exerciseId)
+                    metaDao.upsert(
+                        (existing ?: ExerciseDaySettingEntity(dateEpochDay, exerciseId))
+                            .copy(orderIndex = index),
+                    )
+                }
+            }
+        }
+
+    /**
+     * 用新动作替换当天某个动作的全部组：
+     * 保留每组重量、次数、组类型、完成状态等；若新动作当天已有组则追加到其后。
+     * 动作级设置（专属休息、记录类型、卡片顺序）一起迁移到新动作。
+     */
+    suspend fun replaceExercise(
+        dateEpochDay: Long,
+        oldExerciseId: Long,
+        newExerciseId: Long,
+        newExerciseName: String,
+    ) = withContext(Dispatchers.IO) {
+        if (oldExerciseId == newExerciseId) return@withContext
+        database.withTransaction {
+            val oldMeta = metaDao.get(dateEpochDay, oldExerciseId)
+            val targetMeta = metaDao.get(dateEpochDay, newExerciseId)
+            val targetMaxOrder = dao.maxSetOrderIndex(dateEpochDay, newExerciseId)
+            val offset = targetMaxOrder + 1
+            val moved = dao.reassignExercise(
+                date = dateEpochDay,
+                oldExerciseId = oldExerciseId,
+                newExerciseId = newExerciseId,
+                newExerciseName = newExerciseName,
+                orderOffset = offset,
+            )
+            if (moved > 0) {
+                if (targetMeta == null) {
+                    val newOrder = oldMeta?.orderIndex ?: (metaDao.maxOrderIndex(dateEpochDay) + 1)
+                    metaDao.delete(dateEpochDay, oldExerciseId)
+                    metaDao.upsert(
+                        ExerciseDaySettingEntity(
+                            date = dateEpochDay,
+                            exerciseId = newExerciseId,
+                            restSeconds = oldMeta?.restSeconds,
+                            recordType = oldMeta?.recordType ?: ExerciseRecordType.WEIGHT_REPS,
+                            orderIndex = newOrder,
+                        ),
+                    )
+                } else {
+                    metaDao.delete(dateEpochDay, oldExerciseId)
+                }
+            }
         }
     }
 

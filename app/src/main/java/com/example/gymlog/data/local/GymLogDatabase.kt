@@ -8,8 +8,13 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [ExerciseEntity::class, WorkoutSetEntity::class, DayTitleEntity::class],
-    version = 5,
+    entities = [
+        ExerciseEntity::class,
+        WorkoutSetEntity::class,
+        DayTitleEntity::class,
+        ExerciseDaySettingEntity::class,
+    ],
+    version = 6,
     exportSchema = false,
 )
 abstract class GymLogDatabase : RoomDatabase() {
@@ -18,6 +23,8 @@ abstract class GymLogDatabase : RoomDatabase() {
     abstract fun workoutDao(): WorkoutDao
 
     abstract fun dayTitleDao(): DayTitleDao
+
+    abstract fun exerciseDaySettingDao(): ExerciseDaySettingDao
 
     companion object {
         @Volatile
@@ -176,6 +183,53 @@ abstract class GymLogDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // 每组新增可空的 RPE，旧记录保持 null。
+                db.execSQL("ALTER TABLE `workout_sets` ADD COLUMN `rpe` REAL")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `exercise_day_settings` (
+                        `date` INTEGER NOT NULL,
+                        `exerciseId` INTEGER NOT NULL,
+                        `restSeconds` INTEGER,
+                        `recordType` TEXT NOT NULL,
+                        `orderIndex` INTEGER NOT NULL,
+                        PRIMARY KEY(`date`, `exerciseId`)
+                    )
+                    """.trimIndent(),
+                )
+                // 为已有训练日的每个动作建立设置行，初始顺序沿用最早一组的 id。
+                db.execSQL(
+                    """
+                    INSERT INTO `exercise_day_settings` (
+                        `date`, `exerciseId`, `restSeconds`, `recordType`, `orderIndex`
+                    )
+                    SELECT
+                        g.`date`,
+                        g.`exerciseId`,
+                        NULL,
+                        'WEIGHT_REPS',
+                        (
+                            SELECT COUNT(*)
+                            FROM (
+                                SELECT MIN(`id`) AS minId
+                                FROM `workout_sets`
+                                WHERE `date` = g.`date`
+                                GROUP BY `exerciseId`
+                            ) other
+                            WHERE other.minId < g.minId
+                        )
+                    FROM (
+                        SELECT `date`, `exerciseId`, MIN(`id`) AS minId
+                        FROM `workout_sets`
+                        GROUP BY `date`, `exerciseId`
+                    ) g
+                    """.trimIndent(),
+                )
+            }
+        }
+
         fun getInstance(context: Context): GymLogDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -183,7 +237,13 @@ abstract class GymLogDatabase : RoomDatabase() {
                     GymLogDatabase::class.java,
                     "gymlog.db",
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6,
+                    )
                     .build()
                     .also { instance = it }
             }

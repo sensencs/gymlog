@@ -18,7 +18,7 @@
     <string name="overlay_permission_missing">悬浮窗权限：未开启（倒计时仍会在通知栏显示）</string>
     <string name="overlay_permission_hint">开启后，倒计时中最小化或退出 App 时会在桌面显示可拖动的倒计时胶囊，点击可返回 App 的倒计时界面。</string>
     <string name="settings_csv_title">CSV 导出</string>
-    <string name="settings_export_description">把全部按组训练记录导出为 CSV 文本（UTF-8）。\n列：date,exercise,set_type,weight_kg,reps,done,note</string>
+    <string name="settings_export_description">把全部按组训练记录导出为 CSV 文本（UTF-8）。\n列：date,exercise,set_type,weight_kg,reps,done,rpe,note</string>
     <string name="copy_csv">复制 CSV</string>
     <string name="export_csv_file">导出 CSV 文件</string>
     <string name="csv_copied">已复制 CSV 到剪贴板</string>
@@ -27,7 +27,7 @@
     <string name="share_csv_failed">没有找到可用的分享应用</string>
     <string name="share_csv_chooser_title">分享训练记录 CSV</string>
     <string name="csv_share_subject">gymlog 训练记录</string>
-    <string name="settings_export_hint">每条组记录一行，按日期和 id 排序；set_type 为 default / warmup / drop。动作名使用原始名称，备注为空时留空；含逗号、双引号或换行的字段会按 CSV 规则转义。</string>
+    <string name="settings_export_hint">每条组记录一行，按日期和 id 排序；set_type 为 default / warmup / drop，done 为 1 或 0，rpe 为空或数字（如 8、8.5）。动作名使用原始名称，备注为空时留空；含逗号、双引号或换行的字段会按 CSV 规则转义。</string>
 
     <string name="previous_month">上个月</string>
     <string name="next_month">下个月</string>
@@ -158,4 +158,50 @@
     <string name="add">添加</string>
     <string name="delete">删除</string>
     <string name="cancel">取消</string>
+
+    <string name="exercise_settings">动作设置</string>
+    <string name="action_detail_menu">动作详情</string>
+    <string name="set_group_rest_menu">设置组间休息</string>
+    <string name="set_record_type_menu">设置动作记录类型</string>
+    <string name="move_up">上移</string>
+    <string name="move_down">下移</string>
+    <string name="replace_exercise_menu">替换动作</string>
+    <string name="replace_exercise_title">替换动作</string>
+    <string name="delete_exercise_group_menu">删除动作（含当天所有组）</string>
+    <string name="start_rest_manually">手动开始休息计时</string>
+    <string name="duplicate_this_set">复制本组</string>
+    <string name="mark_as_warmup">设为热身组</string>
+    <string name="mark_as_drop">设为递减组</string>
+    <string name="input_set_note">输入组备注</string>
+    <string name="set_rpe_menu">设置 RPE</string>
+    <string name="set_rpe_summary">RPE %1$s</string>
+    <string name="record_type_weight_reps">重量 + 次数</string>
+    <string name="record_type_reps_only">仅次数</string>
+    <string name="record_type_bodyweight">自重次数</string>
+
+    <string name="action_detail_title">动作详情</string>
+    <string name="action_detail_no_library">动作库中未找到该动作的详细信息</string>
+    <string name="action_detail_body_part">肌群分类：%1$s</string>
+    <string name="action_detail_target">目标肌群：%1$s</string>
+    <string name="action_detail_equipment">器械：%1$s</string>
+    <string name="action_detail_history">历史记录摘要</string>
+    <string name="action_detail_total_sets">总组数：%1$d 组</string>
+    <string name="action_detail_max_weight">最大重量：%1$s kg</string>
+    <string name="action_detail_one_rm">预估 1RM：%1$s kg</string>
+    <string name="action_detail_formal_note">最大重量与预估 1RM 只统计历史正式组（默认组）</string>
+    <string name="close">关闭</string>
+    <string name="set_group_rest_title">设置组间休息</string>
+    <string name="set_group_rest_label">组间休息（秒）</string>
+    <string name="set_group_rest_error">请输入 1-3600 之间的秒数，或留空使用全局默认</string>
+    <string name="set_group_rest_global_hint">留空保存则使用设置页全局默认休息时长（当前 %1$d 秒）</string>
+    <string name="set_record_type_title">设置动作记录类型</string>
+    <string name="set_record_type_hint">仅改变该动作当天的录入/显示模式，不会修改或删除已有组数据。</string>
+    <string name="edit_rpe_title">设置第 %1$d 组 RPE</string>
+    <string name="rpe_label">RPE（用力程度）</string>
+    <string name="rpe_placeholder">例如 8 或 8.5</string>
+    <string name="rpe_error">请输入 0-10 之间的数字，或留空</string>
+    <string name="rpe_optional_hint">可留空表示未记录 RPE；保存到该组 rpe 字段。</string>
+    <string name="view_gif">看动图</string>
+    <string name="no_gif_available">暂无动图</string>
+    <string name="gif_preview_description">%1$s 的动作动图</string>
 </resources>

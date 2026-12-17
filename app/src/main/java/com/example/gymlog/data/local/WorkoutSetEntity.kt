@@ -22,6 +22,7 @@ data class WorkoutSetEntity(
     val done: Boolean = false,
     val orderIndex: Int = 0,
     val note: String? = null,
+    val rpe: Float? = null,
 ) {
     /** 只有正式组（默认组）贡献容量：重量 × 次数。 */
     fun formalVolume(): Double =

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -26,6 +27,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,11 +48,15 @@ import androidx.compose.ui.window.Dialog
 import com.example.gymlog.R
 import com.example.gymlog.data.ExerciseLabels
 import com.example.gymlog.data.local.ExerciseEntity
+import com.example.gymlog.data.local.ExerciseRecordType
 import com.example.gymlog.data.matchesExerciseTokens
 import com.example.gymlog.data.tokenizeExerciseQuery
+import com.example.gymlog.ui.components.ExerciseGifPreviewDialog
+import com.example.gymlog.ui.components.ExerciseThumbnail
 
 @Composable
 fun ExercisePickerDialog(
+    title: String,
     exercises: List<ExerciseEntity>,
     isLoading: Boolean,
     errorMessage: String?,
@@ -58,6 +64,7 @@ fun ExercisePickerDialog(
     onSelect: (ExerciseEntity) -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
+    var previewExercise by remember { mutableStateOf<ExerciseEntity?>(null) }
     val filtered = remember(exercises, query) {
         val tokens = tokenizeExerciseQuery(query)
         if (tokens.isEmpty()) exercises else exercises.filter { it.matchesExerciseTokens(tokens) }
@@ -78,7 +85,7 @@ fun ExercisePickerDialog(
                     .padding(top = 20.dp),
             ) {
                 Text(
-                    text = stringResource(R.string.choose_exercise_title),
+                    text = title,
                     modifier = Modifier.padding(horizontal = 20.dp),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
@@ -163,6 +170,7 @@ fun ExercisePickerDialog(
                             ExercisePickerRow(
                                 exercise = exercise,
                                 onClick = { onSelect(exercise) },
+                                onPreview = { previewExercise = exercise },
                             )
                         }
                     }
@@ -181,20 +189,34 @@ fun ExercisePickerDialog(
             }
         }
     }
+
+    previewExercise?.let { exercise ->
+        ExerciseGifPreviewDialog(
+            exercise = exercise,
+            onDismiss = { previewExercise = null },
+        )
+    }
 }
 
 @Composable
 private fun ExercisePickerRow(
     exercise: ExerciseEntity,
     onClick: () -> Unit,
+    onPreview: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .padding(start = 12.dp, top = 8.dp, end = 6.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        ExerciseThumbnail(
+            exercise = exercise,
+            size = 48.dp,
+            onClick = onPreview,
+        )
+        Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = exercise.name,
@@ -215,9 +237,21 @@ private fun ExercisePickerRow(
                 )
             }
         }
+        TextButton(
+            onClick = onPreview,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                horizontal = 8.dp,
+                vertical = 4.dp,
+            ),
+        ) {
+            Text(
+                text = stringResource(R.string.view_gif),
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
     }
     HorizontalDivider(
-        modifier = Modifier.padding(start = 20.dp),
+        modifier = Modifier.padding(start = 70.dp),
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
     )
 }
@@ -486,4 +520,312 @@ fun DeleteExerciseGroupDialog(
             }
         },
     )
+}
+
+@Composable
+fun ExerciseDetailDialog(
+    exerciseName: String,
+    libraryExercise: ExerciseEntity?,
+    history: ExerciseHistorySummary?,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.action_detail_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = exerciseName,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (libraryExercise == null) {
+                    Text(
+                        text = stringResource(R.string.action_detail_no_library),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    libraryExercise.bodyPart?.takeIf { it.isNotBlank() }?.let { raw ->
+                        Text(
+                            text = stringResource(
+                                R.string.action_detail_body_part,
+                                ExerciseLabels.bodyPart(raw),
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    libraryExercise.target?.takeIf { it.isNotBlank() }?.let { raw ->
+                        Text(
+                            text = stringResource(
+                                R.string.action_detail_target,
+                                ExerciseLabels.target(raw),
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    libraryExercise.equipment?.takeIf { it.isNotBlank() }?.let { raw ->
+                        Text(
+                            text = stringResource(
+                                R.string.action_detail_equipment,
+                                ExerciseLabels.equipment(raw),
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                Text(
+                    text = stringResource(R.string.action_detail_history),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = stringResource(
+                        R.string.action_detail_total_sets,
+                        history?.totalSets ?: 0,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    text = stringResource(
+                        R.string.action_detail_max_weight,
+                        formatAmount(history?.maxWeightKg ?: 0.0),
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    text = stringResource(
+                        R.string.action_detail_one_rm,
+                        formatAmount(history?.estimatedOneRm ?: 0.0),
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    text = stringResource(R.string.action_detail_formal_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.close))
+            }
+        },
+    )
+}
+
+@Composable
+fun SetGroupRestDialog(
+    exerciseName: String,
+    initialRestSeconds: Int?,
+    globalDefaultSeconds: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (restSeconds: Int?) -> Unit,
+) {
+    var text by rememberSaveable { mutableStateOf(initialRestSeconds?.toString().orEmpty()) }
+    var showError by rememberSaveable { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.set_group_rest_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = exerciseName,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { value ->
+                        text = value.filter { it.isDigit() }.take(4)
+                        showError = false
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.set_group_rest_label)) },
+                    placeholder = { Text(globalDefaultSeconds.toString()) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    isError = showError,
+                    supportingText = if (showError) {
+                        { Text(stringResource(R.string.set_group_rest_error)) }
+                    } else {
+                        null
+                    },
+                )
+                Text(
+                    text = stringResource(R.string.set_group_rest_global_hint, globalDefaultSeconds),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (text.isBlank()) {
+                        onConfirm(null)
+                    } else {
+                        val seconds = text.toIntOrNull()
+                        if (seconds != null && seconds in 1..3600) {
+                            onConfirm(seconds)
+                        } else {
+                            showError = true
+                        }
+                    }
+                },
+            ) {
+                Text(stringResource(R.string.save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
+}
+
+@Composable
+fun SetRecordTypeDialog(
+    exerciseName: String,
+    initialType: ExerciseRecordType,
+    onDismiss: () -> Unit,
+    onConfirm: (ExerciseRecordType) -> Unit,
+) {
+    var selected by remember { mutableStateOf(initialType) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.set_record_type_title)) },
+        text = {
+            Column {
+                Text(
+                    text = exerciseName,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+                ExerciseRecordType.entries.forEach { type ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { selected = type }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = selected == type,
+                            onClick = { selected = type },
+                        )
+                        Text(
+                            text = stringResource(exerciseRecordTypeLabel(type)),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.set_record_type_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(selected) }) {
+                Text(stringResource(R.string.save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
+}
+
+@Composable
+fun EditRpeDialog(
+    exerciseName: String,
+    setNumber: Int,
+    initialRpe: Float?,
+    onDismiss: () -> Unit,
+    onConfirm: (rpe: Float?) -> Unit,
+) {
+    var text by rememberSaveable {
+        mutableStateOf(initialRpe?.let { formatAmount(it.toDouble()) }.orEmpty())
+    }
+    var showError by rememberSaveable { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.edit_rpe_title, setNumber)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = exerciseName,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { value ->
+                        text = value
+                            .filter { it.isDigit() || it == '.' || it == ',' }
+                            .take(4)
+                        showError = false
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.rpe_label)) },
+                    placeholder = { Text(stringResource(R.string.rpe_placeholder)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    isError = showError,
+                    supportingText = if (showError) {
+                        { Text(stringResource(R.string.rpe_error)) }
+                    } else {
+                        null
+                    },
+                )
+                Text(
+                    text = stringResource(R.string.rpe_optional_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (text.isBlank()) {
+                        onConfirm(null)
+                    } else {
+                        val parsed = text.trim().replace(',', '.').toFloatOrNull()
+                        if (parsed != null && parsed.isFinite() && parsed in 0f..10f) {
+                            onConfirm(parsed)
+                        } else {
+                            showError = true
+                        }
+                    }
+                },
+            ) {
+                Text(stringResource(R.string.save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
+}
+
+private fun exerciseRecordTypeLabel(type: ExerciseRecordType): Int = when (type) {
+    ExerciseRecordType.WEIGHT_REPS -> R.string.record_type_weight_reps
+    ExerciseRecordType.REPS_ONLY -> R.string.record_type_reps_only
+    ExerciseRecordType.BODYWEIGHT -> R.string.record_type_bodyweight
 }
