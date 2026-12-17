@@ -3,6 +3,8 @@ package com.example.gymlog.data
 import com.example.gymlog.data.local.DietRecordDao
 import com.example.gymlog.data.local.DietRecordEntity
 import com.example.gymlog.domain.model.DietRecord
+import com.example.gymlog.domain.model.DietDailyTotal
+import com.example.gymlog.domain.model.MealType
 import com.example.gymlog.domain.repository.DietRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -13,6 +15,22 @@ class RoomDietRepository(private val dao: DietRecordDao) : DietRepository {
 
     override fun observeByDate(date: Long): Flow<List<DietRecord>> =
         dao.observeByDate(date).map { rows -> rows.map { it.toDomain() } }
+
+    override fun observeRange(startDate: Long, endDate: Long): Flow<List<DietRecord>> =
+        dao.observeRange(startDate, endDate).map { rows -> rows.map { it.toDomain() } }
+
+    override fun observeDailyTotals(
+        startDate: Long,
+        endDate: Long,
+    ): Flow<List<DietDailyTotal>> = dao.observeDailyTotals(startDate, endDate)
+
+    override suspend fun getDayCalories(date: Long): Int = dao.totalCaloriesForDate(date)
+
+    override suspend fun getMealCalories(date: Long, mealType: MealType): Int =
+        dao.totalCaloriesForMeal(date, mealType)
+
+    override suspend fun getRangeCalories(startDate: Long, endDate: Long): Int =
+        dao.totalCaloriesBetween(startDate, endDate)
 
     override suspend fun getById(id: Long): DietRecord? = dao.getById(id)?.toDomain()
 

@@ -36,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.gymlog.R
 import com.example.gymlog.ui.calendar.CalendarScreen
+import com.example.gymlog.ui.diet.DietScreen
 import com.example.gymlog.ui.exercises.ExerciseLibraryScreen
 import com.example.gymlog.ui.home.HomeScreen
 import com.example.gymlog.ui.home.TodayWorkoutDetailScreen
@@ -61,6 +62,7 @@ fun GymLogApp() {
     var planImportVisible by rememberSaveable { mutableStateOf(false) }
     var settingsVisible by rememberSaveable { mutableStateOf(false) }
     var exerciseLibraryVisible by rememberSaveable { mutableStateOf(false) }
+    var dietVisible by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     viewModel<AppStartupViewModel>()
     val timerViewModel: RestTimerViewModel = viewModel()
@@ -94,6 +96,14 @@ fun GymLogApp() {
                     .statusBarsPadding()
                     .navigationBarsPadding(),
                 onBack = { exerciseLibraryVisible = false },
+            )
+        } else if (dietVisible) {
+            DietScreen(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
+                onBack = { dietVisible = false },
             )
         } else if (settingsVisible) {
             SettingsScreen(
@@ -145,6 +155,7 @@ fun GymLogApp() {
                         },
                         onImportPlan = { planImportVisible = true },
                         onOpenSettings = { settingsVisible = true },
+                        onOpenDiet = { dietVisible = true },
                     )
                     GymLogTab.Calendar -> CalendarScreen(
                         modifier = Modifier.padding(innerPadding),

@@ -5,6 +5,8 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import com.example.gymlog.domain.model.DietDailyTotal
+import com.example.gymlog.domain.model.MealType
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -53,4 +55,47 @@ interface DietRecordDao {
 
     @Query("DELETE FROM diet_record WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query(
+        """
+        SELECT * FROM diet_record
+        WHERE date BETWEEN :startDate AND :endDate
+        ORDER BY date ASC,
+            CASE mealType
+                WHEN 'BREAKFAST' THEN 0
+                WHEN 'LUNCH' THEN 1
+                WHEN 'DINNER' THEN 2
+                WHEN 'SNACK' THEN 3
+                ELSE 4
+            END,
+            id ASC
+        """,
+    )
+    fun observeRange(startDate: Long, endDate: Long): Flow<List<DietRecordEntity>>
+
+    @Query(
+        """
+        SELECT date AS date, COALESCE(SUM(calories), 0) AS calories
+        FROM diet_record
+        WHERE date BETWEEN :startDate AND :endDate
+        GROUP BY date
+        ORDER BY date ASC
+        """,
+    )
+    fun observeDailyTotals(startDate: Long, endDate: Long): Flow<List<DietDailyTotal>>
+
+    @Query("SELECT COALESCE(SUM(calories), 0) FROM diet_record WHERE date = :date")
+    suspend fun totalCaloriesForDate(date: Long): Int
+
+    @Query(
+        "SELECT COALESCE(SUM(calories), 0) FROM diet_record " +
+            "WHERE date = :date AND mealType = :mealType",
+    )
+    suspend fun totalCaloriesForMeal(date: Long, mealType: MealType): Int
+
+    @Query(
+        "SELECT COALESCE(SUM(calories), 0) FROM diet_record " +
+            "WHERE date BETWEEN :startDate AND :endDate",
+    )
+    suspend fun totalCaloriesBetween(startDate: Long, endDate: Long): Int
 }

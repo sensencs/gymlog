@@ -1297,6 +1297,16 @@ private fun SetRow(
         SetType.WARMUP -> stringResource(R.string.set_badge_warmup)
         SetType.DROP -> stringResource(R.string.set_badge_drop)
     }
+    val rowBackground = if (set.done) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+    } else {
+        Color.Transparent
+    }
+    val secondaryContentColor = if (set.done) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
 
     Column(
         modifier = Modifier
@@ -1306,7 +1316,9 @@ private fun SetRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 3.dp),
+                .clip(RoundedCornerShape(12.dp))
+                .background(rowBackground)
+                .padding(horizontal = if (set.done) 5.dp else 0.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box {
@@ -1314,7 +1326,13 @@ private fun SetRow(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 32.dp, minHeight = 32.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(badgeBackground)
+                        .background(
+                            if (set.done) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
+                            } else {
+                                badgeBackground
+                            },
+                        )
                         .clickable { typeMenuExpanded = true }
                         .padding(horizontal = 7.dp, vertical = 5.dp),
                     contentAlignment = Alignment.Center,
@@ -1322,7 +1340,7 @@ private fun SetRow(
                     Text(
                         text = badgeText,
                         style = MaterialTheme.typography.labelSmall,
-                        color = badgeContent,
+                        color = if (set.done) MaterialTheme.colorScheme.onSurface else badgeContent,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -1357,6 +1375,7 @@ private fun SetRow(
                 InlineNumberField(
                     value = weightText,
                     modifier = Modifier.weight(1f),
+                    highlighted = set.done,
                     onValueChange = { raw ->
                         val filtered = raw
                             .filter { it.isDigit() || it == '.' || it == ',' }
@@ -1380,7 +1399,7 @@ private fun SetRow(
                 Text(
                     text = "kg",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = secondaryContentColor,
                     modifier = Modifier.padding(horizontal = 2.dp),
                 )
             } else {
@@ -1393,7 +1412,7 @@ private fun SetRow(
                         },
                     ),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = secondaryContentColor,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .weight(1f)
@@ -1403,12 +1422,13 @@ private fun SetRow(
             Text(
                 text = "×",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = secondaryContentColor,
                 modifier = Modifier.padding(horizontal = 1.dp),
             )
             InlineNumberField(
                 value = repsText,
                 modifier = Modifier.weight(1f),
+                highlighted = set.done,
                 onValueChange = { raw ->
                     val filtered = raw.filter { it.isDigit() }.take(4)
                     repsText = filtered
@@ -1426,7 +1446,7 @@ private fun SetRow(
             Text(
                 text = "次",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = secondaryContentColor,
                 modifier = Modifier.padding(start = 2.dp),
             )
             FilledIconButton(
@@ -1463,6 +1483,7 @@ private fun SetRow(
                         imageVector = Icons.Filled.MoreVert,
                         contentDescription = stringResource(R.string.more_actions),
                         modifier = Modifier.size(20.dp),
+                        tint = secondaryContentColor,
                     )
                 }
                 DropdownMenu(
@@ -1554,6 +1575,7 @@ private fun SetRow(
 private fun InlineNumberField(
     value: String,
     modifier: Modifier = Modifier,
+    highlighted: Boolean = false,
     onValueChange: (String) -> Unit,
     onFocusLost: () -> Unit,
     keyboardType: KeyboardType,
@@ -1578,7 +1600,13 @@ private fun InlineNumberField(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .background(
+                        if (highlighted) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        },
+                    )
                     .padding(horizontal = 7.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {

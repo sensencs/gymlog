@@ -1,0 +1,7 @@
+package com.example.gymlog.domain.model
+
+/** 按天聚合的卡路里（用于周/月统计）。 */
+data class DietDailyTotal(
+    val date: Long,
+    val calories: Int,
+)

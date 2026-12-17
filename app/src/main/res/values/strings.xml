@@ -400,4 +400,21 @@
     <string name="manage_exercise_library">动作库管理</string>
     <string name="settings_exercise_library_title">动作库</string>
     <string name="settings_exercise_library_hint">查看全部动作、搜索中文名，或新增/编辑/删除自定义动作；系统预置动作不可删除。</string>
+
+    <string name="diet_title">今日饮食分析</string>
+    <string name="diet_total_label">全天总卡路里</string>
+    <string name="diet_kcal_value">%1$d kcal</string>
+    <string name="diet_previous_day">前一天</string>
+    <string name="diet_next_day">后一天</string>
+    <string name="diet_today">回到今天</string>
+    <string name="diet_meal_empty">还没有记录</string>
+    <string name="diet_add_food">添加食物</string>
+    <string name="diet_delete_food">删除 %1$s</string>
+    <string name="diet_add_food_title">%1$s · 添加食物</string>
+    <string name="diet_food_name_label">食物名称</string>
+    <string name="diet_amount_label">份量（如 100g、1碗）</string>
+    <string name="diet_calories_label">卡路里（kcal，可选）</string>
+    <string name="diet_note_label">备注（可选）</string>
+    <string name="home_diet_entry_title">今日饮食分析</string>
+    <string name="home_diet_entry_subtitle">记录早餐、午餐、晚餐和加餐 · 查看全天卡路里</string>
 </resources>
