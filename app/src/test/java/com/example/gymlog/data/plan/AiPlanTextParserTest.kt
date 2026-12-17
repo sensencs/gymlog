@@ -65,6 +65,27 @@ class AiPlanTextParserTest {
     }
 
     @Test
+    fun parsesWeekAndWeekdayColumnsAndLabeledWeekRows() {
+        val start = LocalDate.of(2026, 12, 14)
+        val end = LocalDate.of(2026, 12, 31)
+        val csv = "week,weekday,exercise,sets,reps,weight_kg,notes\n" +
+            "2,周五,深蹲,5,5,100kg,加重"
+        val fromCsv = AiPlanTextParser.parse(csv, start, end)
+        assertEquals(LocalDate.of(2026, 12, 25), fromCsv[0].date)
+        assertEquals("深蹲", fromCsv[0].exerciseName)
+
+        val labeled = AiPlanTextParser.parse(
+            "周数：2 | 星期：周一 | 动作：罗马尼亚硬拉 | 组数：3 | 次数：8-10 | 重量：70kg | 备注：控制离心",
+            start, end,
+        )
+        assertEquals(LocalDate.of(2026, 12, 21), labeled[0].date)
+        assertEquals("罗马尼亚硬拉", labeled[0].exerciseName)
+        assertEquals(3, labeled[0].targetSets)
+        assertEquals(8, labeled[0].targetReps)
+        assertEquals(10, labeled[0].targetRepsMax)
+    }
+
+    @Test
     fun invalidOrOutOfRangeRowsGiveFriendlyErrors() {
         val empty = assertThrows(IllegalArgumentException::class.java) {
             AiPlanTextParser.parse("   ", start, end)

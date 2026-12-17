@@ -465,4 +465,14 @@
     <string name="ai_overwrite_warning">覆盖只作用于所选日期范围内的计划条目（未出现在粘贴内容中的旧计划会被移除）；不会删除任何实际训练记录、动作库、休息日或当天标题。</string>
     <string name="ai_apply_plan">确认同步到日历计划</string>
     <string name="ai_applying">正在同步…</string>
+    <string name="ai_send_title">发送给 AI 分析</string>
+    <string name="ai_send_hint">本 App 不会自动联网，也不会在任何非用户点击时发起 AI 请求。点击下方按钮只会复制包含系统提示词与分析文本的完整内容，由你手动粘贴给外部 AI。系统提示词会要求 AI 在建议后附上可解析的“计划调整数据”（CSV 或固定格式）。</string>
+    <string name="ai_send_to_ai">发送给 AI 分析（复制提示词）</string>
+    <string name="ai_prompt_copied">已复制给 AI 的完整提示词</string>
+    <string name="ai_return_title">AI 返回后：同步 AI 计划到日历</string>
+    <string name="ai_return_hint">把外部 AI 的完整回复粘贴到这里（可包含自然语言建议和“计划调整数据”代码块/CSV/表格）。点击按钮只解析并展示预览，确认后才会写入日历计划；不会删除实际训练记录。</string>
+    <string name="ai_return_placeholder">粘贴 AI 的完整返回内容，例如包含“计划调整数据”的 CSV 代码块、Markdown 表格或结构化计划行…</string>
+    <string name="ai_sync_return_button">同步 AI 计划到日历</string>
+    <string name="ai_syncing_plan">正在识别计划数据…</string>
+    <string name="ai_fallback_title">兜底：直接粘贴调整后的计划</string>
 </resources>

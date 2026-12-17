@@ -123,10 +123,89 @@ fun AiAnalysisScreen(
                     },
                 )
             }
+            item(key = "ai-send") {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.ai_send_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = stringResource(R.string.ai_send_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Button(
+                            onClick = {
+                                clipboard.setText(AnnotatedString(uiState.promptText))
+                                Toast.makeText(context, R.string.ai_prompt_copied, Toast.LENGTH_SHORT).show()
+                            },
+                            enabled = uiState.promptText.isNotBlank() && !uiState.isReportLoading,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(stringResource(R.string.ai_send_to_ai))
+                        }
+                    }
+                }
+            }
+            item(key = "ai-return") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.ai_return_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = stringResource(R.string.ai_return_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = uiState.aiReturnText,
+                        onValueChange = viewModel::updateAiReturnText,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 140.dp),
+                        placeholder = { Text(stringResource(R.string.ai_return_placeholder)) },
+                        minLines = 6,
+                        maxLines = 12,
+                    )
+                    Button(
+                        onClick = viewModel::parseAiReturnPlan,
+                        enabled = !uiState.isParsing && uiState.aiReturnText.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            stringResource(
+                                if (uiState.isParsing) {
+                                    R.string.ai_syncing_plan
+                                } else {
+                                    R.string.ai_sync_return_button
+                                },
+                            ),
+                        )
+                    }
+                    uiState.aiReturnError?.let { message ->
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
             item(key = "ai-paste") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = stringResource(R.string.ai_paste_title),
+                        text = stringResource(R.string.ai_fallback_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -145,12 +224,6 @@ fun AiAnalysisScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.End,
                     ) {
-                        if (uiState.isParsing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.padding(end = 8.dp),
-                                strokeWidth = 2.dp,
-                            )
-                        }
                         Button(
                             onClick = viewModel::parsePastedPlan,
                             enabled = !uiState.isParsing && uiState.pastedText.isNotBlank(),
