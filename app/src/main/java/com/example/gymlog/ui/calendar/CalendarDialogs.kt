@@ -53,6 +53,7 @@ import com.example.gymlog.data.matchesExerciseTokens
 import com.example.gymlog.data.tokenizeExerciseQuery
 import com.example.gymlog.ui.components.ExerciseGifPreviewDialog
 import com.example.gymlog.ui.components.ExerciseThumbnail
+import com.example.gymlog.ui.components.ExerciseAnimatedMedia
 
 @Composable
 fun ExercisePickerDialog(
@@ -528,18 +529,34 @@ fun ExerciseDetailDialog(
     libraryExercise: ExerciseEntity?,
     history: ExerciseHistorySummary?,
     onDismiss: () -> Unit,
+    onChangeMedia: (() -> Unit)? = null,
+    onReplaceAction: (() -> Unit)? = null,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.action_detail_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 520.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 Text(
                     text = exerciseName,
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold,
                 )
+                if (libraryExercise != null) {
+                    ExerciseAnimatedMedia(
+                        exercise = libraryExercise,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(170.dp),
+                    )
+                }
                 if (libraryExercise == null) {
                     Text(
                         text = stringResource(R.string.action_detail_no_library),
@@ -610,8 +627,29 @@ fun ExerciseDetailDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.close))
+            Row(
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (onChangeMedia != null) {
+                    TextButton(
+                        onClick = onChangeMedia,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp),
+                    ) {
+                        Text(stringResource(R.string.media_change_image))
+                    }
+                }
+                if (onReplaceAction != null) {
+                    TextButton(
+                        onClick = onReplaceAction,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp),
+                    ) {
+                        Text(stringResource(R.string.media_replace_action))
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.close))
+                }
             }
         },
     )

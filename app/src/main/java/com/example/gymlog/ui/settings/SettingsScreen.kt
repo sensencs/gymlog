@@ -8,6 +8,7 @@ import android.net.Uri
 import android.provider.Settings as AndroidSettings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -29,11 +30,16 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,20 +55,28 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.gymlog.R
 import com.example.gymlog.data.GymLogSettings
+import com.example.gymlog.data.HomeImageStore
 import com.example.gymlog.timer.RestTimerController
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun SettingsScreen(
     modifier: Modifier = Modifier,
     onImportPlan: () -> Unit = {},
+    onBack: (() -> Unit)? = null,
     viewModel: SettingsViewModel = viewModel(),
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var isWorking by remember { mutableStateOf(false) }
 
-    var restText by remember { mutableStateOf(GymLogSettings.restSeconds(context).toString()) }
+    val initialRestSeconds = remember { GymLogSettings.restSeconds(context) }
+    var restMinutesText by remember { mutableStateOf((initialRestSeconds / 60).toString()) }
+    var restSecondsText by remember { mutableStateOf((initialRestSeconds % 60).toString()) }
     var restError by remember { mutableStateOf(false) }
     var vibrationEnabled by remember { mutableStateOf(GymLogSettings.vibrationEnabled(context)) }
     var soundEnabled by remember { mutableStateOf(GymLogSettings.soundEnabled(context)) }
@@ -86,6 +100,22 @@ fun SettingsScreen(
             }
         }
     }
+    val homeImagePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    HomeImageStore.importFromUri(context, uri)
+                }
+                Toast.makeText(
+                    context,
+                    if (result.isSuccess) R.string.home_image_changed else R.string.home_image_change_failed,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -104,10 +134,51 @@ fun SettingsScreen(
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (onBack != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.back),
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.settings_export_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        } else {
+            Text(
+                text = stringResource(R.string.settings_export_title),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+
         Text(
-            text = stringResource(R.string.settings_export_title),
-            style = MaterialTheme.typography.headlineSmall,
+            text = stringResource(R.string.settings_home_image_title),
+            style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        OutlinedButton(
+            onClick = {
+                homeImagePicker.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                )
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(R.string.settings_change_home_image))
+        }
+        Text(
+            text = stringResource(R.string.settings_home_image_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
         Text(
@@ -116,47 +187,72 @@ fun SettingsScreen(
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(top = 4.dp),
         )
+        Text(
+            text = stringResource(R.string.settings_rest_min_sec_label),
+            style = MaterialTheme.typography.bodyMedium,
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Top,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             OutlinedTextField(
-                value = restText,
+                value = restMinutesText,
                 onValueChange = { value ->
-                    restText = value.filter { it.isDigit() }.take(4)
+                    restMinutesText = value.filter { it.isDigit() }.take(2)
                     restError = false
                 },
                 modifier = Modifier.weight(1f),
-                label = { Text(stringResource(R.string.rest_seconds_label)) },
+                label = { Text(stringResource(R.string.rest_duration_minutes)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 isError = restError,
-                supportingText = if (restError) {
-                    { Text(stringResource(R.string.rest_seconds_error)) }
-                } else {
-                    null
-                },
             )
-            Spacer(Modifier.width(8.dp))
+            OutlinedTextField(
+                value = restSecondsText,
+                onValueChange = { value ->
+                    restSecondsText = value.filter { it.isDigit() }.take(2)
+                    restError = false
+                },
+                modifier = Modifier.weight(1f),
+                label = { Text(stringResource(R.string.rest_duration_seconds)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                isError = restError,
+            )
             Button(
                 onClick = {
-                    val seconds = restText.toIntOrNull()
+                    val minutes = restMinutesText.toIntOrNull()
+                    val secondsPart = restSecondsText.toIntOrNull()
+                    val totalSeconds = if (minutes != null && secondsPart != null) {
+                        minutes * 60 + secondsPart
+                    } else {
+                        -1
+                    }
                     if (
-                        seconds != null &&
-                        seconds in GymLogSettings.MIN_REST_SECONDS..GymLogSettings.MAX_REST_SECONDS
+                        minutes != null && secondsPart != null &&
+                        minutes in 0..30 && secondsPart in 0..59 &&
+                        totalSeconds in GymLogSettings.MIN_REST_SECONDS..GymLogSettings.MAX_REST_SECONDS
                     ) {
-                        GymLogSettings.setRestSeconds(context, seconds)
-                        restText = seconds.toString()
+                        GymLogSettings.setRestSeconds(context, totalSeconds)
+                        restMinutesText = (totalSeconds / 60).toString()
+                        restSecondsText = (totalSeconds % 60).toString()
                         restError = false
                         Toast.makeText(context, R.string.rest_seconds_saved, Toast.LENGTH_SHORT).show()
                     } else {
                         restError = true
                     }
                 },
-                modifier = Modifier.padding(top = 8.dp),
             ) {
                 Text(stringResource(R.string.save))
             }
+        }
+        if (restError) {
+            Text(
+                text = stringResource(R.string.rest_min_sec_error),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
         }
 
         Row(

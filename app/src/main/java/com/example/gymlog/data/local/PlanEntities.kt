@@ -43,6 +43,16 @@ data class PlanEntryEntity(
     val notes: String? = null,
     val completed: Boolean = false,
     val itemOrder: Int = 0,
+    /** 自动/手动匹配到的本地动作库 id；未匹配为 null。 */
+    val exerciseId: Long? = null,
+)
+
+@Entity(tableName = "exercise_alias_mappings")
+data class ExerciseAliasMappingEntity(
+    @PrimaryKey val aliasKey: String,
+    val aliasName: String,
+    val exerciseId: Long,
+    val updatedAt: Long = System.currentTimeMillis(),
 )
 
 @Entity(
@@ -105,6 +115,18 @@ interface TrainingPlanDao {
 
     @Query("SELECT DISTINCT workoutDate FROM plan_entries ORDER BY workoutDate ASC")
     suspend fun getPlannedDates(): List<Long>
+
+    @Query("SELECT * FROM plan_entries ORDER BY id ASC")
+    suspend fun getAllEntries(): List<PlanEntryEntity>
+
+    @Query("UPDATE plan_entries SET exerciseId = :exerciseId WHERE id = :id")
+    suspend fun updateEntryExerciseId(id: Long, exerciseId: Long?)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAlias(mapping: ExerciseAliasMappingEntity)
+
+    @Query("SELECT * FROM exercise_alias_mappings")
+    suspend fun getAllAliases(): List<ExerciseAliasMappingEntity>
 }
 
 @Dao

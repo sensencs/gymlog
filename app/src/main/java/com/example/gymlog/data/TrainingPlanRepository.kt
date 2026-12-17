@@ -2,6 +2,7 @@ package com.example.gymlog.data
 
 import androidx.room.withTransaction
 import com.example.gymlog.data.local.ExerciseDaySettingEntity
+import com.example.gymlog.data.local.ExerciseAliasMappingEntity
 import com.example.gymlog.data.local.ExerciseEntity
 import com.example.gymlog.data.local.GymLogDatabase
 import com.example.gymlog.data.local.PlanDayEntity
@@ -13,6 +14,7 @@ import com.example.gymlog.data.local.WorkoutSetEntity
 import com.example.gymlog.data.plan.PlanImportMode
 import com.example.gymlog.data.plan.PlanTextParsing
 import com.example.gymlog.data.plan.ScheduledPlan
+import com.example.gymlog.data.plan.ExerciseNameMatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -46,6 +48,68 @@ class TrainingPlanRepository(private val database: GymLogDatabase) {
 
     suspend fun getRecordDates(): Set<Long> = withContext(Dispatchers.IO) {
         workoutDao.getDistinctDates().toSet()
+    }
+
+    suspend fun getAllExercises(): List<ExerciseEntity> = withContext(Dispatchers.IO) {
+        exerciseDao.getAll()
+    }
+
+    suspend fun getAllAliases(): List<ExerciseAliasMappingEntity> = withContext(Dispatchers.IO) {
+        planDao.getAllAliases()
+    }
+
+    /**
+     * 手动把计划动作名映射到某个动作库动作：持久化别名，并同步更新已导入且同名的计划条目。
+     * 不改动任何已生成的实际训练记录。
+     */
+    suspend fun updateAliasMapping(rawName: String, exerciseId: Long) =
+        withContext(Dispatchers.IO) {
+            val trimmed = rawName.trim()
+            val key = ExerciseNameMatcher.aliasKey(trimmed)
+            if (key.isEmpty()) return@withContext
+            database.withTransaction {
+                planDao.upsertAlias(
+                    ExerciseAliasMappingEntity(
+                        aliasKey = key,
+                        aliasName = trimmed,
+                        exerciseId = exerciseId,
+                        updatedAt = System.currentTimeMillis(),
+                    ),
+                )
+                val entries = planDao.getAllEntries()
+                for (entry in entries) {
+                    if (entry.exerciseId != exerciseId &&
+                        ExerciseNameMatcher.aliasKey(entry.exerciseName) == key
+                    ) {
+                        planDao.updateEntryExerciseId(entry.id, exerciseId)
+                    }
+                }
+            }
+        }
+
+    /** 为旧版本已导入、但尚无动作库关联的计划条目补做自动匹配。 */
+    suspend fun matchUnmatchedPlanEntries(): Int = withContext(Dispatchers.IO) {
+        database.withTransaction {
+            val entries = planDao.getAllEntries()
+            if (entries.isEmpty()) return@withTransaction 0
+            val exercises = exerciseDao.getAll()
+            if (exercises.isEmpty()) return@withTransaction 0
+            val aliases = planDao.getAllAliases()
+            var changed = 0
+            for (entry in entries) {
+                val matched = ExerciseNameMatcher.match(entry.exerciseName, exercises, aliases)
+                if (matched != null) {
+                    if (entry.exerciseId != matched.exercise.id) {
+                        planDao.updateEntryExerciseId(entry.id, matched.exercise.id)
+                        changed += 1
+                    }
+                } else if (entry.exerciseId != null) {
+                    planDao.updateEntryExerciseId(entry.id, null)
+                    changed += 1
+                }
+            }
+            changed
+        }
     }
 
     suspend fun importPlan(
@@ -93,6 +157,7 @@ class TrainingPlanRepository(private val database: GymLogDatabase) {
                     notes = draft.notes,
                     completed = false,
                     itemOrder = draft.orderIndex,
+                    exerciseId = draft.exerciseId,
                 )
             }
             if (entryEntities.isNotEmpty()) planDao.insertEntries(entryEntities)
@@ -136,17 +201,27 @@ class TrainingPlanRepository(private val database: GymLogDatabase) {
             var insertedExercises = 0
             var insertedSets = 0
             var skippedExisting = 0
-            val existingIds = workoutDao.getForDate(dateEpochDay).map { it.exerciseId }.toMutableSet()
+            val existingSets = workoutDao.getForDate(dateEpochDay)
+            val existingIds = existingSets.map { it.exerciseId }.toMutableSet()
+            val existingNames = existingSets
+                .map { PlanTextParsing.normalizeName(it.exerciseName) }
+                .toMutableSet()
             val ordered = entries.sortedWith(compareBy<PlanEntryEntity> { it.itemOrder }.thenBy { it.id })
             for (entry in ordered) {
                 val name = entry.exerciseName.trim()
                 if (name.isEmpty()) continue
-                val existingExercise = exerciseDao.findByName(name)
+                val matchedExercise = entry.exerciseId?.let { exerciseDao.getById(it) }
+                val existingExercise = matchedExercise ?: exerciseDao.findByName(name)
                 val exerciseId = existingExercise?.id ?: exerciseDao.insert(
                     ExerciseEntity(name = name, isCustom = true),
                 )
-                if (exerciseId in existingIds) {
+                val libraryName = existingExercise?.name ?: name
+                if (exerciseId in existingIds ||
+                    PlanTextParsing.normalizeName(name) in existingNames ||
+                    PlanTextParsing.normalizeName(libraryName) in existingNames
+                ) {
                     skippedExisting += 1
+                    existingIds.add(exerciseId)
                     continue
                 }
                 if (metaDao.get(dateEpochDay, exerciseId) == null) {
@@ -170,7 +245,7 @@ class TrainingPlanRepository(private val database: GymLogDatabase) {
                     WorkoutSetEntity(
                         date = dateEpochDay,
                         exerciseId = exerciseId,
-                        exerciseName = name,
+                        exerciseName = libraryName,
                         setType = SetType.DEFAULT,
                         weightKg = weightKg,
                         reps = reps,
@@ -182,6 +257,7 @@ class TrainingPlanRepository(private val database: GymLogDatabase) {
                 }
                 workoutDao.insertAll(sets)
                 existingIds.add(exerciseId)
+                existingNames.add(PlanTextParsing.normalizeName(libraryName))
                 insertedExercises += 1
                 insertedSets += sets.size
             }

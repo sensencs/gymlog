@@ -1,14 +1,22 @@
 package com.example.gymlog.data
 
 import android.content.Context
+import android.net.Uri
 import com.example.gymlog.data.local.ExerciseEntity
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONObject
+import java.io.File
 
 data class ExerciseMedia(
-    val imageUrl: String?,
-    /** 同一动图的首选地址 + 备用镜像地址，按顺序尝试。 */
+    /** 静态图地址（主镜像、原地址、备用 CDN），按顺序尝试。 */
+    val imageUrls: List<String>,
+    /** 同一动图的可达镜像 + 原地址 + 备用镜像，按顺序尝试。 */
     val gifUrls: List<String>,
-)
+    val isLocalOverride: Boolean = false,
+) {
+    val imageUrl: String? get() = imageUrls.firstOrNull()
+}
 
 /**
  * 从 assets/exercise_media.json 读取预置动作的静态图/GIF 相对路径，
@@ -19,11 +27,29 @@ object ExerciseMediaRepository {
     private const val ASSET_NAME = "exercise_media.json"
     private const val RAW_BASE = "https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/"
     private const val CDN_BASE = "https://cdn.jsdelivr.net/gh/hasaneyldrm/exercises-dataset@main/"
+    /**
+     * raw.githubusercontent.com / cdn.jsdelivr.net 在部分国内网络不可达。
+     * gh-proxy.com 可以直接代理 raw 文件；把它放在首位，同时保留原地址供已有磁盘缓存和海外网络使用。
+     */
+    private const val MIRROR_PREFIX = "https://gh-proxy.com/"
 
     @Volatile
     private var cache: Map<String, ExerciseMedia>? = null
+    private val _overrideVersion = MutableStateFlow(0L)
+    val overrideVersion: StateFlow<Long> = _overrideVersion
+
+    fun notifyMediaChanged() {
+        _overrideVersion.value = _overrideVersion.value + 1L
+    }
 
     fun find(context: Context, exercise: ExerciseEntity): ExerciseMedia? {
+        GymLogSettings.localExerciseImagePath(context, exercise.id)?.let { localPath ->
+            return ExerciseMedia(
+                imageUrls = listOf(Uri.fromFile(File(localPath)).toString()),
+                gifUrls = emptyList(),
+                isLocalOverride = true,
+            )
+        }
         val index = cache ?: synchronized(this) {
             cache ?: load(context.applicationContext).also { cache = it }
         }
@@ -41,11 +67,16 @@ object ExerciseMediaRepository {
             val imagePath = value.optString(0).takeIf { it.isNotBlank() }
             val gifPath = value.optString(1).takeIf { it.isNotBlank() }
             result[key] = ExerciseMedia(
-                imageUrl = imagePath?.let { RAW_BASE + it },
-                gifUrls = gifPath?.let { listOf(RAW_BASE + it, CDN_BASE + it) }.orEmpty(),
+                imageUrls = imagePath?.let { mediaUrls(it) }.orEmpty(),
+                gifUrls = gifPath?.let { mediaUrls(it) }.orEmpty(),
             )
         }
         return result
+    }
+
+    private fun mediaUrls(path: String): List<String> {
+        val raw = RAW_BASE + path
+        return listOf(MIRROR_PREFIX + raw, raw, CDN_BASE + path)
     }
 
     private fun mediaKey(exercise: ExerciseEntity): String =

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,9 +42,11 @@ import androidx.compose.ui.unit.dp
 import com.example.gymlog.R
 import com.example.gymlog.data.local.PlanDayEntity
 import com.example.gymlog.data.local.PlanEntryEntity
+import com.example.gymlog.data.local.ExerciseEntity
 import com.example.gymlog.data.local.RestDayEntity
 import com.example.gymlog.data.local.SetType
 import com.example.gymlog.data.plan.PlanTextParsing
+import com.example.gymlog.ui.components.ExerciseThumbnail
 import java.time.LocalDate
 
 @Composable
@@ -220,10 +223,13 @@ fun DayPlanSection(
     days: List<PlanDayEntity>,
     entries: List<PlanEntryEntity>,
     actualGroups: List<ExerciseGroup>,
+    exercises: List<ExerciseEntity>,
     rulesAvailable: Boolean,
     onFillAll: () -> Unit,
     onFillEntry: (PlanEntryEntity) -> Unit,
     onToggleCompleted: (PlanEntryEntity) -> Unit,
+    onPreviewMedia: (ExerciseEntity) -> Unit,
+    onReplacePlanAction: (PlanEntryEntity) -> Unit,
     onViewRules: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -238,6 +244,7 @@ fun DayPlanSection(
         )
     }.distinct()
     val actualByKey = actualGroups.associateBy { PlanTextParsing.normalizeName(it.exerciseName) }
+    val exercisesById = exercises.associateBy { it.id }
     val missingCount = entries.count { entry ->
         actualByKey[PlanTextParsing.normalizeName(entry.exerciseName)]?.sets.isNullOrEmpty()
     }
@@ -287,8 +294,11 @@ fun DayPlanSection(
                 PlanEntryRow(
                     entry = entry,
                     actualGroup = actual,
+                    libraryExercise = entry.exerciseId?.let { exercisesById[it] },
                     onFill = { onFillEntry(entry) },
                     onToggleCompleted = { onToggleCompleted(entry) },
+                    onPreviewMedia = onPreviewMedia,
+                    onReplaceAction = { onReplacePlanAction(entry) },
                 )
                 if (index < entries.lastIndex) {
                     HorizontalDivider(
@@ -321,8 +331,11 @@ fun DayPlanSection(
 private fun PlanEntryRow(
     entry: PlanEntryEntity,
     actualGroup: ExerciseGroup?,
+    libraryExercise: ExerciseEntity?,
     onFill: () -> Unit,
     onToggleCompleted: () -> Unit,
+    onPreviewMedia: (ExerciseEntity) -> Unit,
+    onReplaceAction: () -> Unit,
 ) {
     val actualSets = actualGroup?.sets?.size ?: 0
     val actualDone = actualGroup?.sets?.count { it.done } ?: 0
@@ -349,79 +362,126 @@ private fun PlanEntryRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
+            .padding(vertical = 6.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Top,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = entry.exerciseName,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            TextButton(
+                onClick = onToggleCompleted,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+            ) {
                 Text(
-                    text = entry.exerciseName,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    text = stringResource(
+                        if (entry.completed) R.string.plan_marked_done else R.string.plan_mark_done,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (entry.completed) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                 )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = stringResource(R.string.plan_target_line, targetLine),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                if (!entry.notes.isNullOrBlank()) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = stringResource(R.string.plan_entry_notes, entry.notes),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Spacer(Modifier.height(3.dp))
-                if (actualSets == 0) {
-                    Text(
-                        text = stringResource(R.string.plan_actual_empty),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    Text(
-                        text = stringResource(
-                            R.string.plan_actual_progress,
-                            actualSets,
-                            (entry.targetSets ?: actualSets).coerceAtLeast(1),
-                            actualDone,
-                            formatAmount(actualVolume),
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
             }
-            Column(horizontalAlignment = Alignment.End) {
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (libraryExercise != null) {
+                ExerciseThumbnail(
+                    exercise = libraryExercise,
+                    size = 42.dp,
+                    onClick = { onPreviewMedia(libraryExercise) },
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.plan_action_matched_to, libraryExercise.name),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
                 TextButton(
-                    onClick = onToggleCompleted,
+                    onClick = { onPreviewMedia(libraryExercise) },
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.view_gif),
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+            } else {
+                Text(
+                    text = stringResource(R.string.plan_action_unmatched),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            TextButton(
+                onClick = onReplaceAction,
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.plan_change_action),
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = stringResource(R.string.plan_target_line, targetLine),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        if (!entry.notes.isNullOrBlank()) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = stringResource(R.string.plan_entry_notes, entry.notes),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(3.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = if (actualSets == 0) {
+                    stringResource(R.string.plan_actual_empty)
+                } else {
+                    stringResource(
+                        R.string.plan_actual_progress,
+                        actualSets,
+                        (entry.targetSets ?: actualSets).coerceAtLeast(1),
+                        actualDone,
+                        formatAmount(actualVolume),
+                    )
+                },
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (actualSets == 0) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.primary
+                },
+            )
+            if (actualSets == 0) {
+                TextButton(
+                    onClick = onFill,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                 ) {
                     Text(
-                        text = stringResource(
-                            if (entry.completed) R.string.plan_marked_done else R.string.plan_mark_done,
-                        ),
+                        text = stringResource(R.string.plan_fill_entry),
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (entry.completed) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
                     )
-                }
-                if (actualSets == 0) {
-                    TextButton(
-                        onClick = onFill,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.plan_fill_entry),
-                            style = MaterialTheme.typography.labelSmall,
-                        )
-                    }
                 }
             }
         }

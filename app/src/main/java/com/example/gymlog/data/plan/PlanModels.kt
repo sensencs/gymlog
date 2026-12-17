@@ -65,6 +65,7 @@ data class PlanEntryDraft(
     val targetWeightKg: Double? = null,
     val notes: String? = null,
     val orderIndex: Int = 0,
+    val exerciseId: Long? = null,
 )
 
 data class PlanDayDraft(

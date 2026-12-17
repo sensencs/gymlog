@@ -368,4 +368,25 @@
     <string name="history_import_success_append">新增 %1$d 条记录，跳过 %2$d 条重复记录</string>
     <string name="history_import_success_overwrite">已覆盖并导入 %1$d 条记录</string>
     <string name="history_import_total_after">当前共有 %1$d 条训练记录</string>
+
+    <string name="home_open_settings">打开设置</string>
+    <string name="settings_home_image_title">主页图片</string>
+    <string name="settings_change_home_image">更换主页图片</string>
+    <string name="settings_home_image_hint">从相册选择新图片，复制到应用私有目录并立即替换主页图片。</string>
+    <string name="settings_rest_min_sec_label">默认组间休息时长（分/秒）</string>
+    <string name="rest_min_sec_error">请输入 0–30 分钟、0–59 秒，且总时长在 10 秒到 30 分钟之间。</string>
+
+    <string name="plan_import_action_matching">计划动作库匹配</string>
+    <string name="plan_import_action_matching_hint">导入时自动匹配本地动作库；匹配不到或不对可点“更换动作”，记住后下次导入自动沿用。</string>
+    <string name="plan_action_matched_to">已匹配：%1$s</string>
+    <string name="plan_action_unmatched">未匹配</string>
+    <string name="plan_change_action">更换动作</string>
+    <string name="plan_change_action_title">更换计划动作</string>
+
+    <string name="media_change_image">更换动图</string>
+    <string name="media_change_image_success">动图已更换</string>
+    <string name="media_change_image_failed">更换动图失败</string>
+    <string name="media_restore_default">恢复默认动图</string>
+    <string name="media_replace_action">更换动作</string>
+    <string name="media_using_local_image">已使用本地图片</string>
 </resources>

@@ -71,10 +71,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.gymlog.R
 import com.example.gymlog.data.GymLogSettings
 import com.example.gymlog.data.local.ExerciseRecordType
+import com.example.gymlog.data.local.ExerciseEntity
+import com.example.gymlog.data.local.PlanEntryEntity
 import com.example.gymlog.data.local.RestDayEntity
 import com.example.gymlog.data.local.SetType
 import com.example.gymlog.data.local.WorkoutSetEntity
 import com.example.gymlog.timer.RestTimerController
+import com.example.gymlog.ui.components.ExerciseGifPreviewDialog
+import com.example.gymlog.ui.components.ExerciseThumbnail
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
@@ -110,6 +114,9 @@ fun CalendarScreen(
     var restDayEditorInitialDate by remember { mutableStateOf<LocalDate?>(null) }
     var pendingDeleteRestDay by remember { mutableStateOf<LocalDate?>(null) }
     var planRulesDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var replacingPlanEntry by remember { mutableStateOf<PlanEntryEntity?>(null) }
+    var previewMediaExercise by remember { mutableStateOf<ExerciseEntity?>(null) }
+    var previewMediaReplaceGroup by remember { mutableStateOf<ExerciseGroup?>(null) }
     var expandedExerciseIds by remember(uiState.selectedDate) { mutableStateOf(setOf<Long>()) }
     val today = LocalDate.now()
 
@@ -222,10 +229,16 @@ fun CalendarScreen(
                             days = uiState.selectedPlanDays,
                             entries = selectedPlanEntries,
                             actualGroups = selectedGroups,
+                            exercises = uiState.exercises,
                             rulesAvailable = selectedPlanRules.isNotBlank(),
                             onFillAll = { viewModel.fillPlanEntries(selectedDate, selectedPlanEntries) },
                             onFillEntry = { entry -> viewModel.fillPlanEntries(selectedDate, listOf(entry)) },
                             onToggleCompleted = { entry -> viewModel.togglePlanEntryCompleted(entry) },
+                            onPreviewMedia = { exercise ->
+                                previewMediaReplaceGroup = null
+                                previewMediaExercise = exercise
+                            },
+                            onReplacePlanAction = { entry -> replacingPlanEntry = entry },
                             onViewRules = {
                                 if (selectedPlanRules.isNotBlank()) {
                                     planRulesDialog = selectedPlanTitle to selectedPlanRules
@@ -266,9 +279,11 @@ fun CalendarScreen(
                 } else {
                     selectedGroups.forEachIndexed { groupIndex, group ->
                         val expanded = group.exerciseId in expandedExerciseIds
+                        val libraryExercise = uiState.exercises.firstOrNull { it.id == group.exerciseId }
                         item(key = "group-${group.exerciseId}") {
                             ExerciseCard(
                                 group = group,
+                                libraryExercise = libraryExercise,
                                 expanded = expanded,
                                 canMoveUp = groupIndex > 0,
                                 canMoveDown = groupIndex < selectedGroups.lastIndex,
@@ -277,6 +292,12 @@ fun CalendarScreen(
                                         expandedExerciseIds - group.exerciseId
                                     } else {
                                         expandedExerciseIds + group.exerciseId
+                                    }
+                                },
+                                onPreviewMedia = {
+                                    if (libraryExercise != null) {
+                                        previewMediaReplaceGroup = group
+                                        previewMediaExercise = libraryExercise
                                     }
                                 },
                                 onAddSet = { viewModel.addSetToExercise(group) },
@@ -454,11 +475,27 @@ fun CalendarScreen(
     }
 
     detailGroup?.let { group ->
+        val libraryExercise = uiState.exercises.firstOrNull { it.id == group.exerciseId }
         ExerciseDetailDialog(
             exerciseName = group.exerciseName,
-            libraryExercise = uiState.exercises.firstOrNull { it.id == group.exerciseId },
+            libraryExercise = libraryExercise,
             history = uiState.exerciseHistories[group.exerciseId],
             onDismiss = { detailGroup = null },
+            onChangeMedia = libraryExercise?.let { exercise ->
+                {
+                    detailGroup = null
+                    previewMediaReplaceGroup = group
+                    previewMediaExercise = exercise
+                }
+            },
+            onReplaceAction = libraryExercise?.let {
+                {
+                    detailGroup = null
+                    replacingGroup = group
+                    pickerForCardio = false
+                    pickerVisible = true
+                }
+            },
         )
     }
 
@@ -557,6 +594,39 @@ fun CalendarScreen(
             planName = name,
             notes = notes,
             onDismiss = { planRulesDialog = null },
+        )
+    }
+
+    previewMediaExercise?.let { exercise ->
+        ExerciseGifPreviewDialog(
+            exercise = exercise,
+            onDismiss = {
+                previewMediaExercise = null
+                previewMediaReplaceGroup = null
+            },
+            onReplaceExercise = previewMediaReplaceGroup?.let { group ->
+                {
+                    previewMediaExercise = null
+                    previewMediaReplaceGroup = null
+                    replacingGroup = group
+                    pickerForCardio = false
+                    pickerVisible = true
+                }
+            },
+        )
+    }
+
+    replacingPlanEntry?.let { target ->
+        ExercisePickerDialog(
+            title = stringResource(R.string.plan_change_action_title),
+            exercises = uiState.exercises,
+            isLoading = uiState.isLoadingLibrary,
+            errorMessage = uiState.libraryError,
+            onDismiss = { replacingPlanEntry = null },
+            onSelect = { exercise ->
+                viewModel.updatePlanExerciseMapping(target, exercise)
+                replacingPlanEntry = null
+            },
         )
     }
 }
@@ -891,10 +961,12 @@ private fun EmptyDayMessage() {
 @Composable
 private fun ExerciseCard(
     group: ExerciseGroup,
+    libraryExercise: ExerciseEntity?,
     expanded: Boolean,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
     onToggleExpanded: () -> Unit,
+    onPreviewMedia: () -> Unit,
     onAddSet: () -> Unit,
     onBatchFill: () -> Unit,
     onShowDetail: () -> Unit,
@@ -932,6 +1004,28 @@ private fun ExerciseCard(
                     .padding(start = 16.dp, top = 12.dp, end = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (libraryExercise != null) {
+                    ExerciseThumbnail(
+                        exercise = libraryExercise,
+                        size = 44.dp,
+                        onClick = onPreviewMedia,
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "?",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = group.exerciseName,

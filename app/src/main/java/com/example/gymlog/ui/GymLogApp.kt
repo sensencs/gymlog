@@ -8,12 +8,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.outlined.DateRange
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -33,6 +34,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.gymlog.R
+import com.example.gymlog.data.TrainingPlanRepository
+import com.example.gymlog.data.local.GymLogDatabase
 import com.example.gymlog.timer.RestTimerController
 import com.example.gymlog.ui.calendar.CalendarScreen
 import com.example.gymlog.ui.exercises.ExerciseLibraryScreen
@@ -48,16 +51,17 @@ private enum class GymLogTab(@StringRes val labelRes: Int, val icon: ImageVector
     Calendar(R.string.tab_calendar, Icons.Outlined.DateRange),
     ExerciseLibrary(R.string.tab_exercises, Icons.AutoMirrored.Outlined.List),
     Stats(R.string.tab_stats, StatsIcon),
-    Settings(R.string.tab_settings, Icons.Outlined.Settings),
 }
 
 @Composable
 fun GymLogApp() {
     val tabs = GymLogTab.entries
     var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
+    val currentTabIndex = selectedTabIndex.coerceIn(0, tabs.lastIndex)
     var todayDetailVisible by rememberSaveable { mutableStateOf(false) }
     var openPickerOnStart by rememberSaveable { mutableStateOf(false) }
     var planImportVisible by rememberSaveable { mutableStateOf(false) }
+    var settingsVisible by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val timerState by RestTimerController.state.collectAsStateWithLifecycle()
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -79,9 +83,26 @@ fun GymLogApp() {
         }
     }
 
+    // 升级到 v8 后为旧计划条目补做动作库匹配，不依赖用户先打开日历页。
+    LaunchedEffect(Unit) {
+        runCatching {
+            TrainingPlanRepository(GymLogDatabase.getInstance(context))
+                .matchUnmatchedPlanEntries()
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         if (planImportVisible) {
             PlanImportScreen(onDismiss = { planImportVisible = false })
+        } else if (settingsVisible) {
+            SettingsScreen(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
+                onImportPlan = { planImportVisible = true },
+                onBack = { settingsVisible = false },
+            )
         } else if (todayDetailVisible) {
             TodayWorkoutDetailScreen(
                 openPickerOnStart = openPickerOnStart,
@@ -99,7 +120,7 @@ fun GymLogApp() {
                         tabs.forEachIndexed { index, tab ->
                             val label = stringResource(tab.labelRes)
                             NavigationBarItem(
-                                selected = selectedTabIndex == index,
+                                selected = currentTabIndex == index,
                                 onClick = { selectedTabIndex = index },
                                 icon = { Icon(imageVector = tab.icon, contentDescription = label) },
                                 label = { Text(label) },
@@ -108,7 +129,7 @@ fun GymLogApp() {
                     }
                 },
             ) { innerPadding ->
-                when (tabs[selectedTabIndex]) {
+                when (tabs[currentTabIndex]) {
                     GymLogTab.Home -> HomeScreen(
                         modifier = Modifier.padding(innerPadding),
                         onOpenTodayWorkout = {
@@ -120,6 +141,7 @@ fun GymLogApp() {
                             todayDetailVisible = true
                         },
                         onImportPlan = { planImportVisible = true },
+                        onOpenSettings = { settingsVisible = true },
                     )
                     GymLogTab.Calendar -> CalendarScreen(
                         modifier = Modifier.padding(innerPadding),
@@ -127,10 +149,6 @@ fun GymLogApp() {
                     )
                     GymLogTab.ExerciseLibrary -> ExerciseLibraryScreen(Modifier.padding(innerPadding))
                     GymLogTab.Stats -> StatsScreen(Modifier.padding(innerPadding))
-                    GymLogTab.Settings -> SettingsScreen(
-                        modifier = Modifier.padding(innerPadding),
-                        onImportPlan = { planImportVisible = true },
-                    )
                 }
             }
         }

@@ -24,4 +24,10 @@ interface ExerciseDao {
 
     @Query("SELECT * FROM exercises WHERE name = :name COLLATE NOCASE LIMIT 1")
     suspend fun findByName(name: String): ExerciseEntity?
+
+    @Query("SELECT * FROM exercises WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): ExerciseEntity?
+
+    @Query("SELECT * FROM exercises ORDER BY name COLLATE NOCASE ASC")
+    suspend fun getAll(): List<ExerciseEntity>
 }

@@ -112,6 +112,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                 // 日历页是默认首页，确保首次启动时动作库已就绪。
                 exerciseRepository.seedIfNeeded()
                 seedState.value = SeedState.Ready
+                runCatching { trainingPlanRepository.matchUnmatchedPlanEntries() }
             } catch (error: Exception) {
                 seedState.value = SeedState.Failed(error.message ?: error.javaClass.simpleName)
             }
@@ -424,6 +425,13 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     fun togglePlanEntryCompleted(entry: PlanEntryEntity) {
         viewModelScope.launch(Dispatchers.IO) {
             trainingPlanRepository.togglePlanEntryCompleted(entry.id, !entry.completed)
+        }
+    }
+
+    /** 手动把某个计划动作名映射到动作库动作；记住别名，并更新已导入的同名计划条目。 */
+    fun updatePlanExerciseMapping(entry: PlanEntryEntity, replacement: ExerciseEntity) {
+        viewModelScope.launch(Dispatchers.IO) {
+            trainingPlanRepository.updateAliasMapping(entry.exerciseName, replacement.id)
         }
     }
 

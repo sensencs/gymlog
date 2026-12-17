@@ -1,6 +1,7 @@
 package com.example.gymlog.data
 
 import android.content.Context
+import java.io.File
 
 /** 轻量的本地设置：组间休息时长与倒计时结束震动开关。 */
 object GymLogSettings {
@@ -10,6 +11,8 @@ object GymLogSettings {
     private const val KEY_SOUND_ENABLED = "sound_enabled"
     private const val KEY_HOME_IMAGE_PATH = "home_image_path"
     private const val KEY_CUSTOM_REST_REASONS = "custom_rest_reasons"
+    private const val PREFS_MEDIA = "gymlog_exercise_media"
+    private const val KEY_LOCAL_EXERCISE_IMAGE_PREFIX = "exercise_image_"
 
     const val DEFAULT_REST_SECONDS = 180
     const val MIN_REST_SECONDS = 10
@@ -83,5 +86,23 @@ object GymLogSettings {
             .edit()
             .putString(KEY_CUSTOM_REST_REASONS, cleaned.joinToString("\n"))
             .apply()
+    }
+
+    /** 用户从相册绑定到某个动作的本地动图/静态图（保存在 filesDir/exercise_media）。 */
+    fun localExerciseImagePath(context: Context, exerciseId: Long): String? {
+        val path = context.applicationContext
+            .getSharedPreferences(PREFS_MEDIA, Context.MODE_PRIVATE)
+            .getString(KEY_LOCAL_EXERCISE_IMAGE_PREFIX + exerciseId, null)
+            ?: return null
+        return path.takeIf { File(path).isFile && File(path).length() > 0L }
+    }
+
+    fun setLocalExerciseImagePath(context: Context, exerciseId: Long, path: String?) {
+        val editor = context.applicationContext
+            .getSharedPreferences(PREFS_MEDIA, Context.MODE_PRIVATE)
+            .edit()
+        val key = KEY_LOCAL_EXERCISE_IMAGE_PREFIX + exerciseId
+        if (path.isNullOrBlank()) editor.remove(key) else editor.putString(key, path)
+        editor.apply()
     }
 }

@@ -49,6 +49,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,7 +64,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.gymlog.R
 import com.example.gymlog.data.plan.PlanImportMode
+import com.example.gymlog.data.plan.ExerciseNameMatcher
 import com.example.gymlog.data.plan.PlanTextParsing
+import com.example.gymlog.data.local.ExerciseEntity
+import com.example.gymlog.ui.calendar.ExercisePickerDialog
+import com.example.gymlog.ui.components.ExerciseGifPreviewDialog
+import com.example.gymlog.ui.components.ExerciseThumbnail
 import java.time.LocalDate
 
 @Composable
@@ -71,6 +79,8 @@ fun PlanImportScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val success = state.success
+    var previewMediaExercise by remember { mutableStateOf<ExerciseEntity?>(null) }
+    var replacingActionName by remember { mutableStateOf<String?>(null) }
     val filePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -183,10 +193,32 @@ fun PlanImportScreen(
                         onToggleSkipDate = viewModel::toggleSkipDate,
                         onToggleWeekdaySkip = viewModel::toggleWeekdaySkip,
                         onModeChange = viewModel::setMode,
+                        onPreviewMedia = { exercise -> previewMediaExercise = exercise },
+                        onReplaceAction = { rawName -> replacingActionName = rawName },
                     )
                 }
             }
         }
+    }
+
+    previewMediaExercise?.let { exercise ->
+        ExerciseGifPreviewDialog(
+            exercise = exercise,
+            onDismiss = { previewMediaExercise = null },
+        )
+    }
+    replacingActionName?.let { rawName ->
+        ExercisePickerDialog(
+            title = stringResource(R.string.plan_change_action_title),
+            exercises = state.exercises,
+            isLoading = false,
+            errorMessage = null,
+            onDismiss = { replacingActionName = null },
+            onSelect = { exercise ->
+                viewModel.remapPlanAction(rawName, exercise)
+                replacingActionName = null
+            },
+        )
     }
 }
 
@@ -291,10 +323,15 @@ private fun PlanImportPreviewContent(
     onToggleSkipDate: (Long) -> Unit,
     onToggleWeekdaySkip: (Int) -> Unit,
     onModeChange: (PlanImportMode) -> Unit,
+    onPreviewMedia: (ExerciseEntity) -> Unit,
+    onReplaceAction: (String) -> Unit,
 ) {
     val template = state.template ?: return
     val scheduled = state.scheduled ?: return
     val weekdays = scheduled.dates.map { it.dayOfWeek.value }.distinct().sorted()
+    val uniqueActions = template.entries
+        .map { it.exerciseName }
+        .distinctBy { ExerciseNameMatcher.aliasKey(it) }
 
     LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -353,6 +390,94 @@ private fun PlanImportPreviewContent(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "action-matches") {
+                PlanSectionCard(title = stringResource(R.string.plan_import_action_matching)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = stringResource(R.string.plan_import_action_matching_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        uniqueActions.forEach { rawName ->
+                            val matchedExercise = state.actionMatches[ExerciseNameMatcher.aliasKey(rawName)]
+                                ?.let { id -> state.exercises.firstOrNull { it.id == id } }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (matchedExercise != null) {
+                                    ExerciseThumbnail(
+                                        exercise = matchedExercise,
+                                        size = 44.dp,
+                                        onClick = { onPreviewMedia(matchedExercise) },
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = "?",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = rawName,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    if (matchedExercise != null) {
+                                        Text(
+                                            text = stringResource(
+                                                R.string.plan_action_matched_to,
+                                                matchedExercise.name,
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    } else {
+                                        Text(
+                                            text = stringResource(R.string.plan_action_unmatched),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+                                }
+                                if (matchedExercise != null) {
+                                    TextButton(
+                                        onClick = { onPreviewMedia(matchedExercise) },
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.view_gif),
+                                            style = MaterialTheme.typography.labelMedium,
+                                        )
+                                    }
+                                }
+                                TextButton(
+                                    onClick = { onReplaceAction(rawName) },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.plan_change_action),
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                }
                             }
                         }
                     }

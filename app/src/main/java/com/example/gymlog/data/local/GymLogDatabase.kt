@@ -17,8 +17,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PlanEntryEntity::class,
         PlanDayEntity::class,
         RestDayEntity::class,
+        ExerciseAliasMappingEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = false,
 )
 abstract class GymLogDatabase : RoomDatabase() {
@@ -314,6 +315,35 @@ abstract class GymLogDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `plan_entries` ADD COLUMN `exerciseId` INTEGER")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `exercise_alias_mappings` (
+                        `aliasKey` TEXT NOT NULL,
+                        `aliasName` TEXT NOT NULL,
+                        `exerciseId` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`aliasKey`)
+                    )
+                    """.trimIndent(),
+                )
+                // 已有计划条目先按完全相同的动作名做一次保守回填；更智能的匹配由应用启动后补齐。
+                db.execSQL(
+                    """
+                    UPDATE `plan_entries`
+                    SET `exerciseId` = (
+                        SELECT `id` FROM `exercises`
+                        WHERE lower(trim(`name`)) = lower(trim(`plan_entries`.`exerciseName`))
+                        LIMIT 1
+                    )
+                    WHERE `exerciseId` IS NULL
+                    """.trimIndent(),
+                )
+            }
+        }
+
         fun getInstance(context: Context): GymLogDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -328,6 +358,7 @@ abstract class GymLogDatabase : RoomDatabase() {
                         MIGRATION_4_5,
                         MIGRATION_5_6,
                         MIGRATION_6_7,
+                        MIGRATION_7_8,
                     )
                     .build()
                     .also { instance = it }

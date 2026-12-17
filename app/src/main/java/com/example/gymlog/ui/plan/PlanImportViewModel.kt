@@ -6,6 +6,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.gymlog.data.TrainingPlanRepository
 import com.example.gymlog.data.local.GymLogDatabase
+import com.example.gymlog.data.local.ExerciseEntity
+import com.example.gymlog.data.plan.ExerciseNameMatcher
 import com.example.gymlog.data.plan.PlanEntryDraft
 import com.example.gymlog.data.plan.PlanFileReader
 import com.example.gymlog.data.plan.PlanImportMode
@@ -44,6 +46,10 @@ data class PlanImportUiState(
     val skipDates: Set<Long> = emptySet(),
     val mode: PlanImportMode = PlanImportMode.APPEND,
     val success: PlanImportSuccess? = null,
+    /** 动作库动作列表（用于预览页缩略图、看动图与手动更换动作）。 */
+    val exercises: List<ExerciseEntity> = emptyList(),
+    /** 计划动作名标准化 key -> 自动/手动匹配到的动作库 id。 */
+    val actionMatches: Map<String, Long> = emptyMap(),
 )
 
 class PlanImportViewModel(application: Application) : AndroidViewModel(application) {
@@ -68,6 +74,16 @@ class PlanImportViewModel(application: Application) : AndroidViewModel(applicati
                 val recordDates = repository.getRecordDates()
                 val start = LocalDate.now()
                 val scheduled = PlanScheduler.schedule(template, start)
+                val exercises = repository.getAllExercises()
+                val aliases = repository.getAllAliases()
+                val matches = template.entries
+                    .map { it.exerciseName }
+                    .distinctBy { ExerciseNameMatcher.aliasKey(it) }
+                    .mapNotNull { name ->
+                        val matched = ExerciseNameMatcher.match(name, exercises, aliases)
+                        matched?.let { ExerciseNameMatcher.aliasKey(name) to it.exercise.id }
+                    }
+                    .toMap()
                 val skip = scheduled.dates
                     .filter { it.toEpochDay() in recordDates }
                     .map { it.toEpochDay() }
@@ -79,6 +95,8 @@ class PlanImportViewModel(application: Application) : AndroidViewModel(applicati
                     startDateText = start.toString(),
                     existingRecordDates = recordDates,
                     skipDates = skip,
+                    exercises = exercises,
+                    actionMatches = matches,
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -135,6 +153,19 @@ class PlanImportViewModel(application: Application) : AndroidViewModel(applicati
         _state.value = _state.value.copy(mode = mode, error = null)
     }
 
+    /** 预览页手动替换动作名：立即记住别名映射，后续再次导入同类名称会优先使用它。 */
+    fun remapPlanAction(rawName: String, replacement: ExerciseEntity) {
+        val key = ExerciseNameMatcher.aliasKey(rawName)
+        if (key.isEmpty()) return
+        _state.value = _state.value.copy(
+            actionMatches = _state.value.actionMatches + (key to replacement.id),
+            error = null,
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { repository.updateAliasMapping(rawName, replacement.id) }
+        }
+    }
+
     fun clearError() {
         _state.value = _state.value.copy(error = null)
     }
@@ -161,8 +192,13 @@ class PlanImportViewModel(application: Application) : AndroidViewModel(applicati
             _state.value = current.copy(error = "所有计划日期都被跳过了，请至少保留一天或调整开始日期")
             return
         }
+        val mappedEntries = keptEntries.map { entry ->
+            entry.copy(
+                exerciseId = current.actionMatches[ExerciseNameMatcher.aliasKey(entry.exerciseName)],
+            )
+        }
         val filtered = ScheduledPlan(
-            entries = keptEntries,
+            entries = mappedEntries,
             days = keptDays,
             dates = keptDays.mapNotNull { it.date },
         )
@@ -173,7 +209,7 @@ class PlanImportViewModel(application: Application) : AndroidViewModel(applicati
                     planName = template.planName,
                     fileName = current.fileName ?: template.sourceFileName,
                     startDate = startDate,
-                    totalWeeks = keptEntries.mapNotNull { it.weekNumber }.maxOrNull(),
+                    totalWeeks = mappedEntries.mapNotNull { it.weekNumber }.maxOrNull(),
                     notes = template.rulesText,
                     scheduled = filtered,
                     mode = current.mode,
