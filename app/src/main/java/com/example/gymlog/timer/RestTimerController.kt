@@ -20,7 +20,12 @@ object RestTimerController {
     private val _state = MutableStateFlow(RestTimerState())
     val state: StateFlow<RestTimerState> = _state.asStateFlow()
 
-    fun start(context: Context, seconds: Int, vibrationEnabled: Boolean) {
+    fun start(
+        context: Context,
+        seconds: Int,
+        vibrationEnabled: Boolean,
+        soundEnabled: Boolean = GymLogSettings.soundEnabled(context),
+    ) {
         val duration = seconds.coerceIn(MIN_SECONDS, MAX_SECONDS)
         val appContext = context.applicationContext
         _state.value = _state.value.copy(
@@ -29,6 +34,7 @@ object RestTimerController {
             totalSeconds = duration,
             endAtElapsedRealtime = SystemClock.elapsedRealtime() + duration * 1000L,
             vibrationEnabled = vibrationEnabled,
+            soundEnabled = soundEnabled,
             minimized = false,
         )
         val intent = Intent(appContext, RestTimerService::class.java)
@@ -82,6 +88,26 @@ object RestTimerController {
         if (current.vibrationEnabled != enabled) {
             _state.value = current.copy(vibrationEnabled = enabled)
         }
+    }
+
+    fun setSoundEnabled(context: Context, enabled: Boolean) {
+        GymLogSettings.setSoundEnabled(context, enabled)
+        val current = _state.value
+        if (current.soundEnabled != enabled) {
+            _state.value = current.copy(soundEnabled = enabled)
+        }
+    }
+
+    /** 在倒计时卡片中手动设置分秒：重置剩余时间和结束时刻，保持当前倒计时/最小化状态。 */
+    fun setDuration(seconds: Int) {
+        val current = _state.value
+        if (!current.active) return
+        val duration = seconds.coerceIn(MIN_SECONDS, MAX_SECONDS)
+        _state.value = current.copy(
+            remainingSeconds = duration,
+            totalSeconds = duration,
+            endAtElapsedRealtime = SystemClock.elapsedRealtime() + duration * 1000L,
+        )
     }
 
     fun setAppInForeground(foreground: Boolean) {

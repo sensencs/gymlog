@@ -89,7 +89,15 @@ class WorkoutRepository(private val database: GymLogDatabase) {
     }
 
     suspend fun deleteSet(id: Long) = withContext(Dispatchers.IO) {
-        dao.deleteById(id)
+        database.withTransaction {
+            val target = dao.getById(id) ?: return@withTransaction
+            dao.deleteById(id)
+            // 删除后把同一动作剩余组的 orderIndex 重排为 0..n-1，容量和组序号随 Flow 立即刷新。
+            val remaining = dao.getSetsForExercise(target.date, target.exerciseId)
+            remaining.forEachIndexed { index, set ->
+                if (set.orderIndex != index) dao.updateOrderIndex(set.id, index)
+            }
+        }
     }
 
     suspend fun deleteExerciseSets(dateEpochDay: Long, exerciseId: Long) =

@@ -59,6 +59,7 @@ fun SettingsScreen(
     var restText by remember { mutableStateOf(GymLogSettings.restSeconds(context).toString()) }
     var restError by remember { mutableStateOf(false) }
     var vibrationEnabled by remember { mutableStateOf(GymLogSettings.vibrationEnabled(context)) }
+    var soundEnabled by remember { mutableStateOf(GymLogSettings.soundEnabled(context)) }
     var hasOverlayPermission by remember { mutableStateOf(AndroidSettings.canDrawOverlays(context)) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -139,7 +140,31 @@ fun SettingsScreen(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(R.string.rest_timer_vibrate),
+                    text = stringResource(R.string.rest_timer_sound_label),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Text(
+                    text = stringResource(R.string.settings_sound_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = soundEnabled,
+                onCheckedChange = { checked ->
+                    soundEnabled = checked
+                    RestTimerController.setSoundEnabled(context, checked)
+                },
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.rest_timer_vibration_label),
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 Text(

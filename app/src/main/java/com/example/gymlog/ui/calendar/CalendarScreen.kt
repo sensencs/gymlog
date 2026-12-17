@@ -44,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,6 +84,8 @@ private val DoneDotBlue = Color(0xFF2F80ED)
 fun CalendarScreen(
     modifier: Modifier = Modifier,
     viewModel: CalendarViewModel = viewModel(),
+    showCalendarGrid: Boolean = true,
+    openPickerOnStart: Boolean = false,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -100,6 +103,10 @@ fun CalendarScreen(
     var expandedExerciseIds by remember(uiState.selectedDate) { mutableStateOf(setOf<Long>()) }
     val today = LocalDate.now()
 
+    LaunchedEffect(openPickerOnStart) {
+        if (openPickerOnStart) pickerVisible = true
+    }
+
     val selectedGroups = uiState.selectedGroups
     val allSets = selectedGroups.flatMap { it.sets }
     val formalSets = allSets.count { it.setType == SetType.DEFAULT }
@@ -115,6 +122,7 @@ fun CalendarScreen(
             context = context,
             seconds = restSecondsOverride ?: GymLogSettings.restSeconds(context),
             vibrationEnabled = GymLogSettings.vibrationEnabled(context),
+            soundEnabled = GymLogSettings.soundEnabled(context),
         )
     }
 
@@ -123,27 +131,29 @@ fun CalendarScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 104.dp),
         ) {
-            item(key = "month-header") {
-                MonthHeader(
-                    month = uiState.visibleMonth,
-                    onPrevious = viewModel::showPreviousMonth,
-                    onNext = viewModel::showNextMonth,
-                )
-            }
-            item(key = "weekday-header") {
-                WeekdayHeader()
-            }
-            item(key = "month-grid") {
-                MonthGrid(
-                    month = uiState.visibleMonth,
-                    selectedDate = uiState.selectedDate,
-                    today = today,
-                    dayVolumes = uiState.dayVolumes,
-                    onSelectDate = viewModel::selectDate,
-                )
-            }
-            item(key = "calendar-divider") {
-                HorizontalDivider(modifier = Modifier.padding(top = 6.dp))
+            if (showCalendarGrid) {
+                item(key = "month-header") {
+                    MonthHeader(
+                        month = uiState.visibleMonth,
+                        onPrevious = viewModel::showPreviousMonth,
+                        onNext = viewModel::showNextMonth,
+                    )
+                }
+                item(key = "weekday-header") {
+                    WeekdayHeader()
+                }
+                item(key = "month-grid") {
+                    MonthGrid(
+                        month = uiState.visibleMonth,
+                        selectedDate = uiState.selectedDate,
+                        today = today,
+                        dayVolumes = uiState.dayVolumes,
+                        onSelectDate = viewModel::selectDate,
+                    )
+                }
+                item(key = "calendar-divider") {
+                    HorizontalDivider(modifier = Modifier.padding(top = 6.dp))
+                }
             }
 
             val selectedDate = uiState.selectedDate
@@ -987,6 +997,7 @@ private fun SetRow(
             if (recordType == ExerciseRecordType.WEIGHT_REPS) {
                 InlineNumberField(
                     value = weightText,
+                    modifier = Modifier.weight(1f),
                     onValueChange = { raw ->
                         val filtered = raw
                             .filter { it.isDigit() || it == '.' || it == ',' }
@@ -1024,7 +1035,10 @@ private fun SetRow(
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 3.dp),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 3.dp),
                 )
             }
             Text(
@@ -1035,6 +1049,7 @@ private fun SetRow(
             )
             InlineNumberField(
                 value = repsText,
+                modifier = Modifier.weight(1f),
                 onValueChange = { raw ->
                     val filtered = raw.filter { it.isDigit() }.take(4)
                     repsText = filtered
@@ -1055,7 +1070,6 @@ private fun SetRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 2.dp),
             )
-            Spacer(Modifier.weight(1f))
             FilledIconButton(
                 onClick = onDoneClick,
                 modifier = Modifier.size(38.dp),
@@ -1180,6 +1194,7 @@ private fun SetRow(
 @Composable
 private fun InlineNumberField(
     value: String,
+    modifier: Modifier = Modifier,
     onValueChange: (String) -> Unit,
     onFocusLost: () -> Unit,
     keyboardType: KeyboardType,
@@ -1187,7 +1202,7 @@ private fun InlineNumberField(
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = Modifier
+        modifier = modifier
             .defaultMinSize(minWidth = 38.dp)
             .onFocusChanged { state ->
                 if (!state.isFocused) onFocusLost()
@@ -1202,6 +1217,7 @@ private fun InlineNumberField(
         decorationBox = { innerTextField ->
             Box(
                 modifier = Modifier
+                    .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .padding(horizontal = 7.dp, vertical = 6.dp),

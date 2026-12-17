@@ -43,6 +43,15 @@ interface WorkoutDao {
     @Query("UPDATE workout_sets SET rpe = :rpe WHERE id = :id")
     suspend fun updateRpe(id: Long, rpe: Float?)
 
+    @Query("UPDATE workout_sets SET orderIndex = :orderIndex WHERE id = :id")
+    suspend fun updateOrderIndex(id: Long, orderIndex: Int)
+
+    @Query(
+        "SELECT * FROM workout_sets WHERE date = :date AND exerciseId = :exerciseId " +
+            "ORDER BY orderIndex ASC, id ASC",
+    )
+    suspend fun getSetsForExercise(date: Long, exerciseId: Long): List<WorkoutSetEntity>
+
     @Query("SELECT * FROM workout_sets WHERE id = :id")
     suspend fun getById(id: Long): WorkoutSetEntity?
 

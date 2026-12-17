@@ -186,6 +186,13 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         selectedDate.value = date
     }
 
+    /** 供“今日训练”详情每次打开时回到今天。 */
+    fun selectToday() {
+        val now = LocalDate.now()
+        visibleMonth.value = YearMonth.from(now)
+        selectedDate.value = now
+    }
+
     /** 从动作库选择动作加入当天：默认追加 3 组空行（未完成、0kg × 0 次）。 */
     fun addExercise(exercise: ExerciseEntity) {
         val date = selectedDate.value ?: return

@@ -7,6 +7,8 @@ object GymLogSettings {
     private const val PREFS_NAME = "gymlog_settings"
     private const val KEY_REST_SECONDS = "rest_seconds"
     private const val KEY_VIBRATION_ENABLED = "vibration_enabled"
+    private const val KEY_SOUND_ENABLED = "sound_enabled"
+    private const val KEY_HOME_IMAGE_PATH = "home_image_path"
 
     const val DEFAULT_REST_SECONDS = 180
     const val MIN_REST_SECONDS = 10
@@ -35,5 +37,31 @@ object GymLogSettings {
             .edit()
             .putBoolean(KEY_VIBRATION_ENABLED, enabled)
             .apply()
+    }
+
+    /** 倒计时结束时是否播放提示铃声，默认开启。 */
+    fun soundEnabled(context: Context): Boolean =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_SOUND_ENABLED, true)
+
+    fun setSoundEnabled(context: Context, enabled: Boolean) {
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_SOUND_ENABLED, enabled)
+            .apply()
+    }
+
+    /** 用户从图库选择并复制到 App 私有目录的主页图片路径。 */
+    fun homeImagePath(context: Context): String? =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_HOME_IMAGE_PATH, null)
+            ?.takeIf { it.isNotBlank() }
+
+    fun setHomeImagePath(context: Context, path: String?) {
+        val editor = context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+        if (path.isNullOrBlank()) editor.remove(KEY_HOME_IMAGE_PATH) else editor.putString(KEY_HOME_IMAGE_PATH, path)
+        editor.apply()
     }
 }

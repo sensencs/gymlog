@@ -9,6 +9,7 @@ data class RestTimerState(
     val totalSeconds: Int = 0,
     val endAtElapsedRealtime: Long = 0L,
     val vibrationEnabled: Boolean = true,
+    val soundEnabled: Boolean = true,
     val minimized: Boolean = false,
     val appInForeground: Boolean = false,
 ) {

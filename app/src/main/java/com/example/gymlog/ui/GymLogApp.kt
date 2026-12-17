@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
@@ -22,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -34,11 +36,14 @@ import com.example.gymlog.R
 import com.example.gymlog.timer.RestTimerController
 import com.example.gymlog.ui.calendar.CalendarScreen
 import com.example.gymlog.ui.exercises.ExerciseLibraryScreen
+import com.example.gymlog.ui.home.HomeScreen
+import com.example.gymlog.ui.home.TodayWorkoutDetailScreen
 import com.example.gymlog.ui.settings.SettingsScreen
 import com.example.gymlog.ui.stats.StatsScreen
 import com.example.gymlog.ui.timer.RestTimerScreen
 
 private enum class GymLogTab(@StringRes val labelRes: Int, val icon: ImageVector) {
+    Home(R.string.tab_home, Icons.Filled.Home),
     Calendar(R.string.tab_calendar, Icons.Outlined.DateRange),
     ExerciseLibrary(R.string.tab_exercises, Icons.AutoMirrored.Outlined.List),
     Stats(R.string.tab_stats, StatsIcon),
@@ -49,6 +54,8 @@ private enum class GymLogTab(@StringRes val labelRes: Int, val icon: ImageVector
 fun GymLogApp() {
     val tabs = GymLogTab.entries
     var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
+    var todayDetailVisible by rememberSaveable { mutableStateOf(false) }
+    var openPickerOnStart by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val timerState by RestTimerController.state.collectAsStateWithLifecycle()
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -71,27 +78,48 @@ fun GymLogApp() {
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            bottomBar = {
-                NavigationBar {
-                    tabs.forEachIndexed { index, tab ->
-                        val label = stringResource(tab.labelRes)
-                        NavigationBarItem(
-                            selected = selectedTabIndex == index,
-                            onClick = { selectedTabIndex = index },
-                            icon = { Icon(imageVector = tab.icon, contentDescription = label) },
-                            label = { Text(label) },
-                        )
+        if (todayDetailVisible) {
+            TodayWorkoutDetailScreen(
+                openPickerOnStart = openPickerOnStart,
+                onBack = {
+                    todayDetailVisible = false
+                    openPickerOnStart = false
+                },
+            )
+        } else {
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                bottomBar = {
+                    NavigationBar {
+                        tabs.forEachIndexed { index, tab ->
+                            val label = stringResource(tab.labelRes)
+                            NavigationBarItem(
+                                selected = selectedTabIndex == index,
+                                onClick = { selectedTabIndex = index },
+                                icon = { Icon(imageVector = tab.icon, contentDescription = label) },
+                                label = { Text(label) },
+                            )
+                        }
                     }
+                },
+            ) { innerPadding ->
+                when (tabs[selectedTabIndex]) {
+                    GymLogTab.Home -> HomeScreen(
+                        modifier = Modifier.padding(innerPadding),
+                        onOpenTodayWorkout = {
+                            openPickerOnStart = false
+                            todayDetailVisible = true
+                        },
+                        onStartTodayWorkout = {
+                            openPickerOnStart = true
+                            todayDetailVisible = true
+                        },
+                    )
+                    GymLogTab.Calendar -> CalendarScreen(Modifier.padding(innerPadding))
+                    GymLogTab.ExerciseLibrary -> ExerciseLibraryScreen(Modifier.padding(innerPadding))
+                    GymLogTab.Stats -> StatsScreen(Modifier.padding(innerPadding))
+                    GymLogTab.Settings -> SettingsScreen(Modifier.padding(innerPadding))
                 }
-            },
-        ) { innerPadding ->
-            when (tabs[selectedTabIndex]) {
-                GymLogTab.Calendar -> CalendarScreen(Modifier.padding(innerPadding))
-                GymLogTab.ExerciseLibrary -> ExerciseLibraryScreen(Modifier.padding(innerPadding))
-                GymLogTab.Stats -> StatsScreen(Modifier.padding(innerPadding))
-                GymLogTab.Settings -> SettingsScreen(Modifier.padding(innerPadding))
             }
         }
 
@@ -103,6 +131,12 @@ fun GymLogApp() {
                 onMinimize = { RestTimerController.minimize() },
                 onVibrationChanged = { enabled ->
                     RestTimerController.setVibrationEnabled(context, enabled)
+                },
+                onSoundChanged = { enabled ->
+                    RestTimerController.setSoundEnabled(context, enabled)
+                },
+                onDurationSelected = { seconds ->
+                    RestTimerController.setDuration(seconds)
                 },
             )
         }

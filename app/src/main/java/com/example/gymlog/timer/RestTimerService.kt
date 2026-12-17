@@ -10,6 +10,8 @@ import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.media.Ringtone
+import android.media.RingtoneManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -45,6 +47,7 @@ class RestTimerService : Service() {
     private var overlayY = -1
     private var lastOverlayText: String? = null
     private var lastNotificationKey: String? = null
+    private var completionRingtone: Ringtone? = null
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -93,6 +96,7 @@ class RestTimerService : Service() {
                 state.copy(active = false, remainingSeconds = 0, minimized = false),
             )
             vibrateIfEnabled(state.vibrationEnabled)
+            playCompletionSoundIfEnabled(state.soundEnabled)
             stopTimerAndSelf()
             return
         }
@@ -200,6 +204,33 @@ class RestTimerService : Service() {
             }
         } catch (_: Exception) {
             // 某些设备/权限设置下震动可能失败，不影响计时完成。
+        }
+    }
+
+    private fun playCompletionSoundIfEnabled(enabled: Boolean) {
+        if (!enabled) return
+        try {
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ?: return
+            val ringtone = RingtoneManager.getRingtone(applicationContext, uri) ?: return
+            runCatching { completionRingtone?.stop() }
+            completionRingtone = ringtone
+            ringtone.play()
+            // 提示音通常只有一两秒；给极少数循环铃声设置兜底停止，避免一直响。
+            handler.postDelayed(
+                Runnable {
+                    runCatching {
+                        if (completionRingtone === ringtone) {
+                            ringtone.stop()
+                            completionRingtone = null
+                        }
+                    }
+                },
+                5000L,
+            )
+        } catch (_: Exception) {
+            // 系统铃声被静音/不可用时忽略，铃声和震动是独立可选项。
         }
     }
 
