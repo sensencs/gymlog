@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -58,6 +59,7 @@ import com.example.gymlog.R
 import com.example.gymlog.data.GymLogSettings
 import com.example.gymlog.data.HomeImageStore
 import com.example.gymlog.ui.profile.UserProfileSummaryViewModel
+import com.example.gymlog.ui.ai.AiConfigViewModel
 import com.example.gymlog.ui.timer.RestTimerViewModel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -76,10 +78,12 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = viewModel(),
     timerViewModel: RestTimerViewModel = viewModel(),
     profileViewModel: UserProfileSummaryViewModel = viewModel(),
+    aiConfigViewModel: AiConfigViewModel = viewModel(key = "ai-config-settings"),
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val profileUiState by profileViewModel.uiState.collectAsStateWithLifecycle()
+    val aiConfigUiState by aiConfigViewModel.uiState.collectAsStateWithLifecycle()
     var isWorking by remember { mutableStateOf(false) }
 
     val initialRestSeconds = remember { GymLogSettings.restSeconds(context) }
@@ -205,6 +209,66 @@ fun SettingsScreen(
             text = stringResource(R.string.settings_ai_analysis_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = stringResource(R.string.settings_ai_config_title),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        OutlinedTextField(
+            value = aiConfigUiState.baseUrl,
+            onValueChange = aiConfigViewModel::updateBaseUrl,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !aiConfigUiState.isLoading,
+            singleLine = true,
+            label = { Text(stringResource(R.string.ai_config_base_url_label)) },
+            placeholder = { Text(stringResource(R.string.ai_config_base_url_placeholder)) },
+            isError = aiConfigUiState.baseUrlError != null,
+            supportingText = aiConfigUiState.baseUrlError?.let { message -> { Text(message) } },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        )
+        OutlinedTextField(
+            value = aiConfigUiState.apiKey,
+            onValueChange = aiConfigViewModel::updateApiKey,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !aiConfigUiState.isLoading,
+            singleLine = true,
+            label = { Text(stringResource(R.string.ai_config_api_key_label)) },
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        )
+        OutlinedTextField(
+            value = aiConfigUiState.model,
+            onValueChange = aiConfigViewModel::updateModel,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !aiConfigUiState.isLoading,
+            singleLine = true,
+            label = { Text(stringResource(R.string.ai_config_model_label)) },
+            placeholder = { Text(stringResource(R.string.ai_config_model_placeholder)) },
+            isError = aiConfigUiState.modelError != null,
+            supportingText = aiConfigUiState.modelError?.let { message -> { Text(message) } },
+        )
+        Button(
+            onClick = aiConfigViewModel::save,
+            enabled = !aiConfigUiState.isLoading && !aiConfigUiState.isSaving,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                stringResource(
+                    if (aiConfigUiState.isSaving) R.string.user_profile_saving else R.string.ai_config_save,
+                ),
+            )
+        }
+        Text(
+            text = aiConfigUiState.savedMessage ?: stringResource(R.string.settings_ai_config_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (aiConfigUiState.savedMessage != null) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
         )
 
         Text(

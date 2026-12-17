@@ -5,7 +5,7 @@
 ## 当前进度
 
 - 包名：`com.example.gymlog`
-- 版本：`0.11.0`（versionCode 17），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
+- 版本：`0.12.0`（versionCode 18），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
 - 底部导航：**主页**、**日历**、**统计** 三个 Tab；设置从主页右上角齿轮进入独立全屏页面（带返回）；动作库页面保留，可从设置「动作库管理」或添加/更换动作选择器底部「动作库管理」进入
 - **主页**（默认首页）：
   - 顶部「今日训练项目」与「今日饮食分析」统一为圆角紧凑磁贴（`HomeTileCard`，圆角 20dp、统一内边距、水波纹点击反馈）；训练磁贴显示训练主题/当天标题（无标题时显示中文动作名）、**总时长**、**已完成组数/总组数**、**进度百分比**与进度条；点击仍进入今天训练详情页
@@ -61,7 +61,12 @@
 - **设置**：
 - 仅通过主页齿轮进入；全屏 Settings 页面保留底部导航栏/状态栏安全边距和返回按钮
 - **用户信息**：设置页顶部入口，显示摘要（未填显示「点击填写」）；点击进入全屏编辑页，可编辑名字、年龄、身高 cm、体重 kg（身高体重支持小数）；输入校验在 `UserProfileValidator`，非法值显示字段级错误不保存不崩溃；数据保存到 Room `user_profile` 单行表，重启保留
-- **AI 分析训练和计划**：设置页「AI 分析」入口进入全屏页面；默认日期范围为当前计划起止范围（无计划时最近 8 周加今天），可用日期选择器修改起止日期
+- **AI 对话 / 分析（App 内直接对话，纯手动）**：设置页 AI 入口进入聊天页，包含用户/AI 消息气泡、底部输入框与发送按钮、日期范围选择；首次进入或点击「载入训练数据」时在本地整理系统上下文（用户信息、训练计划、实际记录、完成率、容量统计与计划输出要求），不发起网络请求
+  - 设置页「AI 接口配置（OpenAI 兼容）」配置 Base URL、API Key、模型，保存到 Room `ai_config` 单行表（DB v13，`MIGRATION_12_13` 只新建该表）；API Key 输入框掩码显示，仅保存在本机
+  - 只有用户点击「发送」才由 `AiChatViewModel.sendMessage()` 调用 `SendAiChatUseCase` → `OpenAiCompatibleChatRepository`，以 POST JSON 请求 `Base URL + /chat/completions`（`Authorization: Bearer` 若配置 API Key）；没有后台自动请求；请求期间显示「AI 正在回复…」并可点击「取消」，取消会 disconnect 当前连接；失败显示友好错误不崩溃
+  - AI 回复到达后本地调用 `AiPlanResponseExtractor` 检测可解析计划：消息下方显示「同步到日历」按钮；点击弹出预览弹窗，展示新增/修改/删除的日期、动作、重量、组数，选择「追加」或「覆盖该时间段计划」，确认后由 `ApplyAiPlanUseCase` 只写入 `plan_entries`，日历通过 Room Flow 自动刷新；不会删除实际训练记录；解析失败显示友好提示
+  - AI 回复的检测/预览/确认仍使用 `AiPlanResponseExtractor`、AI 提示词中的 `date,week,weekday,exercise,sets,reps,weight_kg,notes` 计划调整数据要求；原复制/粘贴流程保留为聊天页右上角「复制/粘贴兜底」中的旧页面，不作为主流程
+- 以下为旧复制/粘贴兜底工具（聊天页右上角进入）：
 - `BuildAiAnalysisReportUseCase` 读取用户信息、时间段内计划条目/计划日程、实际训练记录，生成 Markdown 风格结构化文本：实际记录含日期、动作、组序号、组类型、重量×次数、完成状态、RPE、备注；另含计划/实际完成率与正式组容量统计、按动作容量；支持一键复制分析文本
 - **发送给 AI 分析（纯手动）**：`BuildAiSendPromptUseCase` 在报告后附加系统提示词，明确要求 AI 在建议末尾附上“计划调整数据”代码块（优先 CSV：`date,week,weekday,exercise,sets,reps,weight_kg,notes`，日期优先，无法确定日期时用相对分析范围起点的周数/星期；支持管道行/键值行兜底，并说明无需调整时不要输出虚假数据）；点击按钮只复制完整提示词到剪贴板，App 不会自动发起任何 AI/网络请求；原「复制分析文本」保留
 - **AI 返回内容同步**：页面提供「粘贴 AI 返回内容」输入框和「同步 AI 计划到日历」按钮；`AiPlanResponseExtractor` 优先提取 fenced code block、Markdown 表格、CSV 段，找不到再用带标签/日期/周数/宽自然语言行兜底，支持个别坏行跳过、周数/星期换算成日期；解析后仍先预览新增/修改/删除，选择「追加」或「覆盖该时间段计划」并确认后才通过 `ApplyAiPlanUseCase` 写入计划表，不删除实际训练记录；失败给友好提示；原「兜底：直接粘贴调整后的计划」入口完整保留
@@ -100,7 +105,7 @@
   - `ObserveDietDayUseCase` 计算每餐小计与全天总卡路里/总蛋白质(g)；`DietViewModel.uiState` 只暴露 `selectedDate/meals/totalCalories/totalProteinGrams/foodForm/formError/error`，Composable 只渲染与发起事件
   - 日期可前一天/后一天切换并「回到今天」；Room 本地持久化，重启保留
   - DAO/Repository 额外支持按日期区间查询、按天聚合卡路里、单餐/全天/区间总卡路里，供后续周/月饮食统计使用
-- **Room 数据库 v12**：保留 v11 全部表；新增单行 `user_profile` 表（id、name、age、heightCm、weightKg，均可空），`MIGRATION_11_12` 只新建该表，不改旧表；此前 v11 已为 `diet_record` 新增可空 `proteinGrams REAL`；迁移链 1→2→…→10→11→12；架构约定、Repository 接口与文件职责见 `docs/ARCHITECTURE.md`
+- **Room 数据库 v13**：保留 v12 全部表；新增单行 `ai_config` 表（id、baseUrl、apiKey、model），`MIGRATION_12_13` 只新建该表，不改旧表；此前 v12 已新增 `user_profile` 表，v11 已为 `diet_record` 新增可空 `proteinGrams REAL`；迁移链 1→2→…→11→12→13；架构约定、Repository 接口与文件职责见 `docs/ARCHITECTURE.md`
 - 技术栈：Kotlin 2.0.21、Jetpack Compose（BOM 2024.12.01）、Room 2.7.2 + KSP、Coil 2.7.0（coil-compose + coil-gif）、AGP 8.7.3、Gradle 8.11.1
 
 ## 环境

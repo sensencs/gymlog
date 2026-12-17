@@ -354,7 +354,7 @@ fun AiAnalysisScreen(
 }
 
 @Composable
-private fun AiDateRangeCard(
+internal fun AiDateRangeCard(
     startDate: LocalDate,
     endDate: LocalDate,
     onPickStart: () -> Unit,
@@ -468,7 +468,7 @@ private fun AiReportCard(
 }
 
 @Composable
-private fun AiPlanChangeRow(change: AiPlanChange) {
+internal fun AiPlanChangeRow(change: AiPlanChange) {
     val label = when (change.kind) {
         AiPlanChangeKind.ADD -> stringResource(R.string.ai_change_add)
         AiPlanChangeKind.MODIFY -> stringResource(R.string.ai_change_modify)

@@ -37,6 +37,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.gymlog.R
 import com.example.gymlog.ui.calendar.CalendarScreen
 import com.example.gymlog.ui.ai.AiAnalysisScreen
+import com.example.gymlog.ui.ai.AiChatScreen
 import com.example.gymlog.ui.diet.DietScreen
 import com.example.gymlog.ui.exercises.ExerciseLibraryScreen
 import com.example.gymlog.ui.home.HomeScreen
@@ -67,6 +68,7 @@ fun GymLogApp() {
     var dietVisible by rememberSaveable { mutableStateOf(false) }
     var userProfileVisible by rememberSaveable { mutableStateOf(false) }
     var aiAnalysisVisible by rememberSaveable { mutableStateOf(false) }
+    var aiLegacyToolsVisible by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     viewModel<AppStartupViewModel>()
     val timerViewModel: RestTimerViewModel = viewModel()
@@ -117,13 +119,22 @@ fun GymLogApp() {
                     .navigationBarsPadding(),
                 onBack = { userProfileVisible = false },
             )
-        } else if (aiAnalysisVisible) {
+        } else if (aiLegacyToolsVisible) {
             AiAnalysisScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding(),
+                onBack = { aiLegacyToolsVisible = false },
+            )
+        } else if (aiAnalysisVisible) {
+            AiChatScreen(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
                 onBack = { aiAnalysisVisible = false },
+                onOpenLegacyTools = { aiLegacyToolsVisible = true },
             )
         } else if (settingsVisible) {
             SettingsScreen(

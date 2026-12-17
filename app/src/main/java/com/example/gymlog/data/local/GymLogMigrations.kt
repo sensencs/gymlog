@@ -106,3 +106,20 @@ val MIGRATION_11_12: Migration = object : Migration(11, 12) {
         )
     }
 }
+
+/** v12 -> v13：新增单行 AI 接口配置表（Base URL / API Key / 模型），不改旧表。 */
+val MIGRATION_12_13: Migration = object : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `ai_config` (
+                `id` INTEGER NOT NULL,
+                `baseUrl` TEXT NOT NULL,
+                `apiKey` TEXT NOT NULL,
+                `model` TEXT NOT NULL,
+                PRIMARY KEY(`id`)
+            )
+            """.trimIndent(),
+        )
+    }
+}
