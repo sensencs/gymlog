@@ -12,6 +12,9 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,10 +31,13 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -49,6 +55,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -61,6 +68,7 @@ import com.example.gymlog.data.HomeImageStore
 import com.example.gymlog.ui.profile.UserProfileSummaryViewModel
 import com.example.gymlog.ui.ai.AiConfigViewModel
 import com.example.gymlog.ui.timer.RestTimerViewModel
+import com.example.gymlog.timer.formatRemaining
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
@@ -85,8 +93,11 @@ fun SettingsScreen(
     val profileUiState by profileViewModel.uiState.collectAsStateWithLifecycle()
     val aiConfigUiState by aiConfigViewModel.uiState.collectAsStateWithLifecycle()
     var isWorking by remember { mutableStateOf(false) }
+    var expandedKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var hasHomeImage by remember { mutableStateOf(HomeImageStore.currentFile(context) != null) }
 
     val initialRestSeconds = remember { GymLogSettings.restSeconds(context) }
+    var savedRestSeconds by remember { mutableStateOf(initialRestSeconds) }
     var restMinutesText by remember { mutableStateOf((initialRestSeconds / 60).toString()) }
     var restSecondsText by remember { mutableStateOf((initialRestSeconds % 60).toString()) }
     var restError by remember { mutableStateOf(false) }
@@ -120,6 +131,7 @@ fun SettingsScreen(
                 val result = withContext(Dispatchers.IO) {
                     HomeImageStore.importFromUri(context, uri)
                 }
+                if (result.isSuccess) hasHomeImage = true
                 Toast.makeText(
                     context,
                     if (result.isSuccess) R.string.home_image_changed else R.string.home_image_change_failed,
@@ -172,436 +184,518 @@ fun SettingsScreen(
         }
 
         Text(
-            text = stringResource(R.string.settings_user_profile_title),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-        OutlinedButton(
-            onClick = onOpenUserProfile,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                text = profileUiState.summary
-                    ?: stringResource(R.string.user_profile_summary_empty),
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Text(
-            text = stringResource(R.string.settings_user_profile_hint),
+            text = stringResource(R.string.settings_collapsible_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        Text(
-            text = stringResource(R.string.settings_ai_analysis_title),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-        OutlinedButton(
-            onClick = onOpenAiAnalysis,
-            modifier = Modifier.fillMaxWidth(),
+        CollapsibleSettingSection(
+            title = stringResource(R.string.settings_user_profile_title),
+            summary = profileUiState.summary ?: stringResource(R.string.user_profile_summary_empty),
+            expanded = expandedKey == "profile",
+            onToggle = { expandedKey = if (expandedKey == "profile") null else "profile" },
         ) {
-            Text(stringResource(R.string.manage_ai_analysis))
-        }
-        Text(
-            text = stringResource(R.string.settings_ai_analysis_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = stringResource(R.string.settings_ai_config_title),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-        OutlinedTextField(
-            value = aiConfigUiState.baseUrl,
-            onValueChange = aiConfigViewModel::updateBaseUrl,
-            modifier = Modifier.fillMaxWidth(),
-            enabled = !aiConfigUiState.isLoading,
-            singleLine = true,
-            label = { Text(stringResource(R.string.ai_config_base_url_label)) },
-            placeholder = { Text(stringResource(R.string.ai_config_base_url_placeholder)) },
-            isError = aiConfigUiState.baseUrlError != null,
-            supportingText = aiConfigUiState.baseUrlError?.let { message -> { Text(message) } },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-        )
-        OutlinedTextField(
-            value = aiConfigUiState.apiKey,
-            onValueChange = aiConfigViewModel::updateApiKey,
-            modifier = Modifier.fillMaxWidth(),
-            enabled = !aiConfigUiState.isLoading,
-            singleLine = true,
-            label = { Text(stringResource(R.string.ai_config_api_key_label)) },
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-        )
-        OutlinedTextField(
-            value = aiConfigUiState.model,
-            onValueChange = aiConfigViewModel::updateModel,
-            modifier = Modifier.fillMaxWidth(),
-            enabled = !aiConfigUiState.isLoading,
-            singleLine = true,
-            label = { Text(stringResource(R.string.ai_config_model_label)) },
-            placeholder = { Text(stringResource(R.string.ai_config_model_placeholder)) },
-            isError = aiConfigUiState.modelError != null,
-            supportingText = aiConfigUiState.modelError?.let { message -> { Text(message) } },
-        )
-        Button(
-            onClick = aiConfigViewModel::save,
-            enabled = !aiConfigUiState.isLoading && !aiConfigUiState.isSaving,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                stringResource(
-                    if (aiConfigUiState.isSaving) R.string.user_profile_saving else R.string.ai_config_save,
-                ),
-            )
-        }
-        Text(
-            text = aiConfigUiState.savedMessage ?: stringResource(R.string.settings_ai_config_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = if (aiConfigUiState.savedMessage != null) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-        )
-
-        Text(
-            text = stringResource(R.string.settings_home_image_title),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-        OutlinedButton(
-            onClick = {
-                homeImagePicker.launch(
-                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+            OutlinedButton(
+                onClick = onOpenUserProfile,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = profileUiState.summary
+                        ?: stringResource(R.string.user_profile_summary_empty),
+                    modifier = Modifier.weight(1f),
                 )
-            },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(stringResource(R.string.settings_change_home_image))
+            }
+            Text(
+                text = stringResource(R.string.settings_user_profile_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-        Text(
-            text = stringResource(R.string.settings_home_image_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
 
-        Text(
-            text = stringResource(R.string.settings_exercise_library_title),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-        OutlinedButton(
-            onClick = onOpenExerciseLibrary,
-            modifier = Modifier.fillMaxWidth(),
+        CollapsibleSettingSection(
+            title = stringResource(R.string.settings_ai_analysis_title),
+            summary = stringResource(R.string.settings_summary_ai_chat),
+            expanded = expandedKey == "ai_chat",
+            onToggle = { expandedKey = if (expandedKey == "ai_chat") null else "ai_chat" },
         ) {
-            Text(stringResource(R.string.manage_exercise_library))
+            OutlinedButton(
+                onClick = onOpenAiAnalysis,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.manage_ai_analysis))
+            }
+            Text(
+                text = stringResource(R.string.settings_ai_analysis_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-        Text(
-            text = stringResource(R.string.settings_exercise_library_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
 
-        Text(
-            text = stringResource(R.string.settings_timer_title),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-        Text(
-            text = stringResource(R.string.settings_rest_min_sec_label),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        CollapsibleSettingSection(
+            title = stringResource(R.string.settings_ai_config_title),
+            summary = when {
+                aiConfigUiState.isLoading -> stringResource(R.string.settings_summary_loading)
+                aiConfigUiState.isConfigured -> stringResource(R.string.settings_summary_configured)
+                else -> stringResource(R.string.settings_summary_not_configured)
+                },
+            expanded = expandedKey == "ai_config",
+            onToggle = { expandedKey = if (expandedKey == "ai_config") null else "ai_config" },
         ) {
             OutlinedTextField(
-                value = restMinutesText,
-                onValueChange = { value ->
-                    restMinutesText = value.filter { it.isDigit() }.take(2)
-                    restError = false
-                },
-                modifier = Modifier.weight(1f),
-                label = { Text(stringResource(R.string.rest_duration_minutes)) },
+                value = aiConfigUiState.baseUrl,
+                onValueChange = aiConfigViewModel::updateBaseUrl,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !aiConfigUiState.isLoading,
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                isError = restError,
+                label = { Text(stringResource(R.string.ai_config_base_url_label)) },
+                placeholder = { Text(stringResource(R.string.ai_config_base_url_placeholder)) },
+                isError = aiConfigUiState.baseUrlError != null,
+                supportingText = aiConfigUiState.baseUrlError?.let { message -> { Text(message) } },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             )
             OutlinedTextField(
-                value = restSecondsText,
-                onValueChange = { value ->
-                    restSecondsText = value.filter { it.isDigit() }.take(2)
-                    restError = false
-                },
-                modifier = Modifier.weight(1f),
-                label = { Text(stringResource(R.string.rest_duration_seconds)) },
+                value = aiConfigUiState.apiKey,
+                onValueChange = aiConfigViewModel::updateApiKey,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !aiConfigUiState.isLoading,
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                isError = restError,
+                label = { Text(stringResource(R.string.ai_config_api_key_label)) },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            )
+            OutlinedTextField(
+                value = aiConfigUiState.model,
+                onValueChange = aiConfigViewModel::updateModel,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !aiConfigUiState.isLoading,
+                singleLine = true,
+                label = { Text(stringResource(R.string.ai_config_model_label)) },
+                placeholder = { Text(stringResource(R.string.ai_config_model_placeholder)) },
+                isError = aiConfigUiState.modelError != null,
+                supportingText = aiConfigUiState.modelError?.let { message -> { Text(message) } },
+            )
+            Button(
+                onClick = aiConfigViewModel::save,
+                enabled = !aiConfigUiState.isLoading && !aiConfigUiState.isSaving,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    stringResource(
+                        if (aiConfigUiState.isSaving) R.string.user_profile_saving else R.string.ai_config_save,
+                    ),
+                )
+            }
+            Text(
+                text = aiConfigUiState.savedMessage ?: stringResource(R.string.settings_ai_config_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (aiConfigUiState.savedMessage != null) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        }
+
+        CollapsibleSettingSection(
+            title = stringResource(R.string.settings_home_image_title),
+            summary = if (hasHomeImage) stringResource(R.string.settings_summary_home_image_set) else stringResource(R.string.settings_summary_home_image_unset),
+            expanded = expandedKey == "home_image",
+            onToggle = { expandedKey = if (expandedKey == "home_image") null else "home_image" },
+        ) {
+            OutlinedButton(
+                onClick = {
+                    homeImagePicker.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.settings_change_home_image))
+            }
+            Text(
+                text = stringResource(R.string.settings_home_image_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        CollapsibleSettingSection(
+            title = stringResource(R.string.settings_exercise_library_title),
+            summary = stringResource(R.string.settings_summary_exercise_library),
+            expanded = expandedKey == "exercise_library",
+            onToggle = { expandedKey = if (expandedKey == "exercise_library") null else "exercise_library" },
+        ) {
+            OutlinedButton(
+                onClick = onOpenExerciseLibrary,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.manage_exercise_library))
+            }
+            Text(
+                text = stringResource(R.string.settings_exercise_library_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        CollapsibleSettingSection(
+            title = stringResource(R.string.settings_timer_section_title),
+            summary = stringResource(R.string.settings_summary_timer, formatRemaining(savedRestSeconds)),
+            expanded = expandedKey == "timer",
+            onToggle = { expandedKey = if (expandedKey == "timer") null else "timer" },
+        ) {
+            Text(
+                text = stringResource(R.string.settings_rest_min_sec_label),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = restMinutesText,
+                    onValueChange = { value ->
+                        restMinutesText = value.filter { it.isDigit() }.take(2)
+                        restError = false
+                    },
+                    modifier = Modifier.weight(1f),
+                    label = { Text(stringResource(R.string.rest_duration_minutes)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    isError = restError,
+                )
+                OutlinedTextField(
+                    value = restSecondsText,
+                    onValueChange = { value ->
+                        restSecondsText = value.filter { it.isDigit() }.take(2)
+                        restError = false
+                    },
+                    modifier = Modifier.weight(1f),
+                    label = { Text(stringResource(R.string.rest_duration_seconds)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    isError = restError,
+                )
+                Button(
+                    onClick = {
+                        val minutes = restMinutesText.toIntOrNull()
+                        val secondsPart = restSecondsText.toIntOrNull()
+                        val totalSeconds = if (minutes != null && secondsPart != null) {
+                            minutes * 60 + secondsPart
+                        } else {
+                            -1
+                        }
+                        if (
+                            minutes != null && secondsPart != null &&
+                            minutes in 0..30 && secondsPart in 0..59 &&
+                            totalSeconds in GymLogSettings.MIN_REST_SECONDS..GymLogSettings.MAX_REST_SECONDS
+                        ) {
+                            GymLogSettings.setRestSeconds(context, totalSeconds)
+                            savedRestSeconds = totalSeconds
+                            restMinutesText = (totalSeconds / 60).toString()
+                            restSecondsText = (totalSeconds % 60).toString()
+                            restError = false
+                            Toast.makeText(context, R.string.rest_seconds_saved, Toast.LENGTH_SHORT).show()
+                        } else {
+                            restError = true
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.save))
+                }
+            }
+            if (restError) {
+                Text(
+                    text = stringResource(R.string.rest_min_sec_error),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.rest_timer_sound_label),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_sound_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = soundEnabled,
+                    onCheckedChange = { checked ->
+                        soundEnabled = checked
+                        timerViewModel.setSoundEnabled(checked)
+                    },
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.rest_timer_vibration_label),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_vibrate_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = vibrationEnabled,
+                    onCheckedChange = { checked ->
+                        vibrationEnabled = checked
+                        timerViewModel.setVibrationEnabled(checked)
+                    },
+                )
+            }
+
+            Text(
+                text = stringResource(R.string.settings_overlay_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 4.dp),
             )
             Button(
                 onClick = {
-                    val minutes = restMinutesText.toIntOrNull()
-                    val secondsPart = restSecondsText.toIntOrNull()
-                    val totalSeconds = if (minutes != null && secondsPart != null) {
-                        minutes * 60 + secondsPart
-                    } else {
-                        -1
-                    }
-                    if (
-                        minutes != null && secondsPart != null &&
-                        minutes in 0..30 && secondsPart in 0..59 &&
-                        totalSeconds in GymLogSettings.MIN_REST_SECONDS..GymLogSettings.MAX_REST_SECONDS
-                    ) {
-                        GymLogSettings.setRestSeconds(context, totalSeconds)
-                        restMinutesText = (totalSeconds / 60).toString()
-                        restSecondsText = (totalSeconds % 60).toString()
-                        restError = false
-                        Toast.makeText(context, R.string.rest_seconds_saved, Toast.LENGTH_SHORT).show()
-                    } else {
-                        restError = true
-                    }
-                },
-            ) {
-                Text(stringResource(R.string.save))
-            }
-        }
-        if (restError) {
-            Text(
-                text = stringResource(R.string.rest_min_sec_error),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.rest_timer_sound_label),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                Text(
-                    text = stringResource(R.string.settings_sound_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Switch(
-                checked = soundEnabled,
-                onCheckedChange = { checked ->
-                    soundEnabled = checked
-                    timerViewModel.setSoundEnabled(checked)
-                },
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.rest_timer_vibration_label),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                Text(
-                    text = stringResource(R.string.settings_vibrate_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Switch(
-                checked = vibrationEnabled,
-                onCheckedChange = { checked ->
-                    vibrationEnabled = checked
-                    timerViewModel.setVibrationEnabled(checked)
-                },
-            )
-        }
-
-        Text(
-            text = stringResource(R.string.settings_overlay_title),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-        Button(
-            onClick = {
-                val packageUri = Uri.parse("package:${context.packageName}")
-                val overlayIntent = Intent(
-                    AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    packageUri,
-                )
-                val started = runCatching { context.startActivity(overlayIntent) }
-                if (started.isFailure) {
-                    runCatching {
-                        context.startActivity(
-                            Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri),
-                        )
-                    }
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(stringResource(R.string.overlay_permission_button))
-        }
-        Text(
-            text = stringResource(
-                if (hasOverlayPermission) {
-                    R.string.overlay_permission_granted
-                } else {
-                    R.string.overlay_permission_missing
-                },
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = if (hasOverlayPermission) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-        )
-        Text(
-            text = stringResource(R.string.overlay_permission_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        Text(
-            text = stringResource(R.string.settings_plan_title),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-        Button(
-            onClick = onImportPlan,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(stringResource(R.string.plan_import_entry))
-        }
-        Text(
-            text = stringResource(R.string.settings_plan_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-        Text(
-            text = stringResource(R.string.settings_csv_title),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Text(
-            text = stringResource(R.string.settings_export_description),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        Button(
-            onClick = {
-                if (!isWorking) {
-                    isWorking = true
-                    viewModel.copyCsvToClipboard { result ->
-                        isWorking = false
-                        Toast.makeText(
-                            context,
-                            if (result.isSuccess) R.string.csv_copied else R.string.csv_copy_failed,
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    }
-                }
-            },
-            enabled = !isWorking,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp),
-        ) {
-            Text(stringResource(R.string.copy_csv))
-        }
-
-        OutlinedButton(
-            onClick = {
-                if (!isWorking) {
-                    saveCsvLauncher.launch(backupFileName)
-                }
-            },
-            enabled = !isWorking,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp),
-        ) {
-            Text(stringResource(R.string.save_csv_local))
-        }
-
-        OutlinedButton(
-            onClick = {
-                if (!isWorking) {
-                    isWorking = true
-                    viewModel.createCsvShareUri { result ->
-                        isWorking = false
-                        result.onSuccess { uri ->
-                            val started = runCatching {
-                                context.startActivity(createCsvShareChooser(context, uri))
-                            }
-                            if (started.isFailure) {
-                                Toast.makeText(context, R.string.share_csv_failed, Toast.LENGTH_SHORT).show()
-                            }
-                        }.onFailure {
-                            Toast.makeText(context, R.string.csv_export_failed, Toast.LENGTH_SHORT).show()
+                    val packageUri = Uri.parse("package:${context.packageName}")
+                    val overlayIntent = Intent(
+                        AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        packageUri,
+                    )
+                    val started = runCatching { context.startActivity(overlayIntent) }
+                    if (started.isFailure) {
+                        runCatching {
+                            context.startActivity(
+                                Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri),
+                            )
                         }
                     }
-                }
-            },
-            enabled = !isWorking,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp),
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.overlay_permission_button))
+            }
+            Text(
+                text = stringResource(
+                    if (hasOverlayPermission) {
+                        R.string.overlay_permission_granted
+                    } else {
+                        R.string.overlay_permission_missing
+                    },
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (hasOverlayPermission) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+            Text(
+                text = stringResource(R.string.overlay_permission_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        CollapsibleSettingSection(
+            title = stringResource(R.string.settings_plan_title),
+            summary = stringResource(R.string.settings_summary_plan),
+            expanded = expandedKey == "plan",
+            onToggle = { expandedKey = if (expandedKey == "plan") null else "plan" },
         ) {
-            Text(stringResource(R.string.export_csv_file))
+            Button(
+                onClick = onImportPlan,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.plan_import_entry))
+            }
+            Text(
+                text = stringResource(R.string.settings_plan_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
 
-        OutlinedButton(
-            onClick = { showHistoryImport = true },
-            enabled = !isWorking,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp),
+        CollapsibleSettingSection(
+            title = stringResource(R.string.settings_data_section_title),
+            summary = stringResource(R.string.settings_summary_data),
+            expanded = expandedKey == "data",
+            onToggle = { expandedKey = if (expandedKey == "data") null else "data" },
         ) {
-            Text(stringResource(R.string.import_history_csv))
-        }
-        Text(
-            text = stringResource(R.string.history_import_entry_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+            Text(
+                text = stringResource(R.string.settings_export_description),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
-        if (isWorking) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            Button(
+                onClick = {
+                    if (!isWorking) {
+                        isWorking = true
+                        viewModel.copyCsvToClipboard { result ->
+                            isWorking = false
+                            Toast.makeText(
+                                context,
+                                if (result.isSuccess) R.string.csv_copied else R.string.csv_copy_failed,
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
+                },
+                enabled = !isWorking,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+            ) {
+                Text(stringResource(R.string.copy_csv))
+            }
+
+            OutlinedButton(
+                onClick = {
+                    if (!isWorking) {
+                        saveCsvLauncher.launch(backupFileName)
+                    }
+                },
+                enabled = !isWorking,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+            ) {
+                Text(stringResource(R.string.save_csv_local))
+            }
+
+            OutlinedButton(
+                onClick = {
+                    if (!isWorking) {
+                        isWorking = true
+                        viewModel.createCsvShareUri { result ->
+                            isWorking = false
+                            result.onSuccess { uri ->
+                                val started = runCatching {
+                                    context.startActivity(createCsvShareChooser(context, uri))
+                                }
+                                if (started.isFailure) {
+                                    Toast.makeText(context, R.string.share_csv_failed, Toast.LENGTH_SHORT).show()
+                                }
+                            }.onFailure {
+                                Toast.makeText(context, R.string.csv_export_failed, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                },
+                enabled = !isWorking,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+            ) {
+                Text(stringResource(R.string.export_csv_file))
+            }
+
+            OutlinedButton(
+                onClick = { showHistoryImport = true },
+                enabled = !isWorking,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+            ) {
+                Text(stringResource(R.string.import_history_csv))
+            }
+            Text(
+                text = stringResource(R.string.history_import_entry_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            if (isWorking) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = stringResource(R.string.settings_export_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
 
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = stringResource(R.string.settings_export_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 
     if (showHistoryImport) {
         HistoryImportDialog(onDismiss = { showHistoryImport = false })
+    }
+}
+
+@Composable
+private fun CollapsibleSettingSection(
+    title: String,
+    summary: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp,
+        shadowElevation = 1.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggle)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (summary.isNotBlank()) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = summary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                    contentDescription = stringResource(
+                        if (expanded) R.string.settings_collapse else R.string.settings_expand,
+                    ),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (expanded) {
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    content = content,
+                )
+            }
+        }
     }
 }
 

@@ -17,6 +17,7 @@ data class AiConfigUiState(
     val baseUrl: String = "",
     val apiKey: String = "",
     val model: String = "",
+    val isConfigured: Boolean = false,
     val baseUrlError: String? = null,
     val modelError: String? = null,
     val savedMessage: String? = null,
@@ -36,6 +37,7 @@ class AiConfigViewModel(application: Application) : AndroidViewModel(application
                         baseUrl = config.baseUrl,
                         apiKey = config.apiKey,
                         model = config.model,
+                        isConfigured = config.baseUrl.isNotBlank() && config.model.isNotBlank(),
                     )
                 }
                 .onFailure {
@@ -83,6 +85,7 @@ class AiConfigViewModel(application: Application) : AndroidViewModel(application
                         baseUrl = config.baseUrl,
                         apiKey = config.apiKey,
                         model = config.model,
+                        isConfigured = true,
                         savedMessage = "AI 配置已保存到本机",
                     )
                 }

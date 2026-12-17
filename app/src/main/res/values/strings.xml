@@ -508,4 +508,19 @@
     <string name="ai_date_range_apply">应用日期范围</string>
     <string name="ai_chat_applied_range">已应用范围：%1$s ~ %2$s</string>
     <string name="ai_chat_reload_context">重新载入该范围训练数据</string>
+    <string name="settings_collapsible_hint">点击模块标题展开设置，再次点击收起；默认全部收起。</string>
+    <string name="settings_collapse">收起设置模块</string>
+    <string name="settings_expand">展开设置模块</string>
+    <string name="settings_timer_section_title">倒计时与提醒</string>
+    <string name="settings_data_section_title">数据导入导出</string>
+    <string name="settings_summary_loading">读取中…</string>
+    <string name="settings_summary_configured">已配置</string>
+    <string name="settings_summary_not_configured">未配置</string>
+    <string name="settings_summary_ai_chat">OpenAI 兼容 · 手动发送</string>
+    <string name="settings_summary_home_image_set">已设置</string>
+    <string name="settings_summary_home_image_unset">未设置</string>
+    <string name="settings_summary_exercise_library">查看与管理动作库</string>
+    <string name="settings_summary_timer">默认 %1$s · 铃声 / 震动 / 悬浮窗</string>
+    <string name="settings_summary_plan">导入或更新训练计划</string>
+    <string name="settings_summary_data">CSV 导出 / 导入历史</string>
 </resources>
