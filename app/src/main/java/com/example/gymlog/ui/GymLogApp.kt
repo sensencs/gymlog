@@ -270,7 +270,10 @@ fun GymLogApp() {
                             },
                             onOpenSettings = { settingsVisible = true },
                         )
-                        GymLogTab.Stats -> StatsScreen(Modifier.fillMaxSize())
+                        GymLogTab.Stats -> StatsScreen(
+                            modifier = Modifier.fillMaxSize(),
+                            onOpenSettings = { settingsVisible = true },
+                        )
                     }
                 }
             }

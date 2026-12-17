@@ -3,6 +3,7 @@ package com.example.gymlog.data
 import com.example.gymlog.data.local.ExerciseEntity
 import com.example.gymlog.data.local.SetType
 import com.example.gymlog.data.local.WorkoutSetEntity
+import com.example.gymlog.data.local.WorkoutSessionEntity
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -13,6 +14,7 @@ enum class StatsPeriod {
     MONTH,
     QUARTER,
     YEAR,
+    RECENT,
     CUSTOM,
 }
 
@@ -32,6 +34,14 @@ data class ExercisePerformance(
     val estimatedOneRm: Double,
     val maxWeightKg: Double,
     val formalSets: Int,
+    val bestOneRmSet: ExerciseSetHighlight? = null,
+    val heaviestSet: ExerciseSetHighlight? = null,
+)
+
+data class ExerciseSetHighlight(
+    val weightKg: Double,
+    val reps: Int,
+    val date: LocalDate,
 )
 
 data class MuscleGroupCount(val label: String, val sets: Int)
@@ -44,6 +54,9 @@ data class PeriodAggregate(
     val dailyVolumes: List<DailyVolumePoint> = emptyList(),
     val exercises: List<ExercisePerformance> = emptyList(),
     val muscleGroups: List<MuscleGroupCount> = emptyList(),
+    val trainingDurationMillis: Long = 0L,
+    val dailyAverageVolume: Double = 0.0,
+    val assistanceMuscleGroups: List<MuscleGroupCount> = emptyList(),
 )
 
 object StatsCalculator {
@@ -76,6 +89,8 @@ object StatsCalculator {
             LocalDate.of(today.year, 12, 31),
         )
 
+        StatsPeriod.RECENT -> DateRange(today.minusDays(29), today)
+
         StatsPeriod.CUSTOM -> customRange ?: rangeFor(StatsPeriod.WEEK, today)
     }
 
@@ -84,7 +99,7 @@ object StatsCalculator {
      * 自定义范围则取之前等长的紧邻区间。
      */
     fun previousRange(period: StatsPeriod, range: DateRange): DateRange = when (period) {
-        StatsPeriod.CUSTOM -> {
+        StatsPeriod.CUSTOM, StatsPeriod.RECENT -> {
             val length = range.days.coerceAtLeast(1)
             val previousEnd = range.start.minusDays(1)
             DateRange(previousEnd.minusDays((length - 1).toLong()), previousEnd)
@@ -96,7 +111,7 @@ object StatsCalculator {
                 StatsPeriod.MONTH -> range.start.minusMonths(1)
                 StatsPeriod.QUARTER -> range.start.minusMonths(3)
                 StatsPeriod.YEAR -> range.start.minusYears(1)
-                StatsPeriod.CUSTOM -> range.start
+                StatsPeriod.RECENT, StatsPeriod.CUSTOM -> range.start
             }
             DateRange(previousStart, range.start.minusDays(1))
         }
@@ -110,6 +125,7 @@ object StatsCalculator {
         records: List<WorkoutSetEntity>,
         exercises: List<ExerciseEntity>,
         range: DateRange,
+        sessions: List<WorkoutSessionEntity> = emptyList(),
     ): PeriodAggregate {
         val days = if (range.days <= 0) {
             emptyList()
@@ -131,12 +147,24 @@ object StatsCalculator {
             .groupBy { it.exerciseId }
             .map { (exerciseId, setsForExercise) ->
                 val formal = setsForExercise.filter { it.setType == SetType.DEFAULT }
+                val bestSet = formal.maxWithOrNull(
+                    compareBy<WorkoutSetEntity> { it.estimatedOneRepMax() }
+                        .thenBy { it.weightKg }
+                        .thenBy { it.reps },
+                )
+                val heaviest = formal.maxWithOrNull(
+                    compareBy<WorkoutSetEntity> { it.weightKg }
+                        .thenBy { it.estimatedOneRepMax() }
+                        .thenBy { it.reps },
+                )
                 ExercisePerformance(
                     exerciseId = exerciseId,
                     name = formal.firstOrNull()?.exerciseName ?: setsForExercise.first().exerciseName,
                     estimatedOneRm = formal.maxOfOrNull { it.estimatedOneRepMax() } ?: 0.0,
                     maxWeightKg = formal.maxOfOrNull { it.weightKg } ?: 0.0,
                     formalSets = formal.size,
+                    bestOneRmSet = bestSet?.toSetHighlight(),
+                    heaviestSet = heaviest?.toSetHighlight(),
                 )
             }
             .sortedWith(
@@ -162,14 +190,39 @@ object StatsCalculator {
                 compareByDescending<MuscleGroupCount> { it.sets }.thenBy { it.label },
             )
 
+        val assistanceCounts = formalSets
+            .groupingBy { set ->
+                val bodyPart = exercisesById[set.exerciseId]?.bodyPart?.takeIf { it.isNotBlank() }
+                if (bodyPart != null) ExerciseLabels.bodyPart(bodyPart) else UNKNOWN_MUSCLE
+            }
+            .eachCount()
+            .map { (label, count) -> MuscleGroupCount(label, count) }
+            .sortedWith(
+                compareByDescending<MuscleGroupCount> { it.sets }.thenBy { it.label },
+            )
+
+        val totalVolume = formalSets.sumOf { it.weightKg * it.reps }
+        val trainingDays = setsInRange.map { it.date }.distinct().toSet()
+        val trainingDurationMillis = sessions
+            .filter { it.date in trainingDays }
+            .sumOf { (it.lastActivityAt - it.startedAt).coerceAtLeast(0L) }
         return PeriodAggregate(
-            totalVolume = formalSets.sumOf { it.weightKg * it.reps },
+            totalVolume = totalVolume,
             trainingDays = setsInRange.map { it.date }.distinct().size,
             formalSets = formalSets.size,
             completedFormalSets = formalSets.count { it.done },
             dailyVolumes = dailyVolumes,
             exercises = performance,
             muscleGroups = muscleCounts,
+            trainingDurationMillis = trainingDurationMillis,
+            dailyAverageVolume = if (range.days > 0) totalVolume / range.days else 0.0,
+            assistanceMuscleGroups = assistanceCounts,
         )
     }
 }
+
+private fun WorkoutSetEntity.toSetHighlight(): ExerciseSetHighlight = ExerciseSetHighlight(
+    weightKg = weightKg,
+    reps = reps,
+    date = LocalDate.ofEpochDay(date),
+)

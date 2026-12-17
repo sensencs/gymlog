@@ -15,14 +15,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
@@ -42,8 +45,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,8 +66,12 @@ import com.example.gymlog.data.DateRange
 import com.example.gymlog.data.ExercisePerformance
 import com.example.gymlog.data.MuscleGroupCount
 import com.example.gymlog.data.StatsCalculator
+import com.example.gymlog.data.StatsMuscleClassifier
+import com.example.gymlog.data.StatsMuscleRegion
 import com.example.gymlog.data.StatsPeriod
+import com.example.gymlog.data.local.ExerciseEntity
 import com.example.gymlog.ui.calendar.formatAmount
+import com.example.gymlog.ui.components.ExerciseThumbnail
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
 import java.util.Locale
@@ -65,145 +80,117 @@ import java.util.Locale
 fun StatsScreen(
     modifier: Modifier = Modifier,
     viewModel: StatsViewModel = viewModel(),
+    onOpenSettings: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showCustomDialog by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(key = "stats-title") {
-            Text(
-                text = stringResource(R.string.stats_title),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-
-        item(key = "stats-periods") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    StatsPeriod.entries.forEach { period ->
-                        PeriodChip(
-                            label = stringResource(periodLabelRes(period)),
-                            selected = uiState.period == period,
-                            onClick = {
-                                if (period == StatsPeriod.CUSTOM) {
-                                    showCustomDialog = true
-                                } else {
-                                    viewModel.selectPeriod(period)
-                                }
-                            },
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = viewModel::showPreviousPeriod) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                            contentDescription = stringResource(R.string.stats_previous_period),
-                        )
-                    }
-                    Text(
-                        text = formatRange(uiState.range),
-                        modifier = Modifier.weight(1f),
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    IconButton(onClick = viewModel::showNextPeriod) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = stringResource(R.string.stats_next_period),
-                        )
-                    }
-                }
-            }
-        }
-
-        item(key = "stats-volume") {
-            VolumeSummaryCard(
-                totalVolume = uiState.current.totalVolume,
-                previousVolume = uiState.previous.totalVolume,
-            )
-        }
-
-        item(key = "stats-metrics") {
+        item(key = "stats-header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                MetricCard(
-                    title = stringResource(R.string.stats_training_days),
-                    value = uiState.current.trainingDays.toString(),
-                    unit = stringResource(R.string.stats_unit_days),
-                    current = uiState.current.trainingDays.toDouble(),
-                    previous = uiState.previous.trainingDays.toDouble(),
+                Text(
+                    text = stringResource(R.string.stats_title),
                     modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
                 )
-                MetricCard(
-                    title = stringResource(R.string.stats_formal_sets),
-                    value = uiState.current.completedFormalSets.toString(),
-                    unit = stringResource(R.string.stats_unit_sets),
-                    current = uiState.current.completedFormalSets.toDouble(),
-                    previous = uiState.previous.completedFormalSets.toDouble(),
-                    modifier = Modifier.weight(1f),
-                )
+                IconButton(onClick = onOpenSettings) {
+                    Icon(
+                        imageVector = Icons.Filled.Settings,
+                        contentDescription = stringResource(R.string.tab_settings),
+                    )
+                }
             }
         }
 
-        item(key = "stats-trend-title") {
-            SectionHeader(
-                title = stringResource(R.string.stats_trend_title),
-                subtitle = stringResource(R.string.stats_trend_subtitle),
+        item(key = "stats-training-mode") {
+            StatsSegmentedToggle(
+                options = listOf(
+                    StatsTrainingMode.STRENGTH to stringResource(R.string.stats_mode_strength),
+                    StatsTrainingMode.BODYWEIGHT to stringResource(R.string.stats_mode_bodyweight),
+                ),
+                selected = uiState.trainingMode,
+                onSelect = viewModel::setTrainingMode,
             )
-        }
-        item(key = "stats-trend") {
-            VolumeChartCard(uiState.current.dailyVolumes)
         }
 
-        item(key = "stats-exercise-title") {
-            SectionHeader(
-                title = stringResource(R.string.stats_exercise_title),
-                subtitle = stringResource(R.string.stats_exercise_subtitle),
+        item(key = "stats-period-selector") {
+            StatsPeriodSelector(
+                uiState = uiState,
+                onSelectPeriod = { period ->
+                    if (period == StatsPeriod.CUSTOM) showCustomDialog = true
+                    else viewModel.selectPeriod(period)
+                },
+                onPrevious = viewModel::showPreviousPeriod,
+                onNext = viewModel::showNextPeriod,
             )
         }
-        if (uiState.current.exercises.isEmpty()) {
-            item(key = "stats-exercise-empty") {
-                EmptyHint(stringResource(R.string.stats_exercise_empty))
+
+        if (uiState.trainingMode == StatsTrainingMode.BODYWEIGHT) {
+            item(key = "stats-bodyweight-empty") {
+                BodyweightEmptyCard()
             }
         } else {
-            items(
-                items = uiState.current.exercises,
-                key = { stat -> "performance-${stat.exerciseId}" },
-            ) { stat ->
-                ExercisePerformanceCard(stat)
+            item(key = "stats-evaluation") {
+                TrainingEvaluationCard(uiState)
             }
-        }
-
-        item(key = "stats-muscle-title") {
-            SectionHeader(
-                title = stringResource(R.string.stats_muscle_title),
-                subtitle = stringResource(R.string.stats_muscle_subtitle),
-            )
-        }
-        if (uiState.current.muscleGroups.isEmpty()) {
-            item(key = "stats-muscle-empty") {
-                EmptyHint(stringResource(R.string.stats_muscle_empty))
+            item(key = "stats-metrics") {
+                StatsMetricsGrid(uiState)
             }
-        } else {
-            item(key = "stats-muscle-card") {
-                MuscleDistributionCard(uiState.current.muscleGroups)
+            item(key = "stats-trend") {
+                VolumeTrendCard(
+                    current = uiState.current,
+                    previous = uiState.previous,
+                    range = uiState.range,
+                )
+            }
+            item(key = "stats-muscle") {
+                MuscleDistributionCard(
+                    uiState = uiState,
+                    onFocusChange = viewModel::setMuscleFocus,
+                )
+            }
+            item(key = "stats-performance-header") {
+                SectionHeader(
+                    title = stringResource(R.string.stats_exercise_title),
+                    subtitle = stringResource(R.string.stats_exercise_subtitle_new),
+                )
+            }
+            item(key = "stats-performance-toggle") {
+                StatsSegmentedToggle(
+                    options = listOf(
+                        StatsPerformanceMetric.ONE_RM to stringResource(R.string.stats_performance_one_rm),
+                        StatsPerformanceMetric.MAX_WEIGHT to stringResource(R.string.stats_performance_max_weight),
+                    ),
+                    selected = uiState.performanceMetric,
+                    onSelect = viewModel::setPerformanceMetric,
+                )
+            }
+            if (uiState.current.exercises.isEmpty()) {
+                item(key = "stats-exercise-empty") {
+                    EmptyHint(stringResource(R.string.stats_exercise_empty))
+                }
+            } else {
+                val previousById = uiState.previous.exercises.associateBy { it.exerciseId }
+                val libraryById = uiState.libraryExercises.associateBy { it.id }
+                items(
+                    items = uiState.current.exercises,
+                    key = { stat -> "performance-${stat.exerciseId}" },
+                ) { stat ->
+                    ExercisePerformanceCard(
+                        stat = stat,
+                        previous = previousById[stat.exerciseId],
+                        libraryExercise = libraryById[stat.exerciseId],
+                        metric = uiState.performanceMetric,
+                    )
+                }
             }
         }
     }
@@ -221,11 +208,72 @@ fun StatsScreen(
     }
 }
 
+@Composable
+private fun StatsPeriodSelector(
+    uiState: StatsUiState,
+    onSelectPeriod: (StatsPeriod) -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            StatsPeriod.entries.forEach { period ->
+                PeriodChip(
+                    label = stringResource(periodLabelRes(period)),
+                    selected = uiState.period == period,
+                    onClick = { onSelectPeriod(period) },
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onPrevious) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = stringResource(R.string.stats_previous_period),
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = formatRange(uiState.range),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                )
+                if (uiState.period == StatsPeriod.RECENT) {
+                    Text(
+                        text = stringResource(R.string.stats_recent_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            IconButton(onClick = onNext) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = stringResource(R.string.stats_next_period),
+                )
+            }
+        }
+    }
+}
+
 private fun periodLabelRes(period: StatsPeriod): Int = when (period) {
     StatsPeriod.WEEK -> R.string.stats_period_week
     StatsPeriod.MONTH -> R.string.stats_period_month
     StatsPeriod.QUARTER -> R.string.stats_period_quarter
     StatsPeriod.YEAR -> R.string.stats_period_year
+    StatsPeriod.RECENT -> R.string.stats_period_recent
     StatsPeriod.CUSTOM -> R.string.stats_period_custom
 }
 
@@ -250,7 +298,7 @@ private fun PeriodChip(
             .clip(RoundedCornerShape(50))
             .background(background)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 15.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -259,6 +307,823 @@ private fun PeriodChip(
             color = contentColor,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
         )
+    }
+}
+
+@Composable
+private fun <T> StatsSegmentedToggle(
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        options.forEach { (value, label) ->
+            val active = value == selected
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(
+                        if (active) MaterialTheme.colorScheme.primary else Color.Transparent,
+                    )
+                    .clickable { onSelect(value) }
+                    .padding(vertical = 9.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (active) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BodyweightEmptyCard() {
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.stats_bodyweight_empty_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = stringResource(R.string.stats_bodyweight_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TrainingEvaluationCard(uiState: StatsUiState) {
+    val current = uiState.current
+    val previous = uiState.previous
+    val maxDaily = maxOf(current.dailyAverageVolume, previous.dailyAverageVolume, 1e-6)
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.stats_evaluation_title),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = uiState.insightTitle,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.stats_daily_average),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            text = formatAmount(current.dailyAverageVolume),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = "kg",
+                            modifier = Modifier.padding(bottom = 3.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = stringResource(R.string.stats_previous_daily_average),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.stats_weight_value,
+                            formatAmount(previous.dailyAverageVolume),
+                        ),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            ComparisonBar(
+                label = stringResource(R.string.stats_current_period),
+                value = current.dailyAverageVolume,
+                maxValue = maxDaily,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            ComparisonBar(
+                label = stringResource(R.string.stats_previous_period),
+                value = previous.dailyAverageVolume,
+                maxValue = maxDaily,
+                color = MaterialTheme.colorScheme.tertiary,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(R.string.stats_daily_average_change),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(6.dp))
+                ChangeNote(current.dailyAverageVolume, previous.dailyAverageVolume)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ComparisonBar(
+    label: String,
+    value: Double,
+    maxValue: Double,
+    color: Color,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.width(56.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(10.dp)
+                .clip(RoundedCornerShape(5.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+        ) {
+            if (value > 0.0 && maxValue > 0.0) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth((value / maxValue).toFloat().coerceIn(0.02f, 1f))
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(color),
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = formatAmount(value),
+            modifier = Modifier.width(58.dp),
+            textAlign = TextAlign.End,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun StatsMetricsGrid(uiState: StatsUiState) {
+    val current = uiState.current
+    val previous = uiState.previous
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            MetricCard(
+                title = stringResource(R.string.stats_metric_volume),
+                value = formatAmount(current.totalVolume),
+                unit = "kg",
+                current = current.totalVolume,
+                previous = previous.totalVolume,
+                modifier = Modifier.weight(1f),
+            )
+            MetricCard(
+                title = stringResource(R.string.stats_metric_sessions),
+                value = current.trainingDays.toString(),
+                unit = stringResource(R.string.stats_unit_days),
+                current = current.trainingDays.toDouble(),
+                previous = previous.trainingDays.toDouble(),
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            MetricCard(
+                title = stringResource(R.string.stats_metric_duration),
+                value = formatStatsDuration(current.trainingDurationMillis),
+                unit = "",
+                current = current.trainingDurationMillis.toDouble(),
+                previous = previous.trainingDurationMillis.toDouble(),
+                modifier = Modifier.weight(1f),
+            )
+            MetricCard(
+                title = stringResource(R.string.stats_metric_completed_sets),
+                value = current.completedFormalSets.toString(),
+                unit = stringResource(R.string.stats_unit_sets),
+                current = current.completedFormalSets.toDouble(),
+                previous = previous.completedFormalSets.toDouble(),
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MetricCard(
+    title: String,
+    value: String,
+    unit: String,
+    current: Double,
+    previous: Double,
+    modifier: Modifier = Modifier,
+) {
+    ElevatedCard(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(3.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (unit.isNotEmpty()) {
+                    Spacer(Modifier.width(2.dp))
+                    Text(
+                        text = unit,
+                        modifier = Modifier.padding(bottom = 3.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+            Spacer(Modifier.height(3.dp))
+            ChangeNote(current, previous)
+        }
+    }
+}
+
+@Composable
+private fun ChangeNote(current: Double, previous: Double) {
+    val change = StatsCalculator.percentChange(current, previous)
+    val text = when {
+        change == null && current == 0.0 -> stringResource(R.string.stats_no_change)
+        change == null -> stringResource(R.string.stats_previous_empty)
+        else -> stringResource(
+            R.string.stats_vs_previous,
+            String.format(Locale.US, "%+.1f%%", change),
+        )
+    }
+    val color = when {
+        change == null || change == 0.0 -> MaterialTheme.colorScheme.onSurfaceVariant
+        change > 0.0 -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.error
+    }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = color,
+    )
+}
+
+@Composable
+private fun VolumeTrendCard(
+    current: com.example.gymlog.data.PeriodAggregate,
+    previous: com.example.gymlog.data.PeriodAggregate,
+    range: DateRange,
+) {
+    val hasData = current.dailyVolumes.any { it.volume > 0.0 } ||
+        previous.dailyVolumes.any { it.volume > 0.0 }
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.stats_trend_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = stringResource(R.string.stats_trend_subtitle_new),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                ChangeNote(current.totalVolume, previous.totalVolume)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                MetricValue(
+                    label = stringResource(R.string.stats_current_period),
+                    value = stringResource(R.string.stats_weight_value, formatAmount(current.totalVolume)),
+                    modifier = Modifier.weight(1f),
+                )
+                MetricValue(
+                    label = stringResource(R.string.stats_previous_period),
+                    value = stringResource(R.string.stats_weight_value, formatAmount(previous.totalVolume)),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (!hasData) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(150.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.stats_trend_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                VolumeLineChart(
+                    current = current.dailyVolumes,
+                    previous = previous.dailyVolumes,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(180.dp),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LegendDot(
+                        color = MaterialTheme.colorScheme.primary,
+                        label = stringResource(R.string.stats_current_period),
+                    )
+                    Spacer(Modifier.width(16.dp))
+                    LegendDot(
+                        color = MaterialTheme.colorScheme.tertiary,
+                        label = stringResource(R.string.stats_previous_period),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = shortDate(range.start),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = shortDate(range.end),
+                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.End,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetricValue(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+@Composable
+private fun LegendDot(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(RoundedCornerShape(50))
+                .background(color),
+        )
+        Spacer(Modifier.width(5.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun VolumeLineChart(
+    current: List<DailyVolumePoint>,
+    previous: List<DailyVolumePoint>,
+    modifier: Modifier = Modifier,
+) {
+    val currentColor = MaterialTheme.colorScheme.primary
+    val previousColor = MaterialTheme.colorScheme.tertiary
+    val gridColor = MaterialTheme.colorScheme.outlineVariant
+    val maxVolume = maxOf(
+        current.maxOfOrNull { it.volume } ?: 0.0,
+        previous.maxOfOrNull { it.volume } ?: 0.0,
+        1e-6,
+    )
+    Canvas(modifier = modifier) {
+        val top = 6.dp.toPx()
+        val bottom = size.height - 4.dp.toPx()
+        val usable = (bottom - top).coerceAtLeast(1f)
+        repeat(4) { index ->
+            val y = top + usable * index / 3f
+            drawLine(
+                color = gridColor.copy(alpha = if (index == 3) 0.75f else 0.35f),
+                start = Offset(0f, y),
+                end = Offset(size.width, y),
+                strokeWidth = 1.dp.toPx(),
+            )
+        }
+        drawVolumeSeries(
+            points = previous,
+            maxVolume = maxVolume,
+            color = previousColor.copy(alpha = 0.85f),
+            dashed = true,
+            top = top,
+            bottom = bottom,
+        )
+        drawVolumeSeries(
+            points = current,
+            maxVolume = maxVolume,
+            color = currentColor,
+            dashed = false,
+            top = top,
+            bottom = bottom,
+        )
+    }
+}
+
+private fun DrawScope.drawVolumeSeries(
+    points: List<DailyVolumePoint>,
+    maxVolume: Double,
+    color: Color,
+    dashed: Boolean,
+    top: Float,
+    bottom: Float,
+) {
+    if (points.isEmpty()) return
+    val usable = (bottom - top).coerceAtLeast(1f)
+    fun pointX(index: Int): Float =
+        if (points.size == 1) size.width / 2f else index * size.width / (points.size - 1)
+    fun pointY(volume: Double): Float =
+        bottom - (volume / maxVolume).toFloat().coerceIn(0f, 1f) * usable
+
+    if (points.size == 1) {
+        drawCircle(
+            color = color,
+            radius = 3.5.dp.toPx(),
+            center = Offset(pointX(0), pointY(points[0].volume)),
+        )
+        return
+    }
+    val path = Path()
+    points.forEachIndexed { index, point ->
+        val x = pointX(index)
+        val y = pointY(point.volume)
+        if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    drawPath(
+        path = path,
+        color = color,
+        style = Stroke(
+            width = 2.6.dp.toPx(),
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+            pathEffect = if (dashed) PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f) else null,
+        ),
+    )
+    if (!dashed) {
+        points.forEachIndexed { index, point ->
+            if (point.volume > 0.0) {
+                drawCircle(
+                    color = color,
+                    radius = 2.4.dp.toPx(),
+                    center = Offset(pointX(index), pointY(point.volume)),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MuscleDistributionCard(
+    uiState: StatsUiState,
+    onFocusChange: (StatsMuscleFocus) -> Unit,
+) {
+    val groups = if (uiState.muscleFocus == StatsMuscleFocus.PRIMARY) {
+        uiState.current.muscleGroups
+    } else {
+        uiState.current.assistanceMuscleGroups
+    }
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.stats_muscle_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            StatsSegmentedToggle(
+                options = listOf(
+                    StatsMuscleFocus.PRIMARY to stringResource(R.string.stats_muscle_primary),
+                    StatsMuscleFocus.ASSISTANCE to stringResource(R.string.stats_muscle_assistance),
+                ),
+                selected = uiState.muscleFocus,
+                onSelect = onFocusChange,
+            )
+            if (groups.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.stats_muscle_empty),
+                    modifier = Modifier.padding(vertical = 16.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            } else {
+                MuscleBodyDiagram(
+                    groups = groups,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(170.dp),
+                )
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = stringResource(R.string.stats_body_front),
+                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(R.string.stats_body_back),
+                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                val (large, small) = StatsMuscleClassifier.splitLargeSmall(groups)
+                MuscleGroupBars(
+                    title = stringResource(R.string.stats_muscle_large),
+                    groups = large,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                MuscleGroupBars(
+                    title = stringResource(R.string.stats_muscle_small),
+                    groups = small,
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MuscleGroupBars(
+    title: String,
+    groups: List<MuscleGroupCount>,
+    color: Color,
+) {
+    if (groups.isEmpty()) return
+    val maxSets = groups.maxOf { it.sets }.coerceAtLeast(1)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold,
+        )
+        groups.forEach { group ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = group.label,
+                    modifier = Modifier.width(82.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(10.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth((group.sets.toFloat() / maxSets).coerceIn(0.03f, 1f))
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(color),
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = stringResource(R.string.stats_sets_value, group.sets),
+                    modifier = Modifier.width(48.dp),
+                    textAlign = TextAlign.End,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MuscleBodyDiagram(
+    groups: List<MuscleGroupCount>,
+    modifier: Modifier = Modifier,
+) {
+    val regionSets = groups
+        .mapNotNull { group ->
+            StatsMuscleClassifier.regionFor(group.label)?.let { region -> region to group.sets }
+        }
+        .groupBy({ it.first }, { it.second })
+        .mapValues { (_, values) -> values.sum() }
+    val maxSets = regionSets.values.maxOrNull()?.coerceAtLeast(1) ?: 1
+    val baseColor = MaterialTheme.colorScheme.surfaceVariant
+    val accent = MaterialTheme.colorScheme.primary
+
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        fun colorFor(region: StatsMuscleRegion): Color {
+            val value = regionSets[region] ?: 0
+            if (value <= 0) return baseColor
+            val fraction = (value.toFloat() / maxSets).coerceIn(0f, 1f)
+            return accent.copy(alpha = 0.35f + 0.65f * fraction)
+        }
+        fun figure(cx: Float, back: Boolean) {
+            val torsoW = w * 0.15f
+            val armW = w * 0.032f
+            val thighW = w * 0.05f
+            val calfW = w * 0.038f
+            val corner = CornerRadius(torsoW * 0.14f, torsoW * 0.14f)
+            drawCircle(color = baseColor, radius = h * 0.055f, center = Offset(cx, h * 0.09f))
+            if (!back) {
+                drawRoundRect(
+                    color = colorFor(StatsMuscleRegion.CHEST),
+                    topLeft = Offset(cx - torsoW / 2f, h * 0.19f),
+                    size = Size(torsoW, h * 0.13f),
+                    cornerRadius = corner,
+                )
+                drawRoundRect(
+                    color = colorFor(StatsMuscleRegion.ABS),
+                    topLeft = Offset(cx - torsoW * 0.27f, h * 0.335f),
+                    size = Size(torsoW * 0.54f, h * 0.17f),
+                    cornerRadius = CornerRadius(torsoW * 0.08f, torsoW * 0.08f),
+                )
+            } else {
+                drawRoundRect(
+                    color = colorFor(StatsMuscleRegion.BACK),
+                    topLeft = Offset(cx - torsoW * 0.48f, h * 0.195f),
+                    size = Size(torsoW * 0.96f, h * 0.25f),
+                    cornerRadius = corner,
+                )
+                drawRoundRect(
+                    color = colorFor(StatsMuscleRegion.GLUTES),
+                    topLeft = Offset(cx - torsoW * 0.40f, h * 0.46f),
+                    size = Size(torsoW * 0.36f, h * 0.095f),
+                    cornerRadius = corner,
+                )
+                drawRoundRect(
+                    color = colorFor(StatsMuscleRegion.GLUTES),
+                    topLeft = Offset(cx + torsoW * 0.04f, h * 0.46f),
+                    size = Size(torsoW * 0.36f, h * 0.095f),
+                    cornerRadius = corner,
+                )
+            }
+            val shoulderColor = colorFor(StatsMuscleRegion.SHOULDERS)
+            drawRoundRect(
+                color = shoulderColor,
+                topLeft = Offset(cx - torsoW * 0.76f, h * 0.20f),
+                size = Size(torsoW * 0.30f, h * 0.065f),
+                cornerRadius = corner,
+            )
+            drawRoundRect(
+                color = shoulderColor,
+                topLeft = Offset(cx + torsoW * 0.46f, h * 0.20f),
+                size = Size(torsoW * 0.30f, h * 0.065f),
+                cornerRadius = corner,
+            )
+            val armColor = colorFor(StatsMuscleRegion.ARMS)
+            drawRoundRect(
+                color = armColor,
+                topLeft = Offset(cx - torsoW * 0.50f - armW * 1.2f, h * 0.235f),
+                size = Size(armW, h * 0.21f),
+                cornerRadius = CornerRadius(armW * 0.45f, armW * 0.45f),
+            )
+            drawRoundRect(
+                color = armColor,
+                topLeft = Offset(cx + torsoW * 0.50f + armW * 0.2f, h * 0.235f),
+                size = Size(armW, h * 0.21f),
+                cornerRadius = CornerRadius(armW * 0.45f, armW * 0.45f),
+            )
+            val thighColor = colorFor(StatsMuscleRegion.THIGHS)
+            val leftThigh = cx - torsoW * 0.42f - thighW
+            val rightThigh = cx + torsoW * 0.42f
+            drawRoundRect(
+                color = thighColor,
+                topLeft = Offset(leftThigh, h * 0.56f),
+                size = Size(thighW, h * 0.22f),
+                cornerRadius = CornerRadius(thighW * 0.38f, thighW * 0.38f),
+            )
+            drawRoundRect(
+                color = thighColor,
+                topLeft = Offset(rightThigh, h * 0.56f),
+                size = Size(thighW, h * 0.22f),
+                cornerRadius = CornerRadius(thighW * 0.38f, thighW * 0.38f),
+            )
+            val calfColor = colorFor(StatsMuscleRegion.CALVES)
+            drawRoundRect(
+                color = calfColor,
+                topLeft = Offset(leftThigh + (thighW - calfW) / 2f, h * 0.80f),
+                size = Size(calfW, h * 0.16f),
+                cornerRadius = CornerRadius(calfW * 0.4f, calfW * 0.4f),
+            )
+            drawRoundRect(
+                color = calfColor,
+                topLeft = Offset(rightThigh + (thighW - calfW) / 2f, h * 0.80f),
+                size = Size(calfW, h * 0.16f),
+                cornerRadius = CornerRadius(calfW * 0.4f, calfW * 0.4f),
+            )
+        }
+        figure(w * 0.28f, back = false)
+        figure(w * 0.72f, back = true)
     }
 }
 
@@ -295,314 +1160,104 @@ private fun EmptyHint(text: String) {
 }
 
 @Composable
-private fun ChangeNote(current: Double, previous: Double) {
-    val change = StatsCalculator.percentChange(current, previous)
-    val text = when {
-        change == null && current == 0.0 -> stringResource(R.string.stats_no_change)
-        change == null -> stringResource(R.string.stats_previous_empty)
-        else -> stringResource(
-            R.string.stats_vs_previous,
-            String.format(Locale.US, "%+.1f%%", change),
-        )
-    }
-    val color = when {
-        change == null || change == 0.0 -> MaterialTheme.colorScheme.onSurfaceVariant
-        change > 0.0 -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.error
-    }
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelSmall,
-        color = color,
-    )
-}
-
-@Composable
-private fun VolumeSummaryCard(totalVolume: Double, previousVolume: Double) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.stats_total_volume),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(4.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    text = formatAmount(totalVolume),
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = "kg",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(bottom = 2.dp),
-                )
-            }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.stats_volume_formal_only),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(2.dp))
-            ChangeNote(totalVolume, previousVolume)
-        }
-    }
-}
-
-@Composable
-private fun MetricCard(
-    title: String,
-    value: String,
-    unit: String,
-    current: Double,
-    previous: Double,
-    modifier: Modifier = Modifier,
+private fun ExercisePerformanceCard(
+    stat: ExercisePerformance,
+    previous: ExercisePerformance?,
+    libraryExercise: ExerciseEntity?,
+    metric: StatsPerformanceMetric,
 ) {
-    ElevatedCard(modifier = modifier) {
-        Column(
+    val primaryValue = if (metric == StatsPerformanceMetric.ONE_RM) {
+        stat.estimatedOneRm
+    } else {
+        stat.maxWeightKg
+    }
+    val previousValue = previous?.let {
+        if (metric == StatsPerformanceMetric.ONE_RM) it.estimatedOneRm else it.maxWeightKg
+    } ?: 0.0
+    val bestSet = if (metric == StatsPerformanceMetric.ONE_RM) {
+        stat.bestOneRmSet
+    } else {
+        stat.heaviestSet
+    }
+    val metricLabel = if (metric == StatsPerformanceMetric.ONE_RM) {
+        stringResource(R.string.stats_estimated_one_rm)
+    } else {
+        stringResource(R.string.stats_max_weight)
+    }
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(2.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.width(2.dp))
-                Text(
-                    text = unit,
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(bottom = 3.dp),
-                )
-            }
-            Spacer(Modifier.height(2.dp))
-            ChangeNote(current, previous)
-        }
-    }
-}
-
-@Composable
-private fun VolumeChartCard(points: List<DailyVolumePoint>) {
-    val maxVolume = points.maxOfOrNull { it.volume } ?: 0.0
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-        ) {
-            if (points.isEmpty() || maxVolume <= 0.0) {
+            if (libraryExercise != null) {
+                ExerciseThumbnail(exercise = libraryExercise, size = 58.dp)
+            } else {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(160.dp),
+                        .size(58.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = stringResource(R.string.stats_trend_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            } else {
-                VolumeBarChart(
-                    points = points,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(160.dp),
-                )
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = shortDate(points.first().date),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = stringResource(R.string.stats_peak, formatAmount(maxVolume)),
-                        modifier = Modifier.weight(1f),
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = shortDate(points.last().date),
-                        style = MaterialTheme.typography.labelSmall,
+                        text = "?",
+                        style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun VolumeBarChart(
-    points: List<DailyVolumePoint>,
-    modifier: Modifier = Modifier,
-) {
-    val barColor = MaterialTheme.colorScheme.primary
-    val baselineColor = MaterialTheme.colorScheme.outlineVariant
-    val maxVolume = points.maxOfOrNull { it.volume } ?: 0.0
-
-    Canvas(modifier = modifier) {
-        if (points.isEmpty() || maxVolume <= 0.0) return@Canvas
-        val bottom = size.height
-        val topPadding = 4.dp.toPx()
-        val usableHeight = (size.height - topPadding).coerceAtLeast(1f)
-        val slotWidth = size.width / points.size
-        val barWidth = (slotWidth * 0.62f).coerceAtLeast(0.8.dp.toPx())
-
-        drawLine(
-            color = baselineColor,
-            start = Offset(0f, bottom),
-            end = Offset(size.width, bottom),
-            strokeWidth = 1.dp.toPx(),
-        )
-
-        points.forEachIndexed { index, point ->
-            if (point.volume > 0.0) {
-                val fraction = (point.volume / maxVolume).toFloat().coerceIn(0f, 1f)
-                val barHeight = (usableHeight * fraction).coerceAtLeast(2.dp.toPx())
-                val left = index * slotWidth + (slotWidth - barWidth) / 2f
-                drawRoundRect(
-                    color = barColor,
-                    topLeft = Offset(left, bottom - barHeight),
-                    size = Size(barWidth, barHeight),
-                    cornerRadius = CornerRadius((barWidth / 2f).coerceAtMost(4.dp.toPx())),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ExercisePerformanceCard(stat: ExercisePerformance) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stat.name,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.stats_formal_sets_count, stat.formalSets),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                MetricValue(
-                    label = stringResource(R.string.stats_estimated_one_rm),
-                    value = stringResource(R.string.stats_weight_value, formatAmount(stat.estimatedOneRm)),
-                    modifier = Modifier.weight(1f),
-                )
-                MetricValue(
-                    label = stringResource(R.string.stats_max_weight),
-                    value = stringResource(R.string.stats_weight_value, formatAmount(stat.maxWeightKg)),
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun MetricValue(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier = modifier) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-        )
-    }
-}
-
-@Composable
-private fun MuscleDistributionCard(groups: List<MuscleGroupCount>) {
-    val maxSets = groups.maxOfOrNull { it.sets }?.coerceAtLeast(1) ?: 1
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            groups.forEach { group ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
                     Text(
-                        text = group.label,
-                        modifier = Modifier.width(84.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        text = metricLabel,
+                        modifier = Modifier.padding(bottom = 3.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(12.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(
-                                    (group.sets.toFloat() / maxSets).coerceIn(0.02f, 1f),
-                                )
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(MaterialTheme.colorScheme.primary),
-                        )
-                    }
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(6.dp))
                     Text(
-                        text = stringResource(R.string.stats_sets_value, group.sets),
-                        modifier = Modifier.width(44.dp),
-                        textAlign = TextAlign.End,
-                        style = MaterialTheme.typography.labelMedium,
+                        text = stringResource(
+                            R.string.stats_weight_value,
+                            formatAmount(primaryValue),
+                        ),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
                     )
+                }
+                Spacer(Modifier.height(2.dp))
+                if (bestSet != null) {
+                    Text(
+                        text = stringResource(
+                            R.string.stats_best_set_detail,
+                            formatAmount(bestSet.weightKg),
+                            bestSet.reps,
+                            "${bestSet.date.monthValue}/${bestSet.date.dayOfMonth}",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.stats_best_set_none),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (previousValue > 0.0) {
+                    Spacer(Modifier.height(2.dp))
+                    ChangeNote(primaryValue, previousValue)
                 }
             }
         }
@@ -642,6 +1297,7 @@ private fun CustomRangeDialog(
                     label = { Text(stringResource(R.string.stats_start_date)) },
                     singleLine = true,
                     isError = showError && startInvalid,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                 )
                 OutlinedTextField(
                     value = endText,
@@ -650,6 +1306,7 @@ private fun CustomRangeDialog(
                     label = { Text(stringResource(R.string.stats_end_date)) },
                     singleLine = true,
                     isError = showError && endInvalid,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                 )
                 if (showError && (startInvalid || endInvalid)) {
                     Text(
@@ -699,3 +1356,10 @@ private fun formatRange(range: DateRange): String {
 }
 
 private fun shortDate(date: LocalDate): String = "${date.monthValue}/${date.dayOfMonth}"
+
+private fun formatStatsDuration(durationMillis: Long): String {
+    val totalSeconds = durationMillis.coerceAtLeast(0L) / 1000L
+    if (totalSeconds < 60L) return "${totalSeconds}秒"
+    val minutes = totalSeconds / 60L
+    return if (minutes >= 60L) "${minutes / 60L}时${minutes % 60L}分" else "${minutes}分"
+}

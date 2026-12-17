@@ -3,6 +3,7 @@ package com.example.gymlog.data
 import com.example.gymlog.data.local.ExerciseEntity
 import com.example.gymlog.data.local.SetType
 import com.example.gymlog.data.local.WorkoutSetEntity
+import com.example.gymlog.data.local.WorkoutSessionEntity
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -110,6 +111,54 @@ class StatsCalculatorTest {
         assertEquals(-50.0, StatsCalculator.percentChange(50.0, 100.0)!!, 0.0001)
         assertNull(StatsCalculator.percentChange(50.0, 0.0))
         assertNull(StatsCalculator.percentChange(0.0, 0.0))
+    }
+
+    @Test
+    fun recentRangeIsRollingThirtyDaysWithAdjacentPreviousRange() {
+        val today = LocalDate.of(2026, 12, 17)
+        val range = StatsCalculator.rangeFor(StatsPeriod.RECENT, today)
+        assertEquals(DateRange(LocalDate.of(2026, 11, 18), LocalDate.of(2026, 12, 17)), range)
+        assertEquals(30, range.days)
+        assertEquals(
+            DateRange(LocalDate.of(2026, 10, 19), LocalDate.of(2026, 11, 17)),
+            StatsCalculator.previousRange(StatsPeriod.RECENT, range),
+        )
+    }
+
+    @Test
+    fun aggregatesDurationDailyAverageSetHighlightsAndAssistanceGroups() {
+        val date = LocalDate.of(2026, 12, 17)
+        val epochDay = date.toEpochDay()
+        val exercises = listOf(
+            ExerciseEntity(
+                id = 1L, name = "bench press", bodyPart = "chest",
+                equipment = "barbell", target = "pectorals",
+            ),
+        )
+        val records = listOf(
+            workoutSet(1, epochDay, 1L, "bench press", SetType.DEFAULT, 100.0, 5),
+            workoutSet(2, epochDay, 1L, "bench press", SetType.DEFAULT, 90.0, 10),
+        )
+        val range = DateRange(LocalDate.of(2026, 12, 14), LocalDate.of(2026, 12, 20))
+        val duration = 45 * 60 * 1000L
+        val aggregate = StatsCalculator.calculate(
+            records = records,
+            exercises = exercises,
+            range = range,
+            sessions = listOf(
+                WorkoutSessionEntity(epochDay, 1_000L, 1_000L + duration),
+                WorkoutSessionEntity(LocalDate.of(2026, 12, 20).toEpochDay(), 0L, 999_999L),
+            ),
+        )
+        assertEquals(duration, aggregate.trainingDurationMillis)
+        assertEquals((100.0 * 5 + 90.0 * 10) / 7.0, aggregate.dailyAverageVolume, 0.001)
+        val bench = aggregate.exercises.single()
+        assertEquals(90.0, bench.bestOneRmSet?.weightKg ?: 0.0, 0.001)
+        assertEquals(10, bench.bestOneRmSet?.reps)
+        assertEquals(100.0, bench.heaviestSet?.weightKg ?: 0.0, 0.001)
+        assertEquals(LocalDate.of(2026, 12, 17), bench.bestOneRmSet?.date)
+        assertEquals(2, aggregate.assistanceMuscleGroups.first { it.label == "胸部" }.sets)
+        assertEquals(2, aggregate.muscleGroups.first { it.label == "胸肌" }.sets)
     }
 
     private fun workoutSet(
