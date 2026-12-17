@@ -36,7 +36,11 @@ data class ExerciseGroup(
     val recordType: ExerciseRecordType = ExerciseRecordType.WEIGHT_REPS,
     val actionOrder: Int = Int.MAX_VALUE,
     val formalVolume: Double = 0.0,
-)
+) {
+    val doneSetCount: Int get() = sets.count { it.done }
+
+    val isCompleted: Boolean get() = sets.isNotEmpty() && doneSetCount == sets.size
+}
 
 /** 日历格摘要：有记录的日期优先显示当天标题，否则显示去重后的动作名摘要。 */
 internal fun summarizeCalendarDays(
@@ -82,7 +86,10 @@ data class CalendarDayAction(
     val targetSets: Int = 1,
     val canMoveUp: Boolean = false,
     val canMoveDown: Boolean = false,
-)
+) {
+    /** 动作完成状态完全由组完成推导；有实际组且全部组 done 才算完成。 */
+    val isCompleted: Boolean get() = actualSets > 0 && actualDone == actualSets
+}
 
 data class CalendarUiState(
     val visibleMonth: YearMonth = YearMonth.now(),
@@ -577,12 +584,6 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     fun deleteRestDay(date: LocalDate) {
         viewModelScope.launch(Dispatchers.IO) {
             trainingPlanRepository.deleteRestDay(date)
-        }
-    }
-
-    fun togglePlanEntryCompleted(entry: PlanEntryEntity) {
-        viewModelScope.launch(Dispatchers.IO) {
-            trainingPlanRepository.togglePlanEntryCompleted(entry.id, !entry.completed)
         }
     }
 

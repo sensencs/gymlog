@@ -108,9 +108,6 @@ interface TrainingPlanDao {
     @Query("DELETE FROM plan_days WHERE date >= :fromDate")
     suspend fun deleteDaysFrom(fromDate: Long)
 
-    @Query("UPDATE plan_entries SET completed = :completed WHERE id = :id")
-    suspend fun updateCompleted(id: Long, completed: Boolean)
-
     @Query("DELETE FROM training_plans WHERE id = :planId")
     suspend fun deletePlan(planId: Long)
 

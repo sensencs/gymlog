@@ -267,9 +267,6 @@ fun CalendarScreen(
                                     onFill = {
                                         viewModel.fillPlanEntries(selectedDate, listOf(entry))
                                     },
-                                    onToggleCompleted = {
-                                        viewModel.togglePlanEntryCompleted(entry)
-                                    },
                                     onPreviewMedia = { exercise ->
                                         previewMediaReplaceGroup = null
                                         previewMediaExercise = exercise
@@ -337,9 +334,6 @@ fun CalendarScreen(
                                     onDeleteSet = { set, index -> pendingDeleteSet = set to index },
                                     onReplacePlanAction = action.planEntry?.let { entry ->
                                         { replacingPlanEntry = entry }
-                                    },
-                                    onTogglePlanCompleted = action.planEntry?.let { entry ->
-                                        { viewModel.togglePlanEntryCompleted(entry) }
                                     },
                                 )
                             }
@@ -1067,9 +1061,10 @@ private fun ExerciseCard(
     onEditRpe: (WorkoutSetEntity, Int) -> Unit,
     onDeleteSet: (WorkoutSetEntity, Int) -> Unit,
     onReplacePlanAction: (() -> Unit)? = null,
-    onTogglePlanCompleted: (() -> Unit)? = null,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val doneSetCount = group.doneSetCount
+    val groupCompleted = group.isCompleted
 
     ElevatedCard(
         modifier = Modifier
@@ -1203,6 +1198,25 @@ private fun ExerciseCard(
                 }
             }
 
+            Text(
+                text = if (groupCompleted) {
+                    stringResource(R.string.action_completed)
+                } else {
+                    stringResource(
+                        R.string.action_completion_progress,
+                        doneSetCount,
+                        group.sets.size,
+                    )
+                },
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (groupCompleted) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+
             if (plannedAction?.planEntry != null) {
                 Row(
                     modifier = Modifier
@@ -1234,28 +1248,6 @@ private fun ExerciseCard(
                             Text(
                                 text = stringResource(R.string.plan_change_action),
                                 style = MaterialTheme.typography.labelSmall,
-                            )
-                        }
-                    }
-                    if (onTogglePlanCompleted != null) {
-                        TextButton(
-                            onClick = onTogglePlanCompleted,
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    if (plannedAction.planEntry.completed) {
-                                        R.string.plan_marked_done
-                                    } else {
-                                        R.string.plan_mark_done
-                                    },
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (plannedAction.planEntry.completed) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
                             )
                         }
                     }

@@ -292,11 +292,6 @@ class TrainingPlanRepository(private val database: GymLogDatabase) {
         }
     }
 
-    suspend fun togglePlanEntryCompleted(entryId: Long, completed: Boolean) =
-        withContext(Dispatchers.IO) {
-            planDao.updateCompleted(entryId, completed)
-        }
-
     /**
      * 把计划条目转成实际组记录。已存在同一动作实际记录时跳过，避免重复点击产生重复组；
      * 动作名不存在于本地动作库时自动创建自定义动作。

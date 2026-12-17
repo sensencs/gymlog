@@ -266,7 +266,6 @@ fun DayPlanHeader(
 fun PlannedActionCard(
     action: CalendarDayAction,
     onFill: () -> Unit,
-    onToggleCompleted: () -> Unit,
     onPreviewMedia: (ExerciseEntity) -> Unit,
     onReplaceAction: () -> Unit,
     modifier: Modifier = Modifier,
@@ -280,7 +279,6 @@ fun PlannedActionCard(
         PlanEntryRow(
             action = action,
             onFill = onFill,
-            onToggleCompleted = onToggleCompleted,
             onPreviewMedia = onPreviewMedia,
             onReplaceAction = onReplaceAction,
             modifier = Modifier.padding(16.dp),
@@ -292,7 +290,6 @@ fun PlannedActionCard(
 private fun PlanEntryRow(
     action: CalendarDayAction,
     onFill: () -> Unit,
-    onToggleCompleted: () -> Unit,
     onPreviewMedia: (ExerciseEntity) -> Unit,
     onReplaceAction: () -> Unit,
     modifier: Modifier = Modifier,
@@ -317,22 +314,23 @@ private fun PlanEntryRow(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
             )
-            TextButton(
-                onClick = onToggleCompleted,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-            ) {
-                Text(
-                    text = stringResource(
-                        if (entry.completed) R.string.plan_marked_done else R.string.plan_mark_done,
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (entry.completed) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-            }
+            Text(
+                text = when {
+                    actualSets == 0 -> stringResource(R.string.action_not_started)
+                    action.isCompleted -> stringResource(R.string.action_completed)
+                    else -> stringResource(
+                        R.string.action_completion_progress,
+                        actualDone,
+                        actualSets,
+                    )
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = if (action.isCompleted) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
         }
         Row(
             modifier = Modifier.fillMaxWidth(),

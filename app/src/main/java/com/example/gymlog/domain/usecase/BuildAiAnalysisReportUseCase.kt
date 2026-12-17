@@ -8,6 +8,7 @@ import com.example.gymlog.data.local.PlanDayEntity
 import com.example.gymlog.data.local.SetType
 import com.example.gymlog.data.local.WorkoutSetEntity
 import com.example.gymlog.data.local.shownName
+import com.example.gymlog.data.plan.PlanTextParsing
 import com.example.gymlog.domain.model.UserProfile
 import com.example.gymlog.domain.repository.UserProfileRepository
 import java.math.BigDecimal
@@ -100,10 +101,13 @@ internal fun buildAiAnalysisReportText(
                 val target = planEntryTarget(entry)
                 val weight = entry.targetWeightText?.takeIf { it.isNotBlank() }
                     ?: entry.targetWeightKg?.let { "${number(it)} kg" }
+                val actualSets = actualSetsForPlanEntry(entry, records, actionNames)
+                val completedBySets = actualSets.isNotEmpty() && actualSets.all { it.done }
                 out.appendLine(
                     "- $date | ${entry.exerciseName} | 目标 $target" +
                         (weight?.let { " | 重量 $it" } ?: "") +
-                        " | 计划状态=${if (entry.completed) "已完成" else "未完成"}" +
+                        " | 计划状态=${if (completedBySets) "已完成" else "未完成"}" +
+                        "（实际 ${actualSets.count { it.done }}/${actualSets.size} 组）" +
                         (entry.notes?.takeIf { it.isNotBlank() }?.let { " | 备注=$it" } ?: ""),
                 )
             }
@@ -127,7 +131,10 @@ internal fun buildAiAnalysisReportText(
         out.appendLine("## 四、完成率")
         val doneSets = records.count { it.done }
         out.appendLine("实际组完成率：${percent(doneSets, records.size)}（$doneSets/${records.size} 组）")
-        val donePlan = planEntries.count { it.completed }
+        val donePlan = planEntries.count { entry ->
+            val actualSets = actualSetsForPlanEntry(entry, records, actionNames)
+            actualSets.isNotEmpty() && actualSets.all { it.done }
+        }
         out.appendLine("计划动作完成率：${percent(donePlan, planEntries.size)}（$donePlan/${planEntries.size} 个动作）")
         out.appendLine()
         out.appendLine("## 五、容量统计")
@@ -157,6 +164,19 @@ private fun planEntryTarget(entry: PlanEntryEntity): String =
         entry.targetDurationSeconds?.let { append(" $it 秒") }
         entry.targetDistanceMeters?.let { append(" $it 米") }
     }.ifBlank { "按计划" }
+
+private fun actualSetsForPlanEntry(
+    entry: PlanEntryEntity,
+    records: List<WorkoutSetEntity>,
+    actionNames: Map<Long, String>,
+): List<WorkoutSetEntity> {
+    val entryName = PlanTextParsing.normalizeName(entry.exerciseName)
+    return records.filter { set ->
+        if (set.date != entry.workoutDate) return@filter false
+        if (entry.exerciseId != null && set.exerciseId == entry.exerciseId) return@filter true
+        PlanTextParsing.normalizeName(actionNames[set.exerciseId] ?: set.exerciseName) == entryName
+    }
+}
 
 private fun number(value: Double): String =
     BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
