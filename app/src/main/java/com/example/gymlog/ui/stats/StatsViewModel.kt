@@ -9,6 +9,9 @@ import com.example.gymlog.data.GymLogSettings
 import com.example.gymlog.data.PeriodAggregate
 import com.example.gymlog.data.StatsCalculator
 import com.example.gymlog.data.StatsInsightBuilder
+import com.example.gymlog.data.MuscleGroupCount
+import com.example.gymlog.data.StatsMuscleClassifier
+import com.example.gymlog.data.StatsMuscleRegion
 import com.example.gymlog.data.StatsPeriod
 import com.example.gymlog.data.matchesExerciseTokens
 import com.example.gymlog.data.tokenizeExerciseQuery
@@ -69,14 +72,18 @@ data class StatsWeightUiState(
     val rangeChangeKg: Double? = null,
 )
 
+data class MuscleSelectionUi(
+    val region: StatsMuscleRegion,
+    val name: String,
+    val sets: Int,
+    val volumeKg: Double,
+    val exerciseNames: List<String>,
+    val fromPrimary: Boolean,
+)
+
 enum class StatsMuscleFocus {
     PRIMARY,
     ASSISTANCE,
-}
-
-enum class StatsMuscleSide {
-    FRONT,
-    BACK,
 }
 
 enum class StatsPerformanceMetric {
@@ -99,7 +106,6 @@ data class StatsUiState(
     val insightTitle: String = "",
     val trainingMode: StatsTrainingMode = StatsTrainingMode.STRENGTH,
     val muscleFocus: StatsMuscleFocus = StatsMuscleFocus.PRIMARY,
-    val muscleSide: StatsMuscleSide = StatsMuscleSide.FRONT,
     val performanceMetric: StatsPerformanceMetric = StatsPerformanceMetric.ONE_RM,
     val focusExercises: List<FocusExerciseUi> = emptyList(),
     val focusSearchQuery: String = "",
@@ -107,6 +113,8 @@ data class StatsUiState(
     val diet: StatsDietUiState = StatsDietUiState(),
     val dietTrendMetric: DietTrendMetric = DietTrendMetric.CALORIES,
     val weight: StatsWeightUiState = StatsWeightUiState(),
+    val selectedMuscleRegion: StatsMuscleRegion? = null,
+    val selectedMuscle: MuscleSelectionUi? = null,
 )
 
 data class FocusExerciseUi(
@@ -135,7 +143,7 @@ private data class StatsPresentation(
     val focusIds: List<Long>,
     val diet: StatsDietUiState = StatsDietUiState(),
     val weight: StatsWeightUiState = StatsWeightUiState(),
-    val muscleSide: StatsMuscleSide = StatsMuscleSide.FRONT,
+    val selectedMuscleRegion: StatsMuscleRegion? = null,
 )
 
 class StatsViewModel(application: Application) : AndroidViewModel(application) {
@@ -156,7 +164,7 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
     private val customRangeFlow = MutableStateFlow<DateRange?>(null)
     private val trainingModeFlow = MutableStateFlow(StatsTrainingMode.STRENGTH)
     private val muscleFocusFlow = MutableStateFlow(StatsMuscleFocus.PRIMARY)
-    private val muscleSideFlow = MutableStateFlow(StatsMuscleSide.FRONT)
+    private val selectedMuscleRegionFlow = MutableStateFlow<StatsMuscleRegion?>(null)
     private val performanceMetricFlow = MutableStateFlow(StatsPerformanceMetric.ONE_RM)
     private val focusSearchQueryFlow = MutableStateFlow("")
     private val dietTrendMetricFlow = MutableStateFlow(DietTrendMetric.CALORIES)
@@ -277,9 +285,13 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         basePresentationFlow,
         dietUiFlow,
         weightUiFlow,
-        muscleSideFlow,
-    ) { presentation, diet, weight, muscleSide ->
-        presentation.copy(diet = diet, weight = weight, muscleSide = muscleSide)
+        selectedMuscleRegionFlow,
+    ) { presentation, diet, weight, selectedMuscleRegion ->
+        presentation.copy(
+            diet = diet,
+            weight = weight,
+            selectedMuscleRegion = selectedMuscleRegion,
+        )
     }
 
     val uiState: StateFlow<StatsUiState> = combine(
@@ -327,7 +339,16 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
             diet = presentation.diet,
             dietTrendMetric = presentation.options.dietTrendMetric,
             weight = presentation.weight,
-            muscleSide = presentation.muscleSide,
+            selectedMuscleRegion = presentation.selectedMuscleRegion,
+            selectedMuscle = buildMuscleSelectionUi(
+                region = presentation.selectedMuscleRegion,
+                groups = if (presentation.options.muscleFocus == StatsMuscleFocus.PRIMARY) {
+                    current.muscleGroups
+                } else {
+                    current.assistanceMuscleGroups
+                },
+                primary = presentation.options.muscleFocus == StatsMuscleFocus.PRIMARY,
+            ),
         )
     }.stateIn(
         scope = viewModelScope,
@@ -358,8 +379,9 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         muscleFocusFlow.value = focus
     }
 
-    fun setMuscleSide(side: StatsMuscleSide) {
-        muscleSideFlow.value = side
+    fun selectMuscleRegion(region: StatsMuscleRegion?) {
+        val current = selectedMuscleRegionFlow.value
+        selectedMuscleRegionFlow.value = if (region != null && region == current) null else region
     }
 
     fun setPerformanceMetric(metric: StatsPerformanceMetric) {
@@ -502,4 +524,32 @@ internal fun buildStatsWeightUiState(
         latestDate = latest?.date ?: lastPoint?.date,
         rangeChangeKg = change,
     )
+}
+
+internal fun buildMuscleSelectionUi(
+    region: StatsMuscleRegion?,
+    groups: List<MuscleGroupCount>,
+    primary: Boolean,
+): MuscleSelectionUi? {
+    if (region == null) return null
+    val matched = groups.filter { StatsMuscleClassifier.regionFor(it.label) == region }
+    return MuscleSelectionUi(
+        region = region,
+        name = muscleRegionDisplayName(region),
+        sets = matched.sumOf { it.sets },
+        volumeKg = matched.sumOf { it.volumeKg },
+        exerciseNames = matched.flatMap { it.exerciseNames }.distinct(),
+        fromPrimary = primary,
+    )
+}
+
+internal fun muscleRegionDisplayName(region: StatsMuscleRegion): String = when (region) {
+    StatsMuscleRegion.CHEST -> "胸肌"
+    StatsMuscleRegion.BACK -> "背部"
+    StatsMuscleRegion.SHOULDERS -> "肩部"
+    StatsMuscleRegion.ARMS -> "手臂"
+    StatsMuscleRegion.ABS -> "核心"
+    StatsMuscleRegion.GLUTES -> "臀肌"
+    StatsMuscleRegion.THIGHS -> "大腿"
+    StatsMuscleRegion.CALVES -> "小腿"
 }

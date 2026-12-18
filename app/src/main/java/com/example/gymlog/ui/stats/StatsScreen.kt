@@ -37,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -184,7 +185,7 @@ fun StatsScreen(
                 MuscleDistributionCard(
                     uiState = uiState,
                     onFocusChange = viewModel::setMuscleFocus,
-                    onSideChange = viewModel::setMuscleSide,
+                    onRegionClick = viewModel::selectMuscleRegion,
                 )
             }
             item(key = "stats-performance-header") {
@@ -1548,7 +1549,7 @@ private fun DrawScope.drawVolumeSeries(
 private fun MuscleDistributionCard(
     uiState: StatsUiState,
     onFocusChange: (StatsMuscleFocus) -> Unit,
-    onSideChange: (StatsMuscleSide) -> Unit,
+    onRegionClick: (StatsMuscleRegion?) -> Unit,
 ) {
     val groups = if (uiState.muscleFocus == StatsMuscleFocus.PRIMARY) {
         uiState.current.muscleGroups
@@ -1582,14 +1583,6 @@ private fun MuscleDistributionCard(
                 selected = uiState.muscleFocus,
                 onSelect = onFocusChange,
             )
-            StatsSegmentedToggle(
-                options = listOf(
-                    StatsMuscleSide.FRONT to stringResource(R.string.stats_body_front),
-                    StatsMuscleSide.BACK to stringResource(R.string.stats_body_back),
-                ),
-                selected = uiState.muscleSide,
-                onSelect = onSideChange,
-            )
             if (!hasAnyMuscleData) {
                 Text(
                     text = stringResource(R.string.stats_muscle_empty),
@@ -1602,10 +1595,9 @@ private fun MuscleDistributionCard(
                 MuscleSvgHeatmap(
                     primaryGroups = uiState.current.muscleGroups,
                     assistanceGroups = uiState.current.assistanceMuscleGroups,
-                    side = uiState.muscleSide,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(340.dp),
+                    selectedRegion = uiState.selectedMuscleRegion,
+                    onRegionClick = onRegionClick,
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1623,9 +1615,87 @@ private fun MuscleDistributionCard(
                     )
                     Spacer(Modifier.width(12.dp))
                     MuscleLegendDot(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        color = MaterialTheme.colorScheme.outlineVariant,
                         label = stringResource(R.string.stats_muscle_legend_untrained),
                     )
+                }
+                val selectedMuscle = uiState.selectedMuscle
+                if (selectedMuscle == null) {
+                    Text(
+                        text = stringResource(R.string.stats_muscle_select_hint),
+                        modifier = Modifier.fillMaxWidth(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                } else {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp)),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = selectedMuscle.name,
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = stringResource(
+                                        if (selectedMuscle.fromPrimary) {
+                                            R.string.stats_muscle_primary
+                                        } else {
+                                            R.string.stats_muscle_assistance
+                                        },
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selectedMuscle.fromPrimary) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.tertiary
+                                    },
+                                )
+                            }
+                            Text(
+                                text = stringResource(
+                                    R.string.stats_muscle_selected_stats,
+                                    selectedMuscle.sets,
+                                    formatAmount(selectedMuscle.volumeKg),
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (selectedMuscle.fromPrimary) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.tertiary
+                                },
+                            )
+                            Text(
+                                text = if (selectedMuscle.exerciseNames.isNotEmpty()) {
+                                    stringResource(
+                                        R.string.stats_muscle_related_actions,
+                                        selectedMuscle.exerciseNames.joinToString("、"),
+                                    )
+                                } else {
+                                    stringResource(R.string.stats_muscle_no_actions)
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
                 if (groups.isEmpty()) {
                     Text(

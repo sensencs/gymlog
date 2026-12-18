@@ -4,6 +4,7 @@ import com.example.gymlog.data.local.ExerciseEntity
 import com.example.gymlog.data.local.SetType
 import com.example.gymlog.data.local.WorkoutSetEntity
 import com.example.gymlog.data.local.WorkoutSessionEntity
+import com.example.gymlog.data.local.shownName
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -44,7 +45,12 @@ data class ExerciseSetHighlight(
     val date: LocalDate,
 )
 
-data class MuscleGroupCount(val label: String, val sets: Int)
+data class MuscleGroupCount(
+    val label: String,
+    val sets: Int,
+    val volumeKg: Double = 0.0,
+    val exerciseNames: List<String> = emptyList(),
+)
 
 data class PeriodAggregate(
     val totalVolume: Double = 0.0,
@@ -174,8 +180,7 @@ object StatsCalculator {
                     .thenBy { it.name },
             )
 
-        val muscleCounts = formalSets
-            .groupingBy { set ->
+        val muscleCounts = aggregateMuscleGroups(formalSets, exercisesById) { set ->
                 val exercise = exercisesById[set.exerciseId]
                 val target = exercise?.target?.takeIf { it.isNotBlank() }
                 val bodyPart = exercise?.bodyPart?.takeIf { it.isNotBlank() }
@@ -185,22 +190,11 @@ object StatsCalculator {
                     else -> UNKNOWN_MUSCLE
                 }
             }
-            .eachCount()
-            .map { (label, count) -> MuscleGroupCount(label, count) }
-            .sortedWith(
-                compareByDescending<MuscleGroupCount> { it.sets }.thenBy { it.label },
-            )
 
-        val assistanceCounts = formalSets
-            .groupingBy { set ->
+        val assistanceCounts = aggregateMuscleGroups(formalSets, exercisesById) { set ->
                 val bodyPart = exercisesById[set.exerciseId]?.bodyPart?.takeIf { it.isNotBlank() }
                 if (bodyPart != null) ExerciseLabels.bodyPart(bodyPart) else UNKNOWN_MUSCLE
             }
-            .eachCount()
-            .map { (label, count) -> MuscleGroupCount(label, count) }
-            .sortedWith(
-                compareByDescending<MuscleGroupCount> { it.sets }.thenBy { it.label },
-            )
 
         val totalVolume = formalSets.sumOf { it.weightKg * it.reps }
         val trainingDays = setsInRange.map { it.date }.distinct().toSet()
@@ -222,6 +216,37 @@ object StatsCalculator {
             trainingSessions = if (sessionDays.isNotEmpty()) sessionDays.size else trainingDays.size,
         )
     }
+}
+
+private class MuscleAggregateBucket(
+    var sets: Int = 0,
+    var volumeKg: Double = 0.0,
+    val exerciseNames: LinkedHashSet<String> = linkedSetOf(),
+)
+
+private fun aggregateMuscleGroups(
+    formalSets: List<WorkoutSetEntity>,
+    exercisesById: Map<Long, ExerciseEntity>,
+    labelSelector: (WorkoutSetEntity) -> String,
+): List<MuscleGroupCount> {
+    val buckets = linkedMapOf<String, MuscleAggregateBucket>()
+    for (set in formalSets) {
+        val bucket = buckets.getOrPut(labelSelector(set)) { MuscleAggregateBucket() }
+        bucket.sets++
+        bucket.volumeKg += set.weightKg * set.reps
+        val exerciseName = exercisesById[set.exerciseId]?.shownName ?: set.exerciseName
+        if (exerciseName.isNotBlank()) bucket.exerciseNames += exerciseName
+    }
+    return buckets.map { (label, bucket) ->
+        MuscleGroupCount(
+            label = label,
+            sets = bucket.sets,
+            volumeKg = bucket.volumeKg,
+            exerciseNames = bucket.exerciseNames.toList(),
+        )
+    }.sortedWith(
+        compareByDescending<MuscleGroupCount> { it.sets }.thenBy { it.label },
+    )
 }
 
 private fun WorkoutSetEntity.toSetHighlight(): ExerciseSetHighlight = ExerciseSetHighlight(

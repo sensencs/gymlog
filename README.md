@@ -5,7 +5,7 @@
 ## 当前进度
 
 - 包名：`com.example.gymlog`
-- 版本：`0.22.0`（versionCode 33），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
+- 版本：`0.23.0`（versionCode 34），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
 - 底部导航：**主页**、**日历**、**统计** 三个 Tab，使用 `HorizontalPager` 支持主页面左右滑动切换且与底部选中状态双向同步；设置从主页右上角齿轮进入独立全屏页面（带返回）；动作库页面保留，可从设置「动作库管理」或添加/更换动作选择器底部「动作库管理」进入
 - 二级页面（设置、用户信息、AI 对话/兜底工具、饮食、动作库、训练计划导入、今日详情、日历某天详情等）由 `SwipeBackContainer` 支持横向滑动/边缘滑动调用同一返回回调，并在容器内注册 `BackHandler` 使系统返回手势/返回键也走同一个 `onBack`（页面内部更具体的 `BackHandler` 优先）；主 Tab 内横滑只切 Tab，不使用返回手势容器；根 Tab 页面注册根 `BackHandler`：非首页返回首页、首页忽略（不 `finish()` Activity、不退出 App），避免边缘右滑或系统返回手势误杀任务栈；代码中没有误调用 `Activity.finish()`
 - **主页**（默认首页）：
@@ -52,7 +52,7 @@
   - 顶部力量/自重为下划线标签切换；周期为统一分段条 + 居中周期标题（年份/年月/季度/周）与 `yyyy-MM-dd — yyyy-MM-dd` 日期范围；评价卡按截图改为上下堆叠：当前日均大字绿色进度条 + 对比周期大号灰色进度条、各自日期区间与「日均变化 +x%」
   - 四个指标卡：带主题绿色图标，训练容量、训练次数·天数（`X 次 · Y 天`）、训练时长（分钟）、完成组数，均带较上一周期变化百分比；`PeriodAggregate.trainingSessions` 补充训练次数
   - 容量趋势卡：顶部当前周期绿色总值 / 对比周期灰色总值 + 日期范围 + Compose Canvas 自绘双折线（绿色当前、灰色对比，含数据点），展示两周期总容量与变化百分比，无第三方图表库
-  - 肌群训练分布卡：主要训练 / 辅助参与切换；使用开源 MuscleMap（MIT）SVG 素材 `app/src/main/assets/muscle_front.svg` / `muscle_back.svg`，每个肌群为独立 `<g id="...">` 分组（CHEST、LATS、GLUTES、QUADS 等 13/14 个语义组）；Compose 端 `DocumentBuilder` 解析 SVG 分组、`PathParser` 解析 path 并绘制；支持正面/背面切换；直接复用统计页已有 `muscleGroups` / `assistanceMuscleGroups` 聚合列表，经 `StatsMuscleClassifier.regionFor` 映射到区域，不重复统计组数；主要肌群按组数用 primary 强度着色、辅助肌群用 tertiary 次色、未训练为灰色，训练组数越多颜色越深，图例标明主要/辅助/未训练；下方按大肌群 / 小肌群分组显示正式组数进度条
+  - 肌群训练分布卡：主要训练 / 辅助参与切换；使用开源 MuscleMap（MIT）SVG 素材 `app/src/main/assets/muscle_front.svg` / `muscle_back.svg`，每个肌群为独立 `<g id="...">` 分组（CHEST、LATS、GLUTES、QUADS 等 13/14 个语义组）；Compose 端 `DocumentBuilder` 解析 SVG 分组、`PathParser` 解析 path 并绘制；**正面、背面同时左右并排显示**，两个人体图都按训练量着色（主要肌群 primary 强度、辅助肌群 tertiary 次色、未训练灰色，日/夜间主题自适应）；点击任一肌肉区域用 Compose `PathHitTester` 按具体 SVG path 做命中测试并高亮选中区域，再次点击或点击空白取消；下方显示选中肌群名称、该周期训练组数、容量与相关动作列表（来自已有 `MuscleGroupCount` 聚合扩展的 volumeKg/exerciseNames，不重复查库/统计原始组；未标注动作归入「未分类」）；支持大肌群 / 小肌群进度条与图例
   - 动作表现卡：1RM 预估 / 最大重量切换；关注动作默认预置深蹲（杠铃深蹲）、硬拉（杠铃硬拉）、卧推（杠铃卧推）三个；动作采用双列紧凑卡片，显示缩略图、名称、大号 1RM/最大重量、最佳组 × 次数与日期、同期对比（有上一周期数据时显示）；「添加关注」可从动作库搜索多关键词选择、卡片删除按钮移除；关注列表保存到 Room `stats_focus_exercise` 表（DB v14，重启保留），用户删除全部后不会重新灌入默认
   - 所有卡片、文字、图表与进度条使用 `MaterialTheme.colorScheme`，自动适配日间/夜间/跟随系统主题
   - **统计页饮食视图**：复用周/月/季/年/最近/自定义周期选择与左右切换；`GetDietMacroSummaryUseCase`/`ObserveDietNutritionTrendUseCase` 生成当前周期总卡路里/蛋白质/脂肪/碳水与日均；2×2 宏量汇总卡展示总量及日均；营养趋势使用通用 `CurveChart` 单曲线组件按天绘制，可切换卡路里/蛋白质/脂肪/碳水四项指标，空数据安全显示空态不崩溃

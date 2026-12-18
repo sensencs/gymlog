@@ -162,6 +162,42 @@ class StatsCalculatorTest {
         assertEquals(2, aggregate.muscleGroups.first { it.label == "胸肌" }.sets)
     }
 
+    @Test
+    fun muscleGroupsCarryVolumeAndExerciseNamesAndKeepUnknownMuscles() {
+        val epochDay = LocalDate.of(2026, 12, 17).toEpochDay()
+        val exercises = listOf(
+            ExerciseEntity(
+                id = 1L, name = "bench press", bodyPart = "chest",
+                equipment = "barbell", target = "pectorals",
+            ),
+        )
+        val records = listOf(
+            workoutSet(1, epochDay, 1L, "bench press", SetType.DEFAULT, 100.0, 5),
+            workoutSet(2, epochDay, 1L, "bench press", SetType.DEFAULT, 90.0, 10),
+            workoutSet(3, epochDay, 99L, "Mystery lift", SetType.DEFAULT, 50.0, 10),
+        )
+        val range = DateRange(LocalDate.of(2026, 12, 14), LocalDate.of(2026, 12, 20))
+        val aggregate = StatsCalculator.calculate(records, exercises, range)
+
+        val chest = aggregate.muscleGroups.first { it.label == "胸肌" }
+        assertEquals(2, chest.sets)
+        assertEquals(1400.0, chest.volumeKg, 0.001)
+        assertEquals(listOf("bench press"), chest.exerciseNames)
+
+        val unknown = aggregate.muscleGroups.first { it.label == "未分类" }
+        assertEquals(1, unknown.sets)
+        assertEquals(500.0, unknown.volumeKg, 0.001)
+        assertEquals(listOf("Mystery lift"), unknown.exerciseNames)
+
+        val assistanceChest = aggregate.assistanceMuscleGroups.first { it.label == "胸部" }
+        assertEquals(2, assistanceChest.sets)
+        assertEquals(1400.0, assistanceChest.volumeKg, 0.001)
+        assertEquals(listOf("bench press"), assistanceChest.exerciseNames)
+        val assistanceUnknown = aggregate.assistanceMuscleGroups.first { it.label == "未分类" }
+        assertEquals(1, assistanceUnknown.sets)
+        assertEquals(500.0, assistanceUnknown.volumeKg, 0.001)
+    }
+
     private fun workoutSet(
         id: Long,
         date: Long,

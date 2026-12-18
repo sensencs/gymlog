@@ -95,4 +95,66 @@ class MuscleSvgTest {
         assertEquals(accent, high)
         assertTrue(low != high)
     }
+
+    @Test
+    fun tapCoordinatesMapToViewBoxAndBlankTapsAreIgnored() {
+        val squareCanvasCenter = mapTapToViewBox(
+            tapX = 100f,
+            tapY = 150f,
+            canvasWidth = 200f,
+            canvasHeight = 300f,
+            viewBoxWidth = 1024f,
+            viewBoxHeight = 1536f,
+        )
+        assertNotNull(squareCanvasCenter)
+        assertEquals(512f, squareCanvasCenter!!.x, 0.01f)
+        assertEquals(768f, squareCanvasCenter.y, 0.01f)
+
+        val wideCanvasOffset = mapTapToViewBox(
+            tapX = 200f,
+            tapY = 150f,
+            canvasWidth = 400f,
+            canvasHeight = 300f,
+            viewBoxWidth = 1024f,
+            viewBoxHeight = 1536f,
+        )
+        assertNotNull(wideCanvasOffset)
+        assertEquals(512f, wideCanvasOffset!!.x, 0.01f)
+        assertEquals(768f, wideCanvasOffset.y, 0.01f)
+        assertNull(
+            mapTapToViewBox(10f, 150f, 400f, 300f, 1024f, 1536f),
+        )
+        assertNull(mapTapToViewBox(10f, 10f, 0f, 300f, 1024f, 1536f))
+    }
+
+    @Test
+    fun selectionInfoReusesAggregatedSetsVolumeAndExerciseNames() {
+        val groups = listOf(
+            MuscleGroupCount("胸肌", 2, 1400.0, listOf("杠铃卧推")),
+            MuscleGroupCount("胸部", 1, 200.0, listOf("俯卧撑", "杠铃卧推")),
+            MuscleGroupCount("背阔肌", 3, 1000.0, listOf("引体向上")),
+        )
+        val chest = buildMuscleSelectionUi(
+            region = StatsMuscleRegion.CHEST,
+            groups = groups,
+            primary = true,
+        )
+        assertNotNull(chest)
+        assertEquals("胸肌", chest!!.name)
+        assertEquals(3, chest.sets)
+        assertEquals(1600.0, chest.volumeKg, 0.001)
+        assertEquals(listOf("杠铃卧推", "俯卧撑"), chest.exerciseNames)
+        assertTrue(chest.fromPrimary)
+
+        val untrained = buildMuscleSelectionUi(
+            region = StatsMuscleRegion.GLUTES,
+            groups = groups,
+            primary = false,
+        )
+        assertNotNull(untrained)
+        assertEquals(0, untrained!!.sets)
+        assertEquals(0.0, untrained.volumeKg, 0.001)
+        assertTrue(untrained.exerciseNames.isEmpty())
+        assertNull(buildMuscleSelectionUi(null, groups, primary = true))
+    }
 }
