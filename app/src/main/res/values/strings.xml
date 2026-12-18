@@ -210,8 +210,8 @@
     <string name="no_gif_available">暂无动图</string>
     <string name="gif_preview_description">%1$s 的动作动图</string>
 
-    <string name="tab_home">主页</string>
-    <string name="home_title">主页</string>
+    <string name="tab_home">CatGym</string>
+    <string name="home_title">CatGym</string>
     <string name="home_today_section">今日训练项目</string>
     <string name="home_today_summary">动作 %1$d 个 · 总时长 %2$s · 已完成 %3$d/%4$d 组 · 进度 %5$d%% · 正式容量 %6$s kg</string>
     <string name="home_no_training_today">今日暂无训练</string>
