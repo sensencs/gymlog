@@ -6,8 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.gymlog.data.GymLogRepositories
 import com.example.gymlog.data.local.ExerciseEntity
-import com.example.gymlog.data.matchesExerciseTokens
-import com.example.gymlog.data.tokenizeExerciseQuery
+import com.example.gymlog.domain.model.ExerciseCategoryFilter
 import com.example.gymlog.domain.model.ExerciseMuscleGroup
 import com.example.gymlog.domain.usecase.ExerciseCatalogQueryUseCase
 import kotlinx.coroutines.Dispatchers
@@ -22,8 +21,8 @@ data class ExerciseUiState(
     val exercises: List<ExerciseEntity> = emptyList(),
     val totalCount: Int = 0,
     val query: String = "",
-    val selectedMuscleGroup: ExerciseMuscleGroup? = null,
-    val muscleGroupCounts: Map<ExerciseMuscleGroup, Int> = emptyMap(),
+    val selectedCategory: ExerciseCategoryFilter = ExerciseCategoryFilter.ALL,
+    val categoryCounts: Map<ExerciseCategoryFilter, Int> = emptyMap(),
     val isLoading: Boolean = true,
     val errorMessage: String? = null,
 )
@@ -34,7 +33,7 @@ class ExerciseViewModel(application: Application) : AndroidViewModel(application
     private val queryUseCase = ExerciseCatalogQueryUseCase()
 
     private val query = MutableStateFlow("")
-    private val selectedMuscleGroup = MutableStateFlow<ExerciseMuscleGroup?>(null)
+    private val selectedCategory = MutableStateFlow(ExerciseCategoryFilter.ALL)
     private val seeding = MutableStateFlow(true)
     private val seedError = MutableStateFlow<String?>(null)
 
@@ -54,7 +53,7 @@ class ExerciseViewModel(application: Application) : AndroidViewModel(application
     val uiState: StateFlow<ExerciseUiState> = combine(
         repository.exercises,
         query,
-        selectedMuscleGroup,
+        selectedCategory,
         seeding,
         seedError,
     ) { exercises, currentQuery, group, isLoading, errorMessage ->
@@ -63,8 +62,8 @@ class ExerciseViewModel(application: Application) : AndroidViewModel(application
             exercises = filtered,
             totalCount = exercises.size,
             query = currentQuery,
-            selectedMuscleGroup = group,
-            muscleGroupCounts = queryUseCase.countByMuscleGroup(exercises),
+            selectedCategory = group,
+            categoryCounts = queryUseCase.countByCategory(exercises),
             isLoading = isLoading,
             errorMessage = errorMessage,
         )
@@ -78,8 +77,8 @@ class ExerciseViewModel(application: Application) : AndroidViewModel(application
         query.value = value
     }
 
-    fun selectMuscleGroup(group: ExerciseMuscleGroup?) {
-        selectedMuscleGroup.value = group
+    fun selectCategory(category: ExerciseCategoryFilter) {
+        selectedCategory.value = category
     }
 
     fun addCustomExercise(

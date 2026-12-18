@@ -472,9 +472,6 @@ fun CalendarScreen(
                     else -> R.string.choose_exercise_title
                 },
             ),
-            exercises = uiState.exercises,
-            isLoading = uiState.isLoadingLibrary,
-            errorMessage = uiState.libraryError,
             onDismiss = {
                 pickerVisible = false
                 replacingGroup = null
@@ -716,9 +713,6 @@ fun CalendarScreen(
     replacingPlanEntry?.let { target ->
         ExercisePickerDialog(
             title = stringResource(R.string.plan_change_action_title),
-            exercises = uiState.exercises,
-            isLoading = uiState.isLoadingLibrary,
-            errorMessage = uiState.libraryError,
             onDismiss = { replacingPlanEntry = null },
             onSelect = { exercise ->
                 val actualGroup = uiState.selectedDayActions

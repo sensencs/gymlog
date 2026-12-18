@@ -1,6 +1,7 @@
 package com.example.gymlog.domain.usecase
 
 import com.example.gymlog.data.local.ExerciseEntity
+import com.example.gymlog.domain.model.ExerciseCategoryFilter
 import com.example.gymlog.domain.model.ExerciseMuscleGroup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -78,5 +79,49 @@ class ExerciseCatalogQueryUseCaseTest {
         assertEquals(0, counts[ExerciseMuscleGroup.FULL_BODY])
         assertEquals(0, counts[ExerciseMuscleGroup.OTHER])
         assertEquals(exercises.size, counts.values.sum())
+    }
+
+    @Test
+    fun categoryFilterEnumCoversAllStandardGroupsPlusCustom() {
+        assertEquals(
+            listOf("全部", "胸", "背", "腿", "臀", "肩", "手臂", "核心", "有氧", "全身", "其他", "自定义"),
+            ExerciseCategoryFilter.entries.map { it.displayName },
+        )
+        assertEquals(12, ExerciseCategoryFilter.entries.size)
+    }
+
+    @Test
+    fun customFilterSeparatesCustomActionsWhileStandardGroupStillContainsThem() {
+        val withCustom = exercises + exercise(
+            id = 6,
+            name = "自定义背划船",
+            group = ExerciseMuscleGroup.BACK,
+            displayName = "自定义背划船",
+        ).copy(isCustom = true)
+
+        assertEquals(
+            listOf(6L),
+            useCase.filter(withCustom, ExerciseCategoryFilter.CUSTOM, "").map { it.id },
+        )
+        assertEquals(
+            listOf(6L),
+            useCase.filter(withCustom, ExerciseCategoryFilter.CUSTOM, "背划船").map { it.id },
+        )
+        assertEquals(
+            listOf(3L, 6L),
+            useCase.filter(withCustom, ExerciseCategoryFilter.BACK, "").map { it.id },
+        )
+        assertTrue(useCase.filter(withCustom, ExerciseCategoryFilter.CHEST, "背划船").isEmpty())
+
+        val counts = useCase.countByCategory(withCustom)
+        assertEquals(ExerciseCategoryFilter.entries.toSet(), counts.keys)
+        assertEquals(6, counts[ExerciseCategoryFilter.ALL])
+        assertEquals(1, counts[ExerciseCategoryFilter.CUSTOM])
+        assertEquals(2, counts[ExerciseCategoryFilter.BACK])
+        assertEquals(2, counts[ExerciseCategoryFilter.CHEST])
+        assertEquals(1, counts[ExerciseCategoryFilter.ARMS])
+        assertEquals(1, counts[ExerciseCategoryFilter.CORE])
+        assertEquals(0, counts[ExerciseCategoryFilter.LEGS])
+        assertEquals(0, counts[ExerciseCategoryFilter.OTHER])
     }
 }

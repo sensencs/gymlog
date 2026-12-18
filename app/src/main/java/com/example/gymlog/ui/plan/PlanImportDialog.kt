@@ -211,9 +211,6 @@ fun PlanImportScreen(
     replacingActionName?.let { rawName ->
         ExercisePickerDialog(
             title = stringResource(R.string.plan_change_action_title),
-            exercises = state.exercises,
-            isLoading = false,
-            errorMessage = null,
             onDismiss = { replacingActionName = null },
             onSelect = { exercise ->
                 viewModel.remapPlanAction(rawName, exercise)

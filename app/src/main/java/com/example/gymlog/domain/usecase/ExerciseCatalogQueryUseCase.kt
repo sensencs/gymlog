@@ -3,8 +3,11 @@ package com.example.gymlog.domain.usecase
 import com.example.gymlog.data.local.ExerciseEntity
 import com.example.gymlog.data.matchesExerciseTokens
 import com.example.gymlog.data.tokenizeExerciseQuery
+import com.example.gymlog.domain.model.ExerciseCategoryFilter
 import com.example.gymlog.domain.model.ExerciseMuscleGroup
+import com.example.gymlog.domain.model.countExercisesByCategory
 import com.example.gymlog.domain.model.countExercisesByMuscleGroup
+import com.example.gymlog.domain.model.filterExercisesByCategory
 import com.example.gymlog.domain.model.filterExercisesByMuscleGroup
 
 /**
@@ -26,4 +29,18 @@ class ExerciseCatalogQueryUseCase {
     fun countByMuscleGroup(
         exercises: List<ExerciseEntity>,
     ): Map<ExerciseMuscleGroup, Int> = countExercisesByMuscleGroup(exercises)
+
+    fun filter(
+        exercises: List<ExerciseEntity>,
+        category: ExerciseCategoryFilter,
+        query: String,
+    ): List<ExerciseEntity> {
+        val inCategory = filterExercisesByCategory(exercises, category)
+        val tokens = tokenizeExerciseQuery(query)
+        return if (tokens.isEmpty()) inCategory else inCategory.filter { it.matchesExerciseTokens(tokens) }
+    }
+
+    fun countByCategory(
+        exercises: List<ExerciseEntity>,
+    ): Map<ExerciseCategoryFilter, Int> = countExercisesByCategory(exercises)
 }

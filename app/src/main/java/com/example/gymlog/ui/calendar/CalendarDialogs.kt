@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -45,6 +46,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.gymlog.R
 import com.example.gymlog.data.ExerciseLabels
 import com.example.gymlog.data.local.ExerciseEntity
@@ -53,26 +56,25 @@ import com.example.gymlog.data.local.ExerciseRecordType
 import com.example.gymlog.data.matchesExerciseTokens
 import com.example.gymlog.data.tokenizeExerciseQuery
 import com.example.gymlog.domain.model.resolvedMuscleGroup
+import com.example.gymlog.domain.model.ExerciseCategoryFilter
 import com.example.gymlog.ui.components.ExerciseGifPreviewDialog
 import com.example.gymlog.ui.components.ExerciseThumbnail
 import com.example.gymlog.ui.components.ExerciseAnimatedMedia
+import com.example.gymlog.ui.exercises.ExerciseCategoryChips
+import com.example.gymlog.ui.exercises.ExercisePickerViewModel
 
 @Composable
 fun ExercisePickerDialog(
     title: String,
-    exercises: List<ExerciseEntity>,
-    isLoading: Boolean,
-    errorMessage: String?,
     onDismiss: () -> Unit,
     onSelect: (ExerciseEntity) -> Unit,
     onManageLibrary: (() -> Unit)? = null,
+    viewModel: ExercisePickerViewModel = viewModel(key = "exercise-picker"),
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var previewExercise by remember { mutableStateOf<ExerciseEntity?>(null) }
-    val filtered = remember(exercises, query) {
-        val tokens = tokenizeExerciseQuery(query)
-        if (tokens.isEmpty()) exercises else exercises.filter { it.matchesExerciseTokens(tokens) }
-    }
+    val query = uiState.query
+    val filtered = uiState.exercises
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -97,7 +99,7 @@ fun ExercisePickerDialog(
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     value = query,
-                    onValueChange = { query = it },
+                    onValueChange = viewModel::updateQuery,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp),
@@ -107,7 +109,7 @@ fun ExercisePickerDialog(
                     },
                     trailingIcon = if (query.isNotEmpty()) {
                         {
-                            IconButton(onClick = { query = "" }) {
+                            IconButton(onClick = { viewModel.updateQuery("") }) {
                                 Icon(
                                     imageVector = Icons.Outlined.Clear,
                                     contentDescription = stringResource(R.string.clear_search),
@@ -120,18 +122,28 @@ fun ExercisePickerDialog(
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
                 )
+                ExerciseCategoryChips(
+                    selected = uiState.selectedCategory,
+                    counts = uiState.categoryCounts,
+                    onSelect = viewModel::selectCategory,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
+                )
                 Text(
-                    text = if (query.isBlank()) {
-                        stringResource(R.string.exercise_count_all, exercises.size)
+                    text = if (query.isBlank() && uiState.selectedCategory == ExerciseCategoryFilter.ALL) {
+                        stringResource(R.string.exercise_count_all, uiState.totalCount)
                     } else {
-                        stringResource(R.string.exercise_count_filtered, filtered.size, exercises.size)
+                        stringResource(
+                            R.string.exercise_count_filtered,
+                            filtered.size,
+                            uiState.totalCount,
+                        )
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                 )
 
-                if (isLoading) {
+                if (uiState.isLoading) {
                     LinearProgressIndicator(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -139,16 +151,7 @@ fun ExercisePickerDialog(
                     )
                     Spacer(Modifier.height(8.dp))
                 }
-                errorMessage?.let { message ->
-                    Text(
-                        text = stringResource(R.string.exercises_load_failed, message),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-                    )
-                }
-
-                if (filtered.isEmpty() && !isLoading) {
+                if (filtered.isEmpty() && !uiState.isLoading) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -156,7 +159,13 @@ fun ExercisePickerDialog(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = stringResource(R.string.exercises_no_matches),
+                            text = stringResource(
+                                if (query.isBlank() && uiState.selectedCategory != ExerciseCategoryFilter.ALL) {
+                                    R.string.exercises_no_group_matches
+                                } else {
+                                    R.string.exercises_no_matches
+                                },
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
