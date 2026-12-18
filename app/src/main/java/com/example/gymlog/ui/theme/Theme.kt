@@ -3,13 +3,19 @@ package com.example.gymlog.ui.theme
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.drawable.ColorDrawable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.example.gymlog.domain.model.ThemeMode
@@ -55,9 +61,10 @@ private val DarkColors = darkColorScheme(
     onTertiary = Color(0xFF033640),
     tertiaryContainer = Color(0xFF214C57),
     onTertiaryContainer = Color(0xFFBEEAF7),
-    background = Color(0xFF111411),
+    background = Color(0xFF0F1210),
     onBackground = Color(0xFFE1E3DE),
-    surface = Color(0xFF111411),
+    // 夜间卡片比页面背景略亮一档，避免卡片与底色融成一片。
+    surface = Color(0xFF1A201C),
     onSurface = Color(0xFFE1E3DE),
     surfaceVariant = Color(0xFF414942),
     onSurfaceVariant = Color(0xFFC1C9C0),
@@ -70,6 +77,9 @@ private val DarkColors = darkColorScheme(
     surfaceTint = Color(0xFF85D8A4),
 )
 
+internal fun gymLogColorScheme(darkTheme: Boolean): ColorScheme =
+    if (darkTheme) DarkColors else LightColors
+
 @Composable
 fun GymLogTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -81,19 +91,28 @@ fun GymLogTheme(
         ThemeMode.DARK -> true
         ThemeMode.SYSTEM -> systemDark
     }
+    val colorScheme = gymLogColorScheme(darkTheme)
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
             val window = view.context.findActivity()?.window ?: return@SideEffect
+            // 从根上消除系统默认浅色窗口背景；透明/未绘制的区域也跟随当前主题。
+            window.setBackgroundDrawable(ColorDrawable(colorScheme.background.toArgb()))
             val controller = WindowCompat.getInsetsController(window, view)
             controller.isAppearanceLightStatusBars = !darkTheme
             controller.isAppearanceLightNavigationBars = !darkTheme
         }
     }
     MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
-        content = content,
-    )
+        colorScheme = colorScheme,
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = colorScheme.background,
+            contentColor = colorScheme.onBackground,
+            content = content,
+        )
+    }
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
