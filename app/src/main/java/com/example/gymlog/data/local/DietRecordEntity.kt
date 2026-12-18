@@ -1,6 +1,7 @@
 package com.example.gymlog.data.local
 
 import androidx.room.Entity
+import androidx.room.ColumnInfo
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.example.gymlog.domain.model.MealType
@@ -25,4 +26,8 @@ data class DietRecordEntity(
     val calories: Int? = null,
     val note: String? = null,
     val proteinGrams: Double? = null,
+    @ColumnInfo(name = "fatG") val fatGrams: Double? = null,
+    @ColumnInfo(name = "carbsG") val carbsGrams: Double? = null,
+    @ColumnInfo(name = "fiberG") val fiberGrams: Double? = null,
+    val sodiumMg: Double? = null,
 )

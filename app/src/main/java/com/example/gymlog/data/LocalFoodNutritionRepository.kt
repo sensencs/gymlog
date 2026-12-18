@@ -48,6 +48,8 @@ class LocalFoodNutritionRepository(context: Context) : FoodNutritionRepository {
                 kcalPer100g = objectValue.getDouble("kcalPer100g"),
                 proteinPer100g = objectValue.getDouble("proteinPer100g"),
                 servingGrams = objectValue.getDouble("servingGrams"),
+                fatPer100g = objectValue.optDouble("fatPer100g", 0.0),
+                carbsPer100g = objectValue.optDouble("carbsPer100g", 0.0),
             )
         }
         return result

@@ -13,4 +13,8 @@ data class DietRecord(
     val calories: Int? = null,
     val note: String? = null,
     val proteinGrams: Double? = null,
+    val fatGrams: Double? = null,
+    val carbsGrams: Double? = null,
+    val fiberGrams: Double? = null,
+    val sodiumMg: Double? = null,
 )

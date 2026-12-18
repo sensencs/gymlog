@@ -13,6 +13,8 @@ class EstimateFoodNutritionUseCaseTest {
         kcalPer100g = 116.0,
         proteinPer100g = 2.6,
         servingGrams = 200.0,
+        fatPer100g = 0.3,
+        carbsPer100g = 25.9,
     )
     private val chicken = FoodNutritionEntry(
         name = "鸡胸肉",
@@ -20,6 +22,8 @@ class EstimateFoodNutritionUseCaseTest {
         kcalPer100g = 165.0,
         proteinPer100g = 31.0,
         servingGrams = 100.0,
+        fatPer100g = 3.6,
+        carbsPer100g = 0.0,
     )
     private val repository = object : FoodNutritionRepository {
         override fun find(foodName: String): FoodNutritionEntry? =
@@ -36,6 +40,8 @@ class EstimateFoodNutritionUseCaseTest {
         assertEquals(232, grams.caloriesKcal)
         assertEquals(5.2, grams.proteinGrams, 0.001)
         assertEquals(200.0, grams.estimatedGrams, 0.001)
+        assertEquals(0.6, grams.fatGrams, 0.001)
+        assertEquals(51.8, grams.carbsGrams, 0.001)
 
         val bowl = useCase("白米饭", "1碗")!!
         assertEquals(232, bowl.caloriesKcal)
@@ -48,6 +54,8 @@ class EstimateFoodNutritionUseCaseTest {
         val chicken = useCase("水煮鸡胸肉", "2个")!!
         assertEquals(330, chicken.caloriesKcal)
         assertEquals(62.0, chicken.proteinGrams, 0.001)
+        assertEquals(7.2, chicken.fatGrams, 0.001)
+        assertEquals(0.0, chicken.carbsGrams, 0.001)
 
         val kg = useCase("鸡胸肉", "0.5kg")!!
         assertEquals(825, kg.caloriesKcal)

@@ -2,6 +2,7 @@ package com.example.gymlog.domain.repository
 
 import com.example.gymlog.domain.model.DietRecord
 import com.example.gymlog.domain.model.DietDailyTotal
+import com.example.gymlog.domain.model.DietMacroTotals
 import com.example.gymlog.domain.model.MealType
 import kotlinx.coroutines.flow.Flow
 
@@ -27,6 +28,23 @@ interface DietRepository {
     suspend fun getMealProtein(date: Long, mealType: MealType): Double
 
     suspend fun getRangeProtein(startDate: Long, endDate: Long): Double
+
+    suspend fun getDayFat(date: Long): Double
+
+    suspend fun getMealFat(date: Long, mealType: MealType): Double
+
+    suspend fun getRangeFat(startDate: Long, endDate: Long): Double
+
+    suspend fun getDayCarbs(date: Long): Double
+
+    suspend fun getMealCarbs(date: Long, mealType: MealType): Double
+
+    suspend fun getRangeCarbs(startDate: Long, endDate: Long): Double
+
+    /** 单日宏量营养汇总（卡路里/蛋白质/脂肪/碳水，含预留纤维/钠）。 */
+    suspend fun getDayMacroTotals(date: Long): DietMacroTotals
+
+    suspend fun getRangeMacroTotals(startDate: Long, endDate: Long): DietMacroTotals
 
     suspend fun getById(id: Long): DietRecord?
 

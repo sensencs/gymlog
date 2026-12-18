@@ -5,4 +5,8 @@ data class DietDailyTotal(
     val date: Long,
     val calories: Int,
     val proteinGrams: Double = 0.0,
+    val fatGrams: Double = 0.0,
+    val carbsGrams: Double = 0.0,
+    val fiberGrams: Double = 0.0,
+    val sodiumMg: Double = 0.0,
 )

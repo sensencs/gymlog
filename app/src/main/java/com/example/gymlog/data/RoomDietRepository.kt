@@ -4,6 +4,7 @@ import com.example.gymlog.data.local.DietRecordDao
 import com.example.gymlog.data.local.DietRecordEntity
 import com.example.gymlog.domain.model.DietRecord
 import com.example.gymlog.domain.model.DietDailyTotal
+import com.example.gymlog.domain.model.DietMacroTotals
 import com.example.gymlog.domain.model.MealType
 import com.example.gymlog.domain.repository.DietRepository
 import kotlinx.coroutines.flow.Flow
@@ -41,6 +42,28 @@ class RoomDietRepository(private val dao: DietRecordDao) : DietRepository {
     override suspend fun getRangeProtein(startDate: Long, endDate: Long): Double =
         dao.totalProteinBetween(startDate, endDate)
 
+    override suspend fun getDayFat(date: Long): Double = dao.totalFatForDate(date)
+
+    override suspend fun getMealFat(date: Long, mealType: MealType): Double =
+        dao.totalFatForMeal(date, mealType)
+
+    override suspend fun getRangeFat(startDate: Long, endDate: Long): Double =
+        dao.totalFatBetween(startDate, endDate)
+
+    override suspend fun getDayCarbs(date: Long): Double = dao.totalCarbsForDate(date)
+
+    override suspend fun getMealCarbs(date: Long, mealType: MealType): Double =
+        dao.totalCarbsForMeal(date, mealType)
+
+    override suspend fun getRangeCarbs(startDate: Long, endDate: Long): Double =
+        dao.totalCarbsBetween(startDate, endDate)
+
+    override suspend fun getDayMacroTotals(date: Long): DietMacroTotals =
+        dao.macroTotalsForDate(date)
+
+    override suspend fun getRangeMacroTotals(startDate: Long, endDate: Long): DietMacroTotals =
+        dao.macroTotalsBetween(startDate, endDate)
+
     override suspend fun getById(id: Long): DietRecord? = dao.getById(id)?.toDomain()
 
     override suspend fun insert(record: DietRecord): Long =
@@ -63,6 +86,10 @@ private fun DietRecordEntity.toDomain(): DietRecord = DietRecord(
     calories = calories,
     note = note,
     proteinGrams = proteinGrams,
+    fatGrams = fatGrams,
+    carbsGrams = carbsGrams,
+    fiberGrams = fiberGrams,
+    sodiumMg = sodiumMg,
 )
 
 private fun DietRecord.toEntity(): DietRecordEntity = DietRecordEntity(
@@ -74,4 +101,8 @@ private fun DietRecord.toEntity(): DietRecordEntity = DietRecordEntity(
     calories = calories,
     note = note,
     proteinGrams = proteinGrams,
+    fatGrams = fatGrams,
+    carbsGrams = carbsGrams,
+    fiberGrams = fiberGrams,
+    sodiumMg = sodiumMg,
 )

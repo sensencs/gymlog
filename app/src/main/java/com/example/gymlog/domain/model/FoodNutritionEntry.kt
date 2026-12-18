@@ -7,4 +7,6 @@ data class FoodNutritionEntry(
     val kcalPer100g: Double,
     val proteinPer100g: Double,
     val servingGrams: Double,
+    val fatPer100g: Double = 0.0,
+    val carbsPer100g: Double = 0.0,
 )

@@ -5,7 +5,7 @@ import com.example.gymlog.domain.repository.FoodNutritionRepository
 import kotlin.math.roundToInt
 
 /**
- * 按本地常见食物表估算卡路里与蛋白质：
+ * 按本地常见食物表估算卡路里、蛋白质、脂肪与碳水：
  * - 食物名匹配精确名/别名，或输入中包含的食物名（如 "水煮鸡胸肉"）
  * - 份量支持 g/kg/ml/克/千克/毫升；碗/杯/个/片/份等按食物表 servingGrams 估算；
  *   支持小数、范围均值、半/一/两等中文数字；空份量按 1 份。
@@ -17,11 +17,15 @@ class EstimateFoodNutritionUseCase(private val repository: FoodNutritionReposito
         val grams = estimateGrams(amount, entry.servingGrams) ?: return null
         val calories = (entry.kcalPer100g * grams / 100.0).roundToInt()
         val protein = (entry.proteinPer100g * grams / 100.0 * 10.0).roundToInt() / 10.0
+        val fat = (entry.fatPer100g * grams / 100.0 * 10.0).roundToInt() / 10.0
+        val carbs = (entry.carbsPer100g * grams / 100.0 * 10.0).roundToInt() / 10.0
         return FoodNutritionEstimate(
             matchedFoodName = entry.name,
             estimatedGrams = grams,
             caloriesKcal = calories,
             proteinGrams = protein,
+            fatGrams = fat,
+            carbsGrams = carbs,
         )
     }
 }

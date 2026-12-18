@@ -12,6 +12,7 @@ import com.example.gymlog.domain.repository.AiConfigRepository
 import com.example.gymlog.domain.repository.AiChatRepository
 import com.example.gymlog.domain.repository.ThemeRepository
 import com.example.gymlog.domain.repository.StatsFocusRepository
+import com.example.gymlog.domain.repository.WeightRepository
 
 /**
  * 应用内 Repository 组合入口。ViewModel 通过这里获取仓库，不直接接触 Room/DAO。
@@ -60,6 +61,9 @@ object GymLogRepositories {
 
     fun statsFocus(context: Context): StatsFocusRepository =
         RoomStatsFocusRepository(database(context))
+
+    fun weight(context: Context): WeightRepository =
+        RoomWeightRepository(database(context).weightRecordDao())
 
     fun exerciseAliases(context: Context): ExerciseAliasRepository =
         RoomExerciseAliasRepository(context.applicationContext, database(context))

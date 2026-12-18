@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import com.example.gymlog.domain.model.DietDailyTotal
+import com.example.gymlog.domain.model.DietMacroTotals
 import com.example.gymlog.domain.model.MealType
 import kotlinx.coroutines.flow.Flow
 
@@ -77,7 +78,11 @@ interface DietRecordDao {
         """
         SELECT date AS date,
             COALESCE(SUM(calories), 0) AS calories,
-            COALESCE(SUM(proteinGrams), 0.0) AS proteinGrams
+            COALESCE(SUM(proteinGrams), 0.0) AS proteinGrams,
+            COALESCE(SUM(fatG), 0.0) AS fatGrams,
+            COALESCE(SUM(carbsG), 0.0) AS carbsGrams,
+            COALESCE(SUM(fiberG), 0.0) AS fiberGrams,
+            COALESCE(SUM(sodiumMg), 0.0) AS sodiumMg
         FROM diet_record
         WHERE date BETWEEN :startDate AND :endDate
         GROUP BY date
@@ -115,4 +120,62 @@ interface DietRecordDao {
             "WHERE date BETWEEN :startDate AND :endDate",
     )
     suspend fun totalProteinBetween(startDate: Long, endDate: Long): Double
+
+    @Query("SELECT COALESCE(SUM(fatG), 0.0) FROM diet_record WHERE date = :date")
+    suspend fun totalFatForDate(date: Long): Double
+
+    @Query(
+        "SELECT COALESCE(SUM(fatG), 0.0) FROM diet_record " +
+            "WHERE date = :date AND mealType = :mealType",
+    )
+    suspend fun totalFatForMeal(date: Long, mealType: MealType): Double
+
+    @Query(
+        "SELECT COALESCE(SUM(fatG), 0.0) FROM diet_record " +
+            "WHERE date BETWEEN :startDate AND :endDate",
+    )
+    suspend fun totalFatBetween(startDate: Long, endDate: Long): Double
+
+    @Query("SELECT COALESCE(SUM(carbsG), 0.0) FROM diet_record WHERE date = :date")
+    suspend fun totalCarbsForDate(date: Long): Double
+
+    @Query(
+        "SELECT COALESCE(SUM(carbsG), 0.0) FROM diet_record " +
+            "WHERE date = :date AND mealType = :mealType",
+    )
+    suspend fun totalCarbsForMeal(date: Long, mealType: MealType): Double
+
+    @Query(
+        "SELECT COALESCE(SUM(carbsG), 0.0) FROM diet_record " +
+            "WHERE date BETWEEN :startDate AND :endDate",
+    )
+    suspend fun totalCarbsBetween(startDate: Long, endDate: Long): Double
+
+    @Query(
+        """
+        SELECT COALESCE(SUM(calories), 0) AS calories,
+            COALESCE(SUM(proteinGrams), 0.0) AS proteinGrams,
+            COALESCE(SUM(fatG), 0.0) AS fatGrams,
+            COALESCE(SUM(carbsG), 0.0) AS carbsGrams,
+            COALESCE(SUM(fiberG), 0.0) AS fiberGrams,
+            COALESCE(SUM(sodiumMg), 0.0) AS sodiumMg
+        FROM diet_record
+        WHERE date = :date
+        """,
+    )
+    suspend fun macroTotalsForDate(date: Long): DietMacroTotals
+
+    @Query(
+        """
+        SELECT COALESCE(SUM(calories), 0) AS calories,
+            COALESCE(SUM(proteinGrams), 0.0) AS proteinGrams,
+            COALESCE(SUM(fatG), 0.0) AS fatGrams,
+            COALESCE(SUM(carbsG), 0.0) AS carbsGrams,
+            COALESCE(SUM(fiberG), 0.0) AS fiberGrams,
+            COALESCE(SUM(sodiumMg), 0.0) AS sodiumMg
+        FROM diet_record
+        WHERE date BETWEEN :startDate AND :endDate
+        """,
+    )
+    suspend fun macroTotalsBetween(startDate: Long, endDate: Long): DietMacroTotals
 }

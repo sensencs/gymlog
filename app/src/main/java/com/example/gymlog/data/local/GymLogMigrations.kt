@@ -138,3 +138,30 @@ val MIGRATION_13_14: Migration = object : Migration(13, 14) {
         )
     }
 }
+
+/**
+ * v14 -> v15：
+ * - diet_record 追加 fatG/carbsG/fiberG/sodiumMg，全部可空，旧记录保留且新列为 NULL；
+ * - 新增 weight_record 表（date 为 yyyy-MM-dd TEXT）与日期索引，不改任何已有表数据。
+ */
+val MIGRATION_14_15: Migration = object : Migration(14, 15) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `diet_record` ADD COLUMN `fatG` REAL")
+        db.execSQL("ALTER TABLE `diet_record` ADD COLUMN `carbsG` REAL")
+        db.execSQL("ALTER TABLE `diet_record` ADD COLUMN `fiberG` REAL")
+        db.execSQL("ALTER TABLE `diet_record` ADD COLUMN `sodiumMg` REAL")
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `weight_record` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `date` TEXT NOT NULL,
+                `weightKg` REAL NOT NULL,
+                `note` TEXT
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_weight_record_date` ON `weight_record` (`date`)",
+        )
+    }
+}
