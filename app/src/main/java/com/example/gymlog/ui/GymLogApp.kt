@@ -34,15 +34,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.gymlog.R
 import com.example.gymlog.ui.ai.AiAnalysisScreen
 import com.example.gymlog.ui.ai.AiChatScreen
+import com.example.gymlog.ui.achievements.AchievementNotificationHost
+import com.example.gymlog.ui.achievements.AchievementViewModel
+import com.example.gymlog.ui.achievements.AchievementWallScreen
 import com.example.gymlog.ui.calendar.CalendarScreen
 import com.example.gymlog.ui.calendar.DayWorkoutDetailScreen
 import com.example.gymlog.ui.components.SwipeBackContainer
@@ -104,10 +109,12 @@ fun GymLogApp() {
     var aiLegacyToolsVisible by rememberSaveable { mutableStateOf(false) }
     var statsCategorySettingsVisible by rememberSaveable { mutableStateOf(false) }
     var calendarDetailEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    var achievementsVisible by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     viewModel<AppStartupViewModel>()
     val timerViewModel: RestTimerViewModel = viewModel()
     val weightViewModel: WeightViewModel = viewModel()
+    val achievementViewModel: AchievementViewModel = viewModel()
     val timerState by timerViewModel.uiState.collectAsStateWithLifecycle()
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -197,6 +204,17 @@ fun GymLogApp() {
                         .statusBarsPadding()
                         .navigationBarsPadding(),
                     onBack = { aiAnalysisVisible = false },
+                )
+            }
+        } else if (achievementsVisible) {
+            SwipeBackContainer(onBack = { achievementsVisible = false }) {
+                AchievementWallScreen(
+                    viewModel = achievementViewModel,
+                    onBack = { achievementsVisible = false },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding(),
                 )
             }
         } else if (statsCategorySettingsVisible) {
@@ -298,6 +316,11 @@ fun GymLogApp() {
                                 dietVisible = true
                             },
                             onOpenWeightHistory = { weightHistoryVisible = true },
+                            onOpenAchievements = { category ->
+                                achievementViewModel.selectCategory(category)
+                                achievementsVisible = true
+                            },
+                            achievementViewModel = achievementViewModel,
                             weightViewModel = weightViewModel,
                         )
                         GymLogTab.Calendar -> CalendarScreen(
@@ -323,6 +346,15 @@ fun GymLogApp() {
                 }
             }
         }
+
+        AchievementNotificationHost(
+            viewModel = achievementViewModel,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 84.dp),
+        )
 
         if (timerState.showFullScreen) {
             RestTimerScreen(

@@ -13,8 +13,8 @@ android {
         applicationId = "com.example.gymlog"
         minSdk = 26
         targetSdk = 35
-        versionCode = 55
-        versionName = "0.42.0"
+        versionCode = 56
+        versionName = "0.43.0"
     }
 
     buildTypes {

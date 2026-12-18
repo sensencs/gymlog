@@ -39,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +64,8 @@ import coil.request.ImageRequest
 import com.example.gymlog.R
 import com.example.gymlog.data.GymLogSettings
 import com.example.gymlog.data.HomeImageStore
+import com.example.gymlog.ui.achievements.AchievementViewModel
+import com.example.gymlog.ui.achievements.AchievementWallCategory
 import com.example.gymlog.ui.calendar.formatAmount
 import com.example.gymlog.ui.aerobic.AerobicRecordDialogHost
 import com.example.gymlog.ui.aerobic.AerobicRecordViewModel
@@ -83,6 +86,8 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenDiet: () -> Unit,
     onOpenWeightHistory: () -> Unit = {},
+    onOpenAchievements: (AchievementWallCategory) -> Unit = {},
+    achievementViewModel: AchievementViewModel = viewModel(),
     viewModel: HomeViewModel = viewModel(),
     weightViewModel: WeightViewModel = viewModel(),
     aerobicViewModel: AerobicRecordViewModel = viewModel(key = "home-aerobic-record"),
@@ -90,10 +95,12 @@ fun HomeScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val weightUiState by weightViewModel.uiState.collectAsStateWithLifecycle()
     val aerobicUiState by aerobicViewModel.uiState.collectAsStateWithLifecycle()
+    val achievementUiState by achievementViewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var homeImagePath by remember { mutableStateOf(GymLogSettings.homeImagePath(context)) }
     var isImporting by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { achievementViewModel.refresh() }
 
     val photoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
@@ -144,6 +151,16 @@ fun HomeScreen(
             uiState = uiState,
             onOpenTodayWorkout = onOpenTodayWorkout,
             onStartTodayWorkout = onStartTodayWorkout,
+        )
+
+        MonthlyChallengeHomeCard(
+            challenge = achievementUiState.monthlyChallenge,
+            onClick = { onOpenAchievements(AchievementWallCategory.MONTHLY_CHALLENGE) },
+        )
+
+        AchievementSummaryHomeCard(
+            uiState = achievementUiState,
+            onClick = { onOpenAchievements(AchievementWallCategory.ALL) },
         )
 
         HomeTileCard(onClick = onOpenDiet) {
