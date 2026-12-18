@@ -22,12 +22,14 @@ import com.example.gymlog.data.local.WorkoutSetEntity
 import com.example.gymlog.data.local.shownName
 import com.example.gymlog.domain.model.DietDailyTotal
 import com.example.gymlog.domain.model.DietMacroTotals
+import com.example.gymlog.domain.model.AerobicStats
 import com.example.gymlog.domain.model.WeightCurvePoint
 import com.example.gymlog.domain.model.WeightRecord
 import com.example.gymlog.domain.usecase.GetDietMacroSummaryUseCase
 import com.example.gymlog.domain.usecase.ObserveDietNutritionTrendUseCase
 import com.example.gymlog.domain.usecase.ObserveLatestWeightUseCase
 import com.example.gymlog.domain.usecase.ObserveWeightCurveUseCase
+import com.example.gymlog.domain.usecase.ObserveAerobicStatsUseCase
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -46,6 +48,12 @@ enum class StatsTrainingMode {
     BODYWEIGHT,
     DIET,
     WEIGHT,
+    AEROBIC,
+}
+
+enum class AerobicTrendMetric {
+    DURATION,
+    COUNT,
 }
 
 enum class DietTrendMetric {
@@ -113,6 +121,8 @@ data class StatsUiState(
     val diet: StatsDietUiState = StatsDietUiState(),
     val dietTrendMetric: DietTrendMetric = DietTrendMetric.CALORIES,
     val weight: StatsWeightUiState = StatsWeightUiState(),
+    val aerobic: AerobicStats = AerobicStats(),
+    val aerobicTrendMetric: AerobicTrendMetric = AerobicTrendMetric.DURATION,
     val selectedMuscleRegion: StatsMuscleRegion? = null,
     val selectedMuscle: MuscleSelectionUi? = null,
 )
@@ -136,6 +146,7 @@ private data class StatsOptions(
     val performanceMetric: StatsPerformanceMetric,
     val focusSearchQuery: String,
     val dietTrendMetric: DietTrendMetric,
+    val aerobicTrendMetric: AerobicTrendMetric,
 )
 
 private data class StatsPresentation(
@@ -143,6 +154,7 @@ private data class StatsPresentation(
     val focusIds: List<Long>,
     val diet: StatsDietUiState = StatsDietUiState(),
     val weight: StatsWeightUiState = StatsWeightUiState(),
+    val aerobic: AerobicStats = AerobicStats(),
     val selectedMuscleRegion: StatsMuscleRegion? = null,
 )
 
@@ -157,6 +169,8 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
     private val weightRepository = GymLogRepositories.weight(application)
     private val observeWeightCurve = ObserveWeightCurveUseCase(weightRepository)
     private val observeLatestWeight = ObserveLatestWeightUseCase(weightRepository)
+    private val aerobicRepository = GymLogRepositories.aerobic(application)
+    private val observeAerobicStats = ObserveAerobicStatsUseCase(aerobicRepository)
 
     private val today = LocalDate.now()
     private val anchorDateFlow = MutableStateFlow(today)
@@ -168,6 +182,7 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
     private val performanceMetricFlow = MutableStateFlow(StatsPerformanceMetric.ONE_RM)
     private val focusSearchQueryFlow = MutableStateFlow("")
     private val dietTrendMetricFlow = MutableStateFlow(DietTrendMetric.CALORIES)
+    private val aerobicTrendMetricFlow = MutableStateFlow(AerobicTrendMetric.DURATION)
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -195,19 +210,25 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         StatsInputs(records, exercises, sessions)
     }
 
+    private val trendMetricsFlow = combine(
+        dietTrendMetricFlow,
+        aerobicTrendMetricFlow,
+    ) { diet, aerobic -> diet to aerobic }
+
     private val optionsFlow = combine(
         trainingModeFlow,
         muscleFocusFlow,
         performanceMetricFlow,
         focusSearchQueryFlow,
-        dietTrendMetricFlow,
-    ) { trainingMode, muscleFocus, performanceMetric, focusSearchQuery, dietTrendMetric ->
+        trendMetricsFlow,
+    ) { trainingMode, muscleFocus, performanceMetric, focusSearchQuery, trendMetrics ->
         StatsOptions(
             trainingMode = trainingMode,
             muscleFocus = muscleFocus,
             performanceMetric = performanceMetric,
             focusSearchQuery = focusSearchQuery,
-            dietTrendMetric = dietTrendMetric,
+            dietTrendMetric = trendMetrics.first,
+            aerobicTrendMetric = trendMetrics.second,
         )
     }
 
@@ -274,6 +295,10 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private val aerobicUiFlow: Flow<AerobicStats> = rangeSpecFlow.flatMapLatest { spec ->
+        observeAerobicStats(spec.range.start, spec.range.end)
+    }
+
     private val basePresentationFlow = combine(
         optionsFlow,
         statsFocusRepository.observeFocusExerciseIds(),
@@ -285,11 +310,13 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         basePresentationFlow,
         dietUiFlow,
         weightUiFlow,
+        aerobicUiFlow,
         selectedMuscleRegionFlow,
-    ) { presentation, diet, weight, selectedMuscleRegion ->
+    ) { presentation, diet, weight, aerobic, selectedMuscleRegion ->
         presentation.copy(
             diet = diet,
             weight = weight,
+            aerobic = aerobic,
             selectedMuscleRegion = selectedMuscleRegion,
         )
     }
@@ -339,6 +366,8 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
             diet = presentation.diet,
             dietTrendMetric = presentation.options.dietTrendMetric,
             weight = presentation.weight,
+            aerobic = presentation.aerobic,
+            aerobicTrendMetric = presentation.options.aerobicTrendMetric,
             selectedMuscleRegion = presentation.selectedMuscleRegion,
             selectedMuscle = buildMuscleSelectionUi(
                 region = presentation.selectedMuscleRegion,
@@ -390,6 +419,10 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setDietTrendMetric(metric: DietTrendMetric) {
         dietTrendMetricFlow.value = metric
+    }
+
+    fun setAerobicTrendMetric(metric: AerobicTrendMetric) {
+        aerobicTrendMetricFlow.value = metric
     }
 
     fun updateFocusSearchQuery(query: String) {

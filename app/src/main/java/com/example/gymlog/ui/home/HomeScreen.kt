@@ -64,6 +64,8 @@ import com.example.gymlog.R
 import com.example.gymlog.data.GymLogSettings
 import com.example.gymlog.data.HomeImageStore
 import com.example.gymlog.ui.calendar.formatAmount
+import com.example.gymlog.ui.aerobic.AerobicRecordDialogHost
+import com.example.gymlog.ui.aerobic.AerobicRecordViewModel
 import com.example.gymlog.ui.weight.HomeWeightCard
 import com.example.gymlog.ui.weight.WeightFormDialog
 import com.example.gymlog.ui.weight.WeightViewModel
@@ -83,9 +85,11 @@ fun HomeScreen(
     onOpenWeightHistory: () -> Unit = {},
     viewModel: HomeViewModel = viewModel(),
     weightViewModel: WeightViewModel = viewModel(),
+    aerobicViewModel: AerobicRecordViewModel = viewModel(key = "home-aerobic-record"),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val weightUiState by weightViewModel.uiState.collectAsStateWithLifecycle()
+    val aerobicUiState by aerobicViewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var homeImagePath by remember { mutableStateOf(GymLogSettings.homeImagePath(context)) }
@@ -169,6 +173,33 @@ fun HomeScreen(
             }
         }
 
+        HomeTileCard(onClick = { aerobicViewModel.openForDate(LocalDate.now()) }) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.home_aerobic_entry_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = stringResource(R.string.home_aerobic_entry_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = stringResource(R.string.home_aerobic_entry_title),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+
         HomeWeightCard(
             uiState = weightUiState,
             onAdd = { weightViewModel.openAddForm(LocalDate.now()) },
@@ -198,6 +229,10 @@ fun HomeScreen(
             onDismiss = weightViewModel::dismissForm,
         )
     }
+    AerobicRecordDialogHost(
+        uiState = aerobicUiState,
+        viewModel = aerobicViewModel,
+    )
 }
 
 @Composable

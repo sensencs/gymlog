@@ -27,8 +27,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WeightRecordEntity::class,
         DayActionOrderEntity::class,
         TrainingSessionEntity::class,
+        AerobicRecordEntity::class,
     ],
-    version = 17,
+    version = 18,
     exportSchema = false,
 )
 abstract class GymLogDatabase : RoomDatabase() {
@@ -61,6 +62,8 @@ abstract class GymLogDatabase : RoomDatabase() {
     abstract fun dayActionOrderDao(): DayActionOrderDao
 
     abstract fun trainingSessionDao(): TrainingSessionDao
+
+    abstract fun aerobicRecordDao(): AerobicRecordDao
 
     companion object {
         @Volatile
@@ -394,7 +397,8 @@ abstract class GymLogDatabase : RoomDatabase() {
                         MIGRATION_13_14,
                         MIGRATION_14_15,
                         MIGRATION_15_16,
-                        MIGRATION_16_17,
+        MIGRATION_16_17,
+        MIGRATION_17_18,
                     )
                     .build()
                     .also { instance = it }

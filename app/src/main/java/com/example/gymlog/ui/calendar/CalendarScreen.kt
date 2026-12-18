@@ -84,6 +84,8 @@ import com.example.gymlog.ui.components.ExerciseGifPreviewDialog
 import com.example.gymlog.ui.components.ExerciseThumbnail
 import com.example.gymlog.ui.components.SwipeToDeleteBox
 import com.example.gymlog.ui.ai.AiDatePickerDialog
+import com.example.gymlog.ui.aerobic.AerobicRecordDialogHost
+import com.example.gymlog.ui.aerobic.AerobicRecordViewModel
 import com.example.gymlog.ui.StatsIcon
 import com.example.gymlog.ui.timer.RestTimerViewModel
 import java.time.LocalDate
@@ -99,6 +101,7 @@ fun CalendarScreen(
     modifier: Modifier = Modifier,
     viewModel: CalendarViewModel = viewModel(),
     timerViewModel: RestTimerViewModel = viewModel(),
+    aerobicViewModel: AerobicRecordViewModel = viewModel(key = "calendar-aerobic-record"),
     showCalendarGrid: Boolean = true,
     openPickerOnStart: Boolean = false,
     onOpenExerciseLibrary: () -> Unit = {},
@@ -108,6 +111,7 @@ fun CalendarScreen(
     onOpenSettings: (() -> Unit)? = null,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val aerobicUiState by aerobicViewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var pickerVisible by rememberSaveable { mutableStateOf(false) }
     var editingNote by remember { mutableStateOf<Pair<WorkoutSetEntity, Int>?>(null) }
@@ -163,6 +167,24 @@ fun CalendarScreen(
                         selected = uiState.viewMode,
                         onSelect = viewModel::selectViewMode,
                     )
+                }
+                if (uiState.viewMode == CalendarViewMode.TRAINING) {
+                    item(key = "calendar-aerobic-entry") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    aerobicViewModel.openForDate(planActionDate ?: today)
+                                },
+                            ) {
+                                Text(stringResource(R.string.aerobic_entry_button))
+                            }
+                        }
+                    }
                 }
                 item(key = "month-header") {
                     MonthHeader(
@@ -225,6 +247,7 @@ fun CalendarScreen(
                         exerciseCount = uiState.selectedGroups.size,
                         hasRecords = uiState.selectedHasRecords,
                         onEditTitle = { editingDayTitle = true },
+                        onOpenAerobic = { aerobicViewModel.openForDate(selectedDate) },
                     )
                 }
                 if (selectedRestDay != null) {
@@ -731,6 +754,11 @@ fun CalendarScreen(
         )
     }
 
+    AerobicRecordDialogHost(
+        uiState = aerobicUiState,
+        viewModel = aerobicViewModel,
+    )
+
     pendingDeletePlanDate?.let { date ->
         AlertDialog(
             onDismissRequest = { pendingDeletePlanDate = null },
@@ -1188,6 +1216,7 @@ private fun SelectedDateHeader(
     exerciseCount: Int,
     hasRecords: Boolean,
     onEditTitle: () -> Unit,
+    onOpenAerobic: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -1211,6 +1240,9 @@ private fun SelectedDateHeader(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+            TextButton(onClick = onOpenAerobic) {
+                Text(stringResource(R.string.aerobic_entry_button))
             }
             IconButton(onClick = onEditTitle) {
                 Icon(

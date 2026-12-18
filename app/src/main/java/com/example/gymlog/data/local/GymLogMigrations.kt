@@ -200,3 +200,25 @@ val MIGRATION_16_17: Migration = object : Migration(16, 17) {
         )
     }
 }
+
+/** v17 -> v18：新增实际有氧记录表，不改旧表或既有训练/计划数据。 */
+val MIGRATION_17_18: Migration = object : Migration(17, 18) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `aerobic_record` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `date` INTEGER NOT NULL,
+                `type` TEXT NOT NULL,
+                `durationMinutes` INTEGER NOT NULL,
+                `calories` INTEGER,
+                `distanceKm` REAL,
+                `note` TEXT
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_aerobic_record_date` ON `aerobic_record` (`date`)",
+        )
+    }
+}

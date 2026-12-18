@@ -131,6 +131,7 @@ fun StatsScreen(
                     StatsTrainingMode.BODYWEIGHT to stringResource(R.string.stats_mode_bodyweight),
                     StatsTrainingMode.DIET to stringResource(R.string.stats_mode_diet),
                     StatsTrainingMode.WEIGHT to stringResource(R.string.stats_mode_weight),
+                    StatsTrainingMode.AEROBIC to stringResource(R.string.stats_mode_aerobic),
                 ),
                 selected = uiState.trainingMode,
                 onSelect = viewModel::setTrainingMode,
@@ -166,6 +167,19 @@ fun StatsScreen(
         } else if (uiState.trainingMode == StatsTrainingMode.WEIGHT) {
             item(key = "stats-weight") {
                 WeightStatsCard(uiState)
+            }
+        } else if (uiState.trainingMode == StatsTrainingMode.AEROBIC) {
+            item(key = "stats-aerobic-summary") {
+                AerobicSummaryCard(uiState)
+            }
+            item(key = "stats-aerobic-trend") {
+                AerobicTrendCard(
+                    uiState = uiState,
+                    onMetricChange = viewModel::setAerobicTrendMetric,
+                )
+            }
+            item(key = "stats-aerobic-types") {
+                AerobicTypeBreakdownCard(uiState)
             }
         } else {
             item(key = "stats-evaluation") {
@@ -451,7 +465,7 @@ private fun <T> StatsTextTabToggle(
 }
 
 @Composable
-private fun <T> StatsSegmentedToggle(
+internal fun <T> StatsSegmentedToggle(
     options: List<Pair<T, String>>,
     selected: T,
     onSelect: (T) -> Unit,
@@ -2133,7 +2147,7 @@ private fun statsPeriodTitle(period: StatsPeriod, range: DateRange): String = wh
     StatsPeriod.CUSTOM -> "自定义范围"
 }
 
-private fun shortDate(date: LocalDate): String = "${date.monthValue}/${date.dayOfMonth}"
+internal fun shortDate(date: LocalDate): String = "${date.monthValue}/${date.dayOfMonth}"
 
 private fun formatStatsDuration(durationMillis: Long): String {
     val totalSeconds = durationMillis.coerceAtLeast(0L) / 1000L
