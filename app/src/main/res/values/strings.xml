@@ -740,6 +740,7 @@
     <string name="stats_diet_total_curve_title">总曲线图</string>
     <string name="stats_diet_total_curve_subtitle">左轴 kcal / 右轴 g · 点击分类名称或曲线高亮，点击或长按数据点查看日期与数值</string>
     <string name="stats_diet_right_axis_label">克数</string>
+    <string name="curve_reset_zoom">重置缩放</string>
     <string name="stats_diet_total_curve_metric">各指标相对趋势（按自身数值范围归一化）</string>
     <string name="stats_diet_total_curve_selected">已高亮：%1$s</string>
 </resources>

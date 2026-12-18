@@ -3,6 +3,8 @@ package com.example.gymlog.ui.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -41,6 +45,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -48,9 +53,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
+import com.example.gymlog.R
 
 /** 通用曲线数据点；value 为 null 表示该位置断开（不连线、不画点）。 */
 data class CurveDataPoint(
@@ -226,6 +233,7 @@ internal fun findCurveSeriesAt(
     normalizeEachSeries: Boolean,
     thresholdPx: Float,
     seriesBounds: List<CurveBounds?>? = null,
+    viewport: CurveViewport? = null,
 ): Int? {
     if (width <= 0f || thresholdPx <= 0f) return null
     val shared = if (normalizeEachSeries) null else computeCurveSeriesBounds(series, includeZero)
@@ -247,7 +255,10 @@ internal fun findCurveSeriesAt(
                 previous = null
                 continue
             }
-            val point = Offset(curveX(i, count, width), curveY(value, bounds, top, bottom))
+            val point = Offset(
+                curvePointX(i, count, width, viewport),
+                curveY(value, bounds, top, bottom),
+            )
             val pointDistance = distance(tap, point)
             if (pointDistance < bestDistance) {
                 bestDistance = pointDistance
@@ -278,6 +289,7 @@ internal fun findCurveDataPointAt(
     normalizeEachSeries: Boolean,
     thresholdPx: Float,
     seriesBounds: List<CurveBounds?>? = null,
+    viewport: CurveViewport? = null,
 ): CurvePointHit? {
     if (width <= 0f || thresholdPx <= 0f) return null
     val shared = if (normalizeEachSeries) null else computeCurveSeriesBounds(series, includeZero)
@@ -296,7 +308,7 @@ internal fun findCurveDataPointAt(
             val value = point.value
             if (value == null || !value.isFinite()) return@forEachIndexed
             val center = Offset(
-                curveX(pointIndex, count, width),
+                curvePointX(pointIndex, count, width, viewport),
                 curveY(value, bounds, top, bottom),
             )
             val pointDistance = distance(tap, center)
@@ -321,6 +333,17 @@ private fun distancePointToSegment(point: Offset, start: Offset, end: Offset): F
         .coerceIn(0f, 1f)
     val projection = Offset(start.x + t * dx, start.y + t * dy)
     return distance(point, projection)
+}
+
+private fun curvePointX(
+    index: Int,
+    count: Int,
+    width: Float,
+    viewport: CurveViewport?,
+): Float = if (viewport != null) {
+    curveXForViewport(index, viewport, width)
+} else {
+    curveX(index, count, width)
 }
 
 /**
@@ -366,33 +389,47 @@ fun CurveChart(
     leftAxis: CurveAxis? = null,
     rightAxis: CurveAxis? = null,
     tooltipEnabled: Boolean = false,
+    zoomEnabled: Boolean = false,
 ) {
     val gridColor = MaterialTheme.colorScheme.outlineVariant
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val colorScheme = MaterialTheme.colorScheme
     val effectiveSelected = selectedSeriesIndex?.takeIf { it in series.indices }
     val selectedAxis = effectiveSelected?.let { series.getOrNull(it)?.axis }
-    val boundsList = remember(series, metric.includeZero, normalizeEachSeries, leftAxis, rightAxis) {
-        computeCurveChartBounds(series, metric.includeZero, normalizeEachSeries, leftAxis, rightAxis)
+    val pointCount = series.maxOfOrNull { it.points.size } ?: 0
+    val zoomActive = zoomEnabled && pointCount > 2
+    val viewportState = remember(series) { mutableStateOf(fullCurveViewport(pointCount)) }
+    val viewport = clampCurveViewport(viewportState.value.start, viewportState.value.span, pointCount)
+    val visibleSeries = remember(series, viewport) {
+        series.map { curve ->
+            curve.copy(
+                points = curve.points.filterIndexed { index, _ ->
+                    index >= viewport.start - 0.0001f && index <= viewport.end + 0.0001f
+                },
+            )
+        }
     }
-    val leftBounds = remember(series, metric.includeZero, leftAxis) {
+    val boundsList = remember(visibleSeries, metric.includeZero, normalizeEachSeries, leftAxis, rightAxis) {
+        computeCurveChartBounds(visibleSeries, metric.includeZero, normalizeEachSeries, leftAxis, rightAxis)
+    }
+    val leftBounds = remember(visibleSeries, metric.includeZero, leftAxis) {
         if (leftAxis == null) {
             null
         } else {
             computeCurveBounds(
-                series.filter { it.axis == CurveAxisSide.LEFT }.flatMap { curve ->
+                visibleSeries.filter { it.axis == CurveAxisSide.LEFT }.flatMap { curve ->
                     curve.points.map { it.value }
                 },
                 leftAxis.includeZero,
             )
         }
     }
-    val rightBounds = remember(series, metric.includeZero, rightAxis) {
+    val rightBounds = remember(visibleSeries, metric.includeZero, rightAxis) {
         if (rightAxis == null) {
             null
         } else {
             computeCurveBounds(
-                series.filter { it.axis == CurveAxisSide.RIGHT }.flatMap { curve ->
+                visibleSeries.filter { it.axis == CurveAxisSide.RIGHT }.flatMap { curve ->
                     curve.points.map { it.value }
                 },
                 rightAxis.includeZero,
@@ -400,10 +437,16 @@ fun CurveChart(
         }
     }
     val gridBounds = leftBounds ?: rightBounds ?: boundsList.firstOrNull { it != null }
-    val xLabels = series.firstOrNull()?.points?.map { it.label }.orEmpty()
+    val allXLabels = series.firstOrNull()?.points?.map { it.label }.orEmpty()
+    val firstVisibleIndex = viewport.start.roundToInt().coerceIn(0, (allXLabels.lastIndex).coerceAtLeast(0))
+    val lastVisibleIndex = viewport.end.roundToInt().coerceIn(firstVisibleIndex, (allXLabels.lastIndex).coerceAtLeast(0))
+    val xLabels = if (allXLabels.isEmpty()) emptyList() else listOf(allXLabels[firstVisibleIndex], allXLabels[lastVisibleIndex])
+        .distinct()
     var tooltip by remember(series) { mutableStateOf<CurvePointHit?>(null) }
     var chartWidthPx by remember { mutableStateOf(0f) }
     val currentOnSeriesSelected by rememberUpdatedState(onSeriesSelected)
+    val currentViewport by rememberUpdatedState(viewport)
+    val currentBoundsList by rememberUpdatedState(boundsList)
     val density = LocalDensity.current
     val chartHeightPx = with(density) { chartHeight.toPx() }
     val topPx = with(density) { 6.dp.toPx() }
@@ -437,7 +480,8 @@ fun CurveChart(
                             includeZero = metric.includeZero,
                             normalizeEachSeries = normalizeEachSeries,
                             thresholdPx = threshold,
-                            seriesBounds = boundsList,
+                            seriesBounds = currentBoundsList,
+                            viewport = currentViewport,
                         )
                     fun curveAt(offset: Offset, threshold: Float): Int? =
                         findCurveSeriesAt(
@@ -450,9 +494,18 @@ fun CurveChart(
                             includeZero = metric.includeZero,
                             normalizeEachSeries = normalizeEachSeries,
                             thresholdPx = threshold,
-                            seriesBounds = boundsList,
+                            seriesBounds = currentBoundsList,
+                            viewport = currentViewport,
                         )
                     detectTapGestures(
+                        onDoubleTap = if (zoomActive) {
+                            {
+                                viewportState.value = fullCurveViewport(pointCount)
+                                tooltip = null
+                            }
+                        } else {
+                            null
+                        },
                         onLongPress = { offset ->
                             if (tooltipEnabled) {
                                 tooltip = pointAt(offset, 42.dp.toPx())
@@ -479,6 +532,93 @@ fun CurveChart(
                             }
                         },
                     )
+                }
+            } else {
+                Modifier
+            },
+        )
+        .then(
+            if (zoomActive) {
+                Modifier.pointerInput(series, zoomEnabled) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val width = size.width.toFloat()
+                        if (width <= 0f) return@awaitEachGesture
+                        var mode = 0 // 0=undecided, 1=horizontal pan, 2=pinch/two-finger, 3=ignore
+                        var initialViewport = viewportState.value
+                        var lastCentroidX = 0f
+                        var lastDistance = 0f
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val pressed = event.changes.filter { it.pressed }
+                            if (pressed.isEmpty()) break
+                            if (pressed.size >= 2) {
+                                val first = pressed[0]
+                                val second = pressed[1]
+                                val centroidX = (first.position.x + second.position.x) / 2f
+                                val distance = hypot(
+                                    (first.position.x - second.position.x).toDouble(),
+                                    (first.position.y - second.position.y).toDouble(),
+                                ).toFloat()
+                                if (mode != 2) {
+                                    mode = 2
+                                    lastCentroidX = centroidX
+                                    lastDistance = distance
+                                    initialViewport = viewportState.value
+                                } else {
+                                    val factor = if (lastDistance > 0.5f && distance > 0.5f) {
+                                        distance / lastDistance
+                                    } else {
+                                        1f
+                                    }
+                                    val zoomed = zoomCurveViewport(
+                                        viewport = viewportState.value,
+                                        zoomFactor = factor,
+                                        focusFraction = lastCentroidX / width,
+                                        pointCount = pointCount,
+                                    )
+                                    viewportState.value = panCurveViewport(
+                                        viewport = zoomed,
+                                        deltaFraction = (centroidX - lastCentroidX) / width,
+                                        pointCount = pointCount,
+                                    )
+                                    lastCentroidX = centroidX
+                                    lastDistance = distance
+                                }
+                                pressed.forEach { it.consume() }
+                                tooltip = null
+                            } else if (mode == 2) {
+                                break
+                            } else {
+                                val change = pressed.first()
+                                val dx = change.position.x - down.position.x
+                                val dy = change.position.y - down.position.y
+                                if (mode == 0) {
+                                    val slop = viewConfiguration.touchSlop
+                                    if (abs(dx) > slop || abs(dy) > slop) {
+                                        mode = if (
+                                            viewportState.value.isZoomed(pointCount) &&
+                                            abs(dx) > abs(dy) * 1.25f
+                                        ) {
+                                            initialViewport = viewportState.value
+                                            1
+                                        } else {
+                                            3
+                                        }
+                                    }
+                                }
+                                if (mode == 1) {
+                                    change.consume()
+                                    viewportState.value = panCurveViewport(
+                                        viewport = initialViewport,
+                                        deltaFraction = dx / width,
+                                        pointCount = pointCount,
+                                    )
+                                    tooltip = null
+                                }
+                            }
+                        }
+                    }
                 }
             } else {
                 Modifier
@@ -602,6 +742,7 @@ fun CurveChart(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(chartHeight)
+                        .clipToBounds()
                         .onSizeChanged { chartWidthPx = it.width.toFloat() },
                 ) {
                     Canvas(modifier = canvasModifier) {
@@ -663,7 +804,7 @@ fun CurveChart(
                                     path.reset()
                                     pointsInSegment = 0
                                 } else {
-                                    val x = curveX(pointIndex, curve.points.size, size.width)
+                                    val x = curveXForViewport(pointIndex, viewport, size.width)
                                     val y = curveY(value, curveBounds, top, bottom)
                                     if (pointsInSegment == 0) path.moveTo(x, y) else path.lineTo(x, y)
                                     pointsInSegment++
@@ -684,7 +825,7 @@ fun CurveChart(
                         if (curve != null && point != null && value != null && value.isFinite() &&
                             bounds != null && chartWidthPx > 0f
                         ) {
-                            val px = curveX(activeTooltip.pointIndex, curve.points.size, chartWidthPx)
+                            val px = curveXForViewport(activeTooltip.pointIndex, viewport, chartWidthPx)
                             val py = curveY(value, bounds, topPx, bottomPx)
                             val tooltipWidthPx = with(density) { 176.dp.toPx() }
                             val offsetX = (px - tooltipWidthPx / 2f)
@@ -739,6 +880,21 @@ fun CurveChart(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = labelColor,
                             )
+                        }
+                    }
+                }
+                if (zoomActive && viewport.isZoomed(pointCount)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(
+                            onClick = {
+                                viewportState.value = fullCurveViewport(pointCount)
+                                tooltip = null
+                            },
+                        ) {
+                            Text(stringResource(R.string.curve_reset_zoom))
                         }
                     }
                 }

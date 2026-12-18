@@ -125,6 +125,7 @@ fun DietOverviewCard(uiState: StatsUiState) {
                         includeZero = true,
                     ),
                     tooltipEnabled = true,
+                    zoomEnabled = true,
                 )
             }
             Row(
@@ -264,6 +265,7 @@ fun DietTotalCurveCard(
                         includeZero = true,
                     ),
                     tooltipEnabled = true,
+                    zoomEnabled = true,
                 )
                 selected?.let { nutrient ->
                     Text(
@@ -448,6 +450,7 @@ fun DietCategoryTrendCard(
                         includeZero = true,
                     ),
                     tooltipEnabled = true,
+                    zoomEnabled = true,
                 )
             }
         }
