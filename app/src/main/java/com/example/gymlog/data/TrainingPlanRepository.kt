@@ -17,6 +17,8 @@ import com.example.gymlog.data.plan.PlanTextParsing
 import com.example.gymlog.data.plan.ScheduledPlan
 import com.example.gymlog.data.plan.ExerciseNameMatcher
 import com.example.gymlog.data.plan.findPlanEntriesToReplace
+import com.example.gymlog.data.plan.copyPlanDaysToDate
+import com.example.gymlog.data.plan.copyPlanEntriesToDate
 import com.example.gymlog.data.plan.AiPlanApplyMode
 import com.example.gymlog.data.plan.AiPlanApplyResult
 import com.example.gymlog.data.plan.AiPlanDraft
@@ -275,6 +277,37 @@ class TrainingPlanRepository(private val database: GymLogDatabase) {
     suspend fun deletePlanEntry(entryId: Long) = withContext(Dispatchers.IO) {
         database.withTransaction {
             planDao.deleteEntryById(entryId)
+        }
+    }
+
+    /**
+     * 把 source 日期整天计划复制到 target 日期（仅 plan_entries / plan_days，不触碰 workout_sets）。
+     * 目标日期原有计划条目会被整组替换，已有实际训练记录保持不变。
+     */
+    suspend fun copyDayPlan(sourceDateEpochDay: Long, targetDateEpochDay: Long): Int =
+        withContext(Dispatchers.IO) {
+            if (sourceDateEpochDay == targetDateEpochDay) return@withContext 0
+            database.withTransaction {
+                val sourceEntries = planDao.getEntriesForDate(sourceDateEpochDay)
+                if (sourceEntries.isEmpty()) return@withTransaction 0
+                val sourceDays = planDao.getDaysForDate(sourceDateEpochDay)
+                planDao.deleteEntriesForDate(targetDateEpochDay)
+                planDao.deleteDaysForDate(targetDateEpochDay)
+                planDao.insertEntries(copyPlanEntriesToDate(sourceEntries, targetDateEpochDay))
+                if (sourceDays.isNotEmpty()) {
+                    planDao.insertDays(copyPlanDaysToDate(sourceDays, targetDateEpochDay))
+                }
+                sourceEntries.size
+            }
+        }
+
+    /** 删除某日期全部计划条目与计划日信息；仅影响 plan_entries / plan_days，实际训练组不动。 */
+    suspend fun deleteDayPlan(dateEpochDay: Long): Int = withContext(Dispatchers.IO) {
+        database.withTransaction {
+            val removed = planDao.getEntriesForDate(dateEpochDay).size
+            planDao.deleteEntriesForDate(dateEpochDay)
+            planDao.deleteDaysForDate(dateEpochDay)
+            removed
         }
     }
 

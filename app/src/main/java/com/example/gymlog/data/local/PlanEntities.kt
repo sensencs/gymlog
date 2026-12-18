@@ -102,6 +102,15 @@ interface TrainingPlanDao {
     @Query("SELECT * FROM plan_entries WHERE workoutDate = :date ORDER BY planId ASC, itemOrder ASC, id ASC")
     suspend fun getEntriesForDate(date: Long): List<PlanEntryEntity>
 
+    @Query("SELECT * FROM plan_days WHERE date = :date ORDER BY planId ASC")
+    suspend fun getDaysForDate(date: Long): List<PlanDayEntity>
+
+    @Query("DELETE FROM plan_entries WHERE workoutDate = :date")
+    suspend fun deleteEntriesForDate(date: Long)
+
+    @Query("DELETE FROM plan_days WHERE date = :date")
+    suspend fun deleteDaysForDate(date: Long)
+
     @Query("DELETE FROM plan_entries WHERE workoutDate >= :fromDate")
     suspend fun deleteEntriesFrom(fromDate: Long)
 

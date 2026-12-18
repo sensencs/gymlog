@@ -83,6 +83,7 @@ import com.example.gymlog.data.local.WorkoutSetEntity
 import com.example.gymlog.ui.components.ExerciseGifPreviewDialog
 import com.example.gymlog.ui.components.ExerciseThumbnail
 import com.example.gymlog.ui.components.SwipeToDeleteBox
+import com.example.gymlog.ui.ai.AiDatePickerDialog
 import com.example.gymlog.ui.StatsIcon
 import com.example.gymlog.ui.timer.RestTimerViewModel
 import java.time.LocalDate
@@ -129,10 +130,17 @@ fun CalendarScreen(
     var expandedExerciseIds by remember(uiState.selectedDate) { mutableStateOf(setOf<Long>()) }
     var sortModeVisible by remember(uiState.selectedDate) { mutableStateOf(false) }
     var pendingDeleteAction by remember { mutableStateOf<CalendarDayAction?>(null) }
+    var copyDatePickerSource by remember { mutableStateOf<LocalDate?>(null) }
+    var pendingDeletePlanDate by remember { mutableStateOf<LocalDate?>(null) }
     val today = LocalDate.now()
 
     LaunchedEffect(openPickerOnStart) {
         if (openPickerOnStart) pickerVisible = true
+    }
+    LaunchedEffect(uiState.openDayDetailRequest) {
+        val requestDate = uiState.openDayDetailRequest ?: return@LaunchedEffect
+        viewModel.consumeOpenDayDetailRequest()
+        onOpenDayDetail?.invoke(requestDate)
     }
 
     val selectedPlanEntries = uiState.selectedPlanEntries
@@ -140,10 +148,14 @@ fun CalendarScreen(
     val selectedPlanTitle = uiState.selectedPlanTitle
     val selectedPlanRules = uiState.selectedPlanRules
 
+    val planActionDate = uiState.planActionDate
+        ?.takeIf { showCalendarGrid && uiState.viewMode == CalendarViewMode.TRAINING && it in uiState.plannedDates }
+    val showPlanActionBar = planActionDate != null
+
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 104.dp),
+            contentPadding = PaddingValues(bottom = if (showPlanActionBar) 156.dp else 104.dp),
         ) {
             if (showCalendarGrid) {
                 item(key = "calendar-view-mode") {
@@ -167,7 +179,7 @@ fun CalendarScreen(
                 item(key = "month-grid") {
                     MonthGrid(
                         month = uiState.visibleMonth,
-                        selectedDate = if (showCalendarGrid) null else uiState.selectedDate,
+                        selectedDate = if (showCalendarGrid) planActionDate else uiState.selectedDate,
                         today = today,
                         dayVolumes = uiState.dayVolumes,
                         daySummaries = uiState.daySummaries,
@@ -179,6 +191,8 @@ fun CalendarScreen(
                             when {
                                 uiState.viewMode == CalendarViewMode.DIET && onOpenDiet != null ->
                                     onOpenDiet(date)
+                                showCalendarGrid && uiState.viewMode == CalendarViewMode.TRAINING ->
+                                    viewModel.selectCalendarDay(date)
                                 showCalendarGrid && onOpenDayDetail != null ->
                                     onOpenDayDetail(date)
                                 else -> viewModel.selectDate(date)
@@ -380,6 +394,18 @@ fun CalendarScreen(
                 }
             }
             }
+        }
+
+        if (planActionDate != null) {
+            CalendarDayPlanBar(
+                date = planActionDate,
+                canCopyToday = planActionDate != today,
+                onEdit = { onOpenDayDetail?.invoke(planActionDate) },
+                onCopyToday = { viewModel.copyDayPlan(planActionDate, LocalDate.now()) },
+                onCopyTo = { copyDatePickerSource = planActionDate },
+                onDelete = { pendingDeletePlanDate = planActionDate },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
 
         if (!showCalendarGrid && uiState.selectedDate != null) {
@@ -691,6 +717,45 @@ fun CalendarScreen(
                 pendingDeleteAction = null
             },
             onDismiss = { pendingDeleteAction = null },
+        )
+    }
+
+    copyDatePickerSource?.let { sourceDate ->
+        AiDatePickerDialog(
+            initialDate = if (sourceDate == LocalDate.now()) sourceDate.plusDays(1) else LocalDate.now(),
+            title = stringResource(R.string.plan_copy_to_title),
+            onDismiss = { copyDatePickerSource = null },
+            onConfirm = { targetDate ->
+                viewModel.copyDayPlan(sourceDate, targetDate)
+            },
+        )
+    }
+
+    pendingDeletePlanDate?.let { date ->
+        AlertDialog(
+            onDismissRequest = { pendingDeletePlanDate = null },
+            title = { Text(stringResource(R.string.plan_delete_confirm_title)) },
+            text = {
+                Text(stringResource(R.string.plan_delete_confirm_message, date.toString()))
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteDayPlan(date)
+                        pendingDeletePlanDate = null
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.plan_action_delete),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeletePlanDate = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
         )
     }
 

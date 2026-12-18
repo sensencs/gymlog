@@ -166,11 +166,19 @@ data class CalendarUiState(
     val dayDietCalories: Map<LocalDate, Int> = emptyMap(),
     val replacementPreview: ExerciseReplacementPreview? = null,
     val replacementError: String? = null,
+    val planActionDate: LocalDate? = null,
+    val openDayDetailRequest: LocalDate? = null,
 )
 
 private data class ReplacementUi(
     val preview: ExerciseReplacementPreview?,
     val error: String?,
+)
+
+private data class CalendarSelectionUi(
+    val selectedDate: LocalDate?,
+    val planActionDate: LocalDate?,
+    val openDayDetailRequest: LocalDate?,
 )
 
 enum class CalendarViewMode {
@@ -232,6 +240,8 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     private val viewModeFlow = MutableStateFlow(CalendarViewMode.TRAINING)
     private val replacementPreviewFlow = MutableStateFlow<ExerciseReplacementPreview?>(null)
     private val replacementErrorFlow = MutableStateFlow<String?>(null)
+    private val planActionDateFlow = MutableStateFlow<LocalDate?>(null)
+    private val openDayDetailRequestFlow = MutableStateFlow<LocalDate?>(null)
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -292,13 +302,26 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         replacementErrorFlow,
     ) { preview, error -> ReplacementUi(preview = preview, error = error) }
 
+    private val selectionUiFlow = combine(
+        selectedDate,
+        planActionDateFlow,
+        openDayDetailRequestFlow,
+    ) { date, planActionDate, request ->
+        CalendarSelectionUi(
+            selectedDate = date,
+            planActionDate = planActionDate,
+            openDayDetailRequest = request,
+        )
+    }
+
     val uiState: StateFlow<CalendarUiState> = combine(
         displayFlow,
         visibleMonth,
-        selectedDate,
+        selectionUiFlow,
         seedState,
         replacementUiFlow,
-    ) { display, month, date, seed, replacement ->
+    ) { display, month, selection, seed, replacement ->
+        val date = selection.selectedDate
         val content = display.content
         val records = content.records
         val settingByKey = content.settings.associateBy { it.date to it.exerciseId }
@@ -493,6 +516,8 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
             dayDietCalories = dayDietCalories,
             replacementPreview = replacement.preview,
             replacementError = replacement.error,
+            planActionDate = selection.planActionDate,
+            openDayDetailRequest = selection.openDayDetailRequest,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -503,19 +528,77 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     fun showPreviousMonth() {
         visibleMonth.value = visibleMonth.value.minusMonths(1)
         selectedDate.value = null
+        planActionDateFlow.value = null
     }
 
     fun showNextMonth() {
         visibleMonth.value = visibleMonth.value.plusMonths(1)
         selectedDate.value = null
+        planActionDateFlow.value = null
     }
 
     fun selectDate(date: LocalDate) {
         selectedDate.value = date
     }
 
+    /**
+     * 日历训练视图点击日期：
+     * - 有计划：选中日期并在底部显示当天计划操作栏，不直接进入详情；
+     * - 无计划：保持原逻辑，发出一次性请求进入原空状态详情页。
+     */
+    fun selectCalendarDay(date: LocalDate) {
+        selectedDate.value = date
+        openDayDetailRequestFlow.value = null
+        if (date in uiState.value.plannedDates) {
+            planActionDateFlow.value = date
+        } else {
+            planActionDateFlow.value = null
+            openDayDetailRequestFlow.value = date
+        }
+    }
+
+    fun consumeOpenDayDetailRequest() {
+        openDayDetailRequestFlow.value = null
+    }
+
+    /** 复制整天计划到目标日期；仅修改计划表，不覆盖实际训练记录。 */
+    fun copyDayPlan(sourceDate: LocalDate, targetDate: LocalDate) {
+        if (sourceDate == targetDate) {
+            replacementErrorFlow.value = "目标日期不能与来源日期相同"
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                trainingPlanRepository.copyDayPlan(
+                    sourceDateEpochDay = sourceDate.toEpochDay(),
+                    targetDateEpochDay = targetDate.toEpochDay(),
+                )
+            }.onFailure { failure ->
+                replacementErrorFlow.value = failure.message ?: "复制计划失败"
+            }
+        }
+    }
+
+    /** 删除某天整组计划；仅修改计划表，实际训练记录不受影响。 */
+    fun deleteDayPlan(date: LocalDate) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                trainingPlanRepository.deleteDayPlan(date.toEpochDay())
+            }.onSuccess {
+                if (planActionDateFlow.value == date) {
+                    planActionDateFlow.value = null
+                }
+            }.onFailure { failure ->
+                replacementErrorFlow.value = failure.message ?: "删除计划失败"
+            }
+        }
+    }
+
     fun selectViewMode(mode: CalendarViewMode) {
         viewModeFlow.value = mode
+        if (mode != CalendarViewMode.TRAINING) {
+            planActionDateFlow.value = null
+        }
     }
 
     /** 供“今日训练”详情每次打开时回到今天。 */
@@ -523,6 +606,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         val now = LocalDate.now()
         visibleMonth.value = YearMonth.from(now)
         selectedDate.value = now
+        planActionDateFlow.value = null
     }
 
     /** 从动作库选择动作加入当天：默认追加 3 组空行（未完成、0kg × 0 次）。 */

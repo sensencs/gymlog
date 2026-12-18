@@ -232,6 +232,14 @@
     <string name="training_finish_and_save">完成并保存</string>
     <string name="training_abandon">放弃训练</string>
     <string name="training_error_title">训练计时操作失败</string>
+    <string name="plan_action_bar_title">当天计划操作</string>
+    <string name="plan_action_edit">编辑数据</string>
+    <string name="plan_action_copy_today">复制到今天</string>
+    <string name="plan_action_copy_to">复制到</string>
+    <string name="plan_action_delete">删除</string>
+    <string name="plan_copy_to_title">选择复制目标日期</string>
+    <string name="plan_delete_confirm_title">删除当天计划？</string>
+    <string name="plan_delete_confirm_message">将删除 %1$s 当天的整组计划（动作、组数、重量、次数、备注等计划内容）；已有实际训练记录不受影响。</string>
     <string name="back">返回</string>
 
     <string name="rest_timer_card_title">休息计时</string>
