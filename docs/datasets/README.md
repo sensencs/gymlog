@@ -13,5 +13,8 @@
 仓库中的图片、GIF 等媒体文件由 Gym visual 拥有，适用单独的许可条款，
 **不在本项目的使用和分发范围内**，相关说明见 `exercises-dataset.NOTICE.md`。
 
-gymlog 只读取并存储 `name`、`body_part`、`equipment`、`target` 四个字段，
-不打包、不展示原始数据集引用的媒体文件。
+gymlog 只读取并存储 `name`、`body_part`、`equipment`、`target` 四个字段。
+应用不打包原始数据集引用的媒体文件；`exercise_media.json` 只保存相对路径，
+运行时由 `ExerciseMediaRepository` 拼成上游/镜像的远程静态图与 GIF 直链并按需加载。
+媒体版权、署名与使用限制以 `exercises-dataset.NOTICE.md` 及权利方条款为准，
+公开分发前请复核授权；不使用媒体时应用回退本地占位。

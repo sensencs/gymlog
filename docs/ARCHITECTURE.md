@@ -1,5 +1,7 @@
 # gymlog 分层与数据层约定
 
+> **历史快照（v9 时期）**：本文件仅保留当时饮食/别名/倒计时模块的设计背景，表中的字段与"当前/新表"描述可能已过时。当前架构、数据库 v26 与工程规则请以仓库根目录的 [ARCHITECTURE.md](../ARCHITECTURE.md)、[DATABASE.md](../DATABASE.md)、[AI_HANDOFF.md](../AI_HANDOFF.md)、[AGENTS.md](../AGENTS.md) 为准。
+
 本文件是后续分模块升级（饮食、动作中文别名、倒计时等）的架构基线。
 
 ## 分层规则
