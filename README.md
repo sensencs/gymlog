@@ -5,7 +5,7 @@
 ## 当前进度
 
 - 包名：`com.example.gymlog`
-- 版本：`0.29.0`（versionCode 41），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
+- 版本：`0.30.0`（versionCode 42），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
 - 底部导航：**主页**、**日历**、**统计** 三个 Tab，使用 `HorizontalPager` 支持主页面左右滑动切换且与底部选中状态双向同步；设置从主页右上角齿轮进入独立全屏页面（带返回）；动作库页面保留，可从设置「动作库管理」或添加/更换动作选择器底部「动作库管理」进入
 - 二级页面（设置、用户信息、AI 对话/兜底工具、饮食、动作库、训练计划导入、今日详情、日历某天详情等）由 `SwipeBackContainer` 支持横向滑动/边缘滑动调用同一返回回调，并在容器内注册 `BackHandler` 使系统返回手势/返回键也走同一个 `onBack`（页面内部更具体的 `BackHandler` 优先）；主 Tab 内横滑只切 Tab，不使用返回手势容器；根 Tab 页面注册根 `BackHandler`：非首页返回首页、首页忽略（不 `finish()` Activity、不退出 App），避免边缘右滑或系统返回手势误杀任务栈；代码中没有误调用 `Activity.finish()`
 - **主页**（默认首页）：
@@ -56,7 +56,7 @@
   - 肌群训练分布卡：主要训练 / 辅助参与切换；使用开源 MuscleMap（MIT）SVG 素材 `app/src/main/assets/muscle_front.svg` / `muscle_back.svg`，每个肌群为独立 `<g id="...">` 分组（CHEST、LATS、GLUTES、QUADS 等 13/14 个语义组）；Compose 端 `DocumentBuilder` 解析 SVG 分组、`PathParser` 解析 path 并绘制；**正面、背面同时左右并排显示**，两个人体图都按训练量着色（主要肌群 primary 强度、辅助肌群 tertiary 次色、未训练灰色，日/夜间主题自适应）；点击任一肌肉区域用 Compose `PathHitTester` 按具体 SVG path 做命中测试并高亮选中区域，再次点击或点击空白取消；下方显示选中肌群名称、该周期训练组数、容量与相关动作列表（来自已有 `MuscleGroupCount` 聚合扩展的 volumeKg/exerciseNames，不重复查库/统计原始组；未标注动作归入「未分类」）；支持大肌群 / 小肌群进度条与图例
   - 动作表现卡：1RM 预估 / 最大重量切换；关注动作默认预置深蹲（杠铃深蹲）、硬拉（杠铃硬拉）、卧推（杠铃卧推）三个；动作采用双列紧凑卡片，显示缩略图、名称、大号 1RM/最大重量、最佳组 × 次数与日期、同期对比（有上一周期数据时显示）；「添加关注」可从动作库搜索多关键词选择、卡片删除按钮移除；关注列表保存到 Room `stats_focus_exercise` 表（DB v14，重启保留），用户删除全部后不会重新灌入默认
   - 所有卡片、文字、图表与进度条使用 `MaterialTheme.colorScheme`，自动适配日间/夜间/跟随系统主题
-  - **统计页饮食视图**：复用周/月/季/年/最近/自定义周期选择与左右切换；`GetDietMacroSummaryUseCase`/`ObserveDietNutritionTrendUseCase` 生成当前周期总卡路里/蛋白质/脂肪/碳水与日均；2×2 宏量汇总卡展示总量及日均；营养趋势使用通用 `CurveChart` 单曲线组件按天绘制，可切换卡路里/蛋白质/脂肪/碳水四项指标，空数据安全显示空态不崩溃
+- **统计页饮食视图**：复用周/月/季/年/最近/自定义周期选择与左右切换；`GetDietMacroSummaryUseCase`/`ObserveDietNutritionTrendUseCase` 生成当前周期总卡路里/蛋白质/脂肪/碳水与日均。上方《饮食总览》固定展示所选范围每日总卡路里趋势（复用通用 `CurveChart`）及区间汇总/日均（总卡路里、蛋白质、脂肪、碳水 2×2 摘要）；下方《分类营养趋势》用 `StatsSegmentedToggle` 在蛋白质/脂肪/碳水之间切换，同一 `CurveChart` 仅传入不同指标数据绘制每日分类曲线并显示对应总摄入与日均；总览和分类共用同一饮食趋势 Flow 与周期，切换周期同步刷新；空数据安全显示空态不崩溃
   - **统计页体重视图**：复用相同周期/日期范围选择；`ObserveWeightCurveUseCase` 提供区间每日平均体重，`ObserveLatestWeightUseCase` 提供当前最新体重；卡片显示当前体重、最新日期、区间起始、区间变化（末值-首值 kg）与 `CurveChart` 体重曲线，单点/无数据安全显示
 - **动作库**：Room 本地存储，首次启动从资产 JSON 预置 1,324 个动作；已从 [中文翻译版 exercises-dataset](https://gitee.com/will-eventually-become-a-cat/exercises-dataset)（提交 `9345ecb…`，2026-07-25 翻译）补全 1324 个预置动作的中文翻译名，全部进入 `exercise_alias`（1318 个唯一中文名 key，重复译名保留首个映射），UI 显示优先中文，无中文别名回退英文
   - 顶部搜索：匹配动作中英文名、中文别名、肌群（含中文标签）、器械，支持多关键词；搜索使用 Repository enrich 后的 `displayName/searchAliases`

@@ -707,4 +707,10 @@
     <string name="stats_aerobic_types_empty">该时间段暂无有氧类型数据</string>
     <string name="stats_aerobic_type_detail">%1$d 次 · %2$d 分钟</string>
     <string name="stats_aerobic_type_calories"> · %1$d kcal</string>
+    <string name="stats_diet_overview_title">饮食总览</string>
+    <string name="stats_diet_overview_subtitle">所选周期每日总卡路里趋势与区间汇总</string>
+    <string name="stats_diet_overview_chart_label">每日总卡路里</string>
+    <string name="stats_diet_category_title">分类营养趋势</string>
+    <string name="stats_diet_category_subtitle">分别查看蛋白质、脂肪、碳水的每日趋势</string>
+    <string name="stats_diet_category_empty">该时间段暂无分类营养数据</string>
 </resources>

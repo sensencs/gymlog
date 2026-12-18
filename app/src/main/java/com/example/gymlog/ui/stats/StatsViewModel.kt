@@ -56,8 +56,7 @@ enum class AerobicTrendMetric {
     COUNT,
 }
 
-enum class DietTrendMetric {
-    CALORIES,
+enum class DietCategoryMetric {
     PROTEIN,
     FAT,
     CARBS,
@@ -119,7 +118,7 @@ data class StatsUiState(
     val focusSearchQuery: String = "",
     val focusSearchResults: List<ExerciseEntity> = emptyList(),
     val diet: StatsDietUiState = StatsDietUiState(),
-    val dietTrendMetric: DietTrendMetric = DietTrendMetric.CALORIES,
+    val dietCategoryMetric: DietCategoryMetric = DietCategoryMetric.PROTEIN,
     val weight: StatsWeightUiState = StatsWeightUiState(),
     val aerobic: AerobicStats = AerobicStats(),
     val aerobicTrendMetric: AerobicTrendMetric = AerobicTrendMetric.DURATION,
@@ -145,7 +144,7 @@ private data class StatsOptions(
     val muscleFocus: StatsMuscleFocus,
     val performanceMetric: StatsPerformanceMetric,
     val focusSearchQuery: String,
-    val dietTrendMetric: DietTrendMetric,
+    val dietCategoryMetric: DietCategoryMetric,
     val aerobicTrendMetric: AerobicTrendMetric,
 )
 
@@ -181,7 +180,7 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
     private val selectedMuscleRegionFlow = MutableStateFlow<StatsMuscleRegion?>(null)
     private val performanceMetricFlow = MutableStateFlow(StatsPerformanceMetric.ONE_RM)
     private val focusSearchQueryFlow = MutableStateFlow("")
-    private val dietTrendMetricFlow = MutableStateFlow(DietTrendMetric.CALORIES)
+    private val dietCategoryMetricFlow = MutableStateFlow(DietCategoryMetric.PROTEIN)
     private val aerobicTrendMetricFlow = MutableStateFlow(AerobicTrendMetric.DURATION)
 
     init {
@@ -211,7 +210,7 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private val trendMetricsFlow = combine(
-        dietTrendMetricFlow,
+        dietCategoryMetricFlow,
         aerobicTrendMetricFlow,
     ) { diet, aerobic -> diet to aerobic }
 
@@ -227,7 +226,7 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
             muscleFocus = muscleFocus,
             performanceMetric = performanceMetric,
             focusSearchQuery = focusSearchQuery,
-            dietTrendMetric = trendMetrics.first,
+            dietCategoryMetric = trendMetrics.first,
             aerobicTrendMetric = trendMetrics.second,
         )
     }
@@ -364,7 +363,7 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
                 query = presentation.options.focusSearchQuery,
             ),
             diet = presentation.diet,
-            dietTrendMetric = presentation.options.dietTrendMetric,
+            dietCategoryMetric = presentation.options.dietCategoryMetric,
             weight = presentation.weight,
             aerobic = presentation.aerobic,
             aerobicTrendMetric = presentation.options.aerobicTrendMetric,
@@ -417,8 +416,8 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         performanceMetricFlow.value = metric
     }
 
-    fun setDietTrendMetric(metric: DietTrendMetric) {
-        dietTrendMetricFlow.value = metric
+    fun setDietCategoryMetric(metric: DietCategoryMetric) {
+        dietCategoryMetricFlow.value = metric
     }
 
     fun setAerobicTrendMetric(metric: AerobicTrendMetric) {
