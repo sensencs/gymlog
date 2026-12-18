@@ -54,6 +54,8 @@ import com.example.gymlog.ui.settings.SettingsScreen
 import com.example.gymlog.ui.stats.StatsScreen
 import com.example.gymlog.ui.timer.RestTimerScreen
 import com.example.gymlog.ui.timer.RestTimerViewModel
+import com.example.gymlog.ui.weight.WeightHistoryScreen
+import com.example.gymlog.ui.weight.WeightViewModel
 import java.time.LocalDate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -93,6 +95,7 @@ fun GymLogApp() {
     var exerciseLibraryVisible by rememberSaveable { mutableStateOf(false) }
     var dietVisible by rememberSaveable { mutableStateOf(false) }
     var dietInitialEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    var weightHistoryVisible by rememberSaveable { mutableStateOf(false) }
     var userProfileVisible by rememberSaveable { mutableStateOf(false) }
     var aiAnalysisVisible by rememberSaveable { mutableStateOf(false) }
     var aiLegacyToolsVisible by rememberSaveable { mutableStateOf(false) }
@@ -100,6 +103,7 @@ fun GymLogApp() {
     val context = LocalContext.current
     viewModel<AppStartupViewModel>()
     val timerViewModel: RestTimerViewModel = viewModel()
+    val weightViewModel: WeightViewModel = viewModel()
     val timerState by timerViewModel.uiState.collectAsStateWithLifecycle()
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -144,6 +148,17 @@ fun GymLogApp() {
                         .navigationBarsPadding(),
                     onBack = { dietVisible = false },
                     initialDate = dietInitialEpochDay?.let(LocalDate::ofEpochDay),
+                )
+            }
+        } else if (weightHistoryVisible) {
+            SwipeBackContainer(onBack = { weightHistoryVisible = false }) {
+                WeightHistoryScreen(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding(),
+                    onBack = { weightHistoryVisible = false },
+                    viewModel = weightViewModel,
                 )
             }
         } else if (userProfileVisible) {
@@ -262,6 +277,8 @@ fun GymLogApp() {
                                 dietInitialEpochDay = null
                                 dietVisible = true
                             },
+                            onOpenWeightHistory = { weightHistoryVisible = true },
+                            weightViewModel = weightViewModel,
                         )
                         GymLogTab.Calendar -> CalendarScreen(
                             modifier = Modifier.fillMaxSize(),

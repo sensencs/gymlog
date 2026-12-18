@@ -5,13 +5,14 @@
 ## 当前进度
 
 - 包名：`com.example.gymlog`
-- 版本：`0.20.0`（versionCode 31），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
+- 版本：`0.21.0`（versionCode 32），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
 - 底部导航：**主页**、**日历**、**统计** 三个 Tab，使用 `HorizontalPager` 支持主页面左右滑动切换且与底部选中状态双向同步；设置从主页右上角齿轮进入独立全屏页面（带返回）；动作库页面保留，可从设置「动作库管理」或添加/更换动作选择器底部「动作库管理」进入
 - 二级页面（设置、用户信息、AI 对话/兜底工具、饮食、动作库、训练计划导入、今日详情、日历某天详情等）由 `SwipeBackContainer` 支持横向滑动/边缘滑动调用同一返回回调，并在容器内注册 `BackHandler` 使系统返回手势/返回键也走同一个 `onBack`（页面内部更具体的 `BackHandler` 优先）；主 Tab 内横滑只切 Tab，不使用返回手势容器；根 Tab 页面注册根 `BackHandler`：非首页返回首页、首页忽略（不 `finish()` Activity、不退出 App），避免边缘右滑或系统返回手势误杀任务栈；代码中没有误调用 `Activity.finish()`
 - **主页**（默认首页）：
   - 顶部「今日训练项目」与「今日饮食分析」统一为圆角紧凑磁贴（`HomeTileCard`，圆角 20dp、统一内边距、水波纹点击反馈）；训练磁贴显示训练主题/当天标题（无标题时显示中文动作名）、**总时长**、**已完成组数/总组数**、**进度百分比**与进度条；点击仍进入今天训练详情页
   - 今日进度由 `ObserveTodayWorkoutSummaryUseCase` 组合 `workout_sets` 与 `workout_session` 两条 Flow 实时计算：进度=完成组/总组×100%；新增独立 `workout_session` 表记录当天首次活动与最近活动时间，总时长=最近活动-首次活动，打勾/取消打勾/编辑组均实时刷新
   - 主页新增「今日饮食分析」入口卡片，进入全屏饮食页（带返回）
+  - 主页下方新增「体重」卡片：显示当前最新体重、最新称重日期与近 30 天每日平均体重曲线（复用通用 `CurveChart`）；「+ 记录」弹出体重表单快速记录今天（日期/体重/备注可编辑并校验）；「全部称重记录」进入历史页可新增、编辑、删除并二次确认；数据通过 `WeightViewModel`→`WeightRepository`→Room `weight_record` 持久化，重启保留
   - 今天没有记录时卡片显示「今日暂无训练」，并有「开始今日训练」按钮：一键进入今日详情并自动打开添加动作选择器
   - 今日详情页复用 CalendarScreen 的当天动作卡片、按组录入、齿轮/三点菜单、打勾休息倒计时逻辑，只隐藏月份日历网格并带返回按钮
   - 下半部分图片展示区默认显示上传的猫咪举铁图；「更换图片」调用系统 Photo Picker，选中的图片复制到 `filesDir/home_media/`，路径保存到 SharedPreferences，重启后保留，不申请存储权限
@@ -46,7 +47,7 @@
   - 最小化或 App 退到后台时，如已授予 `SYSTEM_ALERT_WINDOW`，显示可拖动的黑色胶囊悬浮窗；点击胶囊/通知返回 App 倒计时卡片；倒计时结束自动移除并按开关响铃/震动
   - 未授权悬浮窗时仅用通知栏，不崩溃
 - **统计**：
-  - 顶部统计标题 + 设置齿轮；力量训练 / 自重训练 / 饮食分段切换（自重先显示空态）；时间范围：周 / 月 / 季 / 年 / 最近（滚动 30 天）/ 自定义起止日期，可左右切换周期并显示当前日期范围
+  - 顶部统计标题 + 设置齿轮；力量训练 / 自重训练 / 饮食 / 体重分段切换（自重先显示空态）；时间范围：周 / 月 / 季 / 年 / 最近（滚动 30 天）/ 自定义起止日期，可左右切换周期并显示当前日期范围
   - `PeriodAggregate` 扩展：总训练容量/正式组/完成组数、训练天数、训练时长（`WorkoutSession`，按范围内有记录训练日汇总）、每日正式容量、日均容量（容量/周期自然日数）、动作表现与最佳组、主要肌群与辅助肌群；新增 `StatsInsightBuilder` 自动生成当期训练评价标题（如「训练节奏比上期更密集，容量在持续积累」）
   - 顶部力量/自重为下划线标签切换；周期为统一分段条 + 居中周期标题（年份/年月/季度/周）与 `yyyy-MM-dd — yyyy-MM-dd` 日期范围；评价卡按截图改为上下堆叠：当前日均大字绿色进度条 + 对比周期大号灰色进度条、各自日期区间与「日均变化 +x%」
   - 四个指标卡：带主题绿色图标，训练容量、训练次数·天数（`X 次 · Y 天`）、训练时长（分钟）、完成组数，均带较上一周期变化百分比；`PeriodAggregate.trainingSessions` 补充训练次数
@@ -55,6 +56,7 @@
   - 动作表现卡：1RM 预估 / 最大重量切换；关注动作默认预置深蹲（杠铃深蹲）、硬拉（杠铃硬拉）、卧推（杠铃卧推）三个；动作采用双列紧凑卡片，显示缩略图、名称、大号 1RM/最大重量、最佳组 × 次数与日期、同期对比（有上一周期数据时显示）；「添加关注」可从动作库搜索多关键词选择、卡片删除按钮移除；关注列表保存到 Room `stats_focus_exercise` 表（DB v14，重启保留），用户删除全部后不会重新灌入默认
   - 所有卡片、文字、图表与进度条使用 `MaterialTheme.colorScheme`，自动适配日间/夜间/跟随系统主题
   - **统计页饮食视图**：复用周/月/季/年/最近/自定义周期选择与左右切换；`GetDietMacroSummaryUseCase`/`ObserveDietNutritionTrendUseCase` 生成当前周期总卡路里/蛋白质/脂肪/碳水与日均；2×2 宏量汇总卡展示总量及日均；营养趋势使用通用 `CurveChart` 单曲线组件按天绘制，可切换卡路里/蛋白质/脂肪/碳水四项指标，空数据安全显示空态不崩溃
+  - **统计页体重视图**：复用相同周期/日期范围选择；`ObserveWeightCurveUseCase` 提供区间每日平均体重，`ObserveLatestWeightUseCase` 提供当前最新体重；卡片显示当前体重、最新日期、区间起始、区间变化（末值-首值 kg）与 `CurveChart` 体重曲线，单点/无数据安全显示
 - **动作库**：Room 本地存储，首次启动从资产 JSON 预置 1,324 个动作；已从 [中文翻译版 exercises-dataset](https://gitee.com/will-eventually-become-a-cat/exercises-dataset)（提交 `9345ecb…`，2026-07-25 翻译）补全 1324 个预置动作的中文翻译名，全部进入 `exercise_alias`（1318 个唯一中文名 key，重复译名保留首个映射），UI 显示优先中文，无中文别名回退英文
   - 顶部搜索：匹配动作中英文名、中文别名、肌群（含中文标签）、器械，支持多关键词；搜索使用 Repository enrich 后的 `displayName/searchAliases`
   - 训记标准中文名：`Foveluy/Xunji-movements` 提交 `6106423…` 的 1213 个名称全部导入 `exercise_alias`（source=`XUNJI_STANDARD`），其中 **245 个高置信匹配**到 1324 动作库（`xunji_alias_map.json`，按装备/动作/姿态概念与中文名相似度筛选）；其余 968 个保留 `exerciseId=null` 待匹配，不丢词表
@@ -117,8 +119,8 @@
   - 日期可前一天/后一天切换并「回到今天」；Room 本地持久化，重启保留
   - DAO/Repository 额外支持按日期区间查询、按天聚合卡路里、单餐/全天/区间总卡路里，供后续周/月饮食统计使用
   - **宏量数据层**：`diet_record` 有可空 `fatG`/`carbsG`（并预留 `fiberG`/`sodiumMg`）；本地营养表 49 条均有 `fatPer100g`/`carbsPer100g`，`FoodNutritionEstimate` 返回脂肪/碳水，用户手填走可空字段；`DietDaySummary`/`DietMealSection` 支持卡路里、蛋白质、脂肪、碳水（含纤维/钠）汇总，`DietDailyTotal` 支持每日宏量趋势；`GetDietMacroSummaryUseCase` 提供单日/区间宏量汇总，`ObserveDietNutritionTrendUseCase` 提供补齐零值的每日营养趋势；`DietRepository` 增加脂肪/碳水与宏量汇总查询
-  - **体重数据层（当前 UI 暂未接入）**：新表 `weight_record`（id 自增、date 为 `yyyy-MM-dd` TEXT、weightKg、可选 note、date 索引）；`WeightRecordDao`/`RoomWeightRepository` 支持增删改查、日期范围 Flow/挂起查询、最新一条、按天 AVG/条数聚合；`ObserveWeightCurveUseCase`/`ObserveLatestWeightUseCase`/`SaveWeightRecordUseCase`/`DeleteWeightRecordUseCase` 封装读取、校验与写入
-  - **通用曲线组件**：`ui/components/CurveChart.kt` 提供 `CurveDataPoint(label,value)`、`CurveSeries(name,color,points,dashed)`、`CurveMetric(label,unit,includeZero)`；单曲线 `CurveChart(points,color,metric)` 与多曲线 `CurveChart(series,metric)` 统一 Compose Canvas 网格/折线/断点/点/图例绘制；统计页饮食营养趋势已复用单曲线入口，主页体重/统计体重后续复用
+  - **体重数据层与 UI**：新表 `weight_record`（id 自增、date 为 `yyyy-MM-dd` TEXT、weightKg、可选 note、date 索引）；`WeightRecordDao`/`RoomWeightRepository` 支持增删改查、日期范围 Flow/挂起查询、最新一条、按天 AVG/条数聚合；`ObserveWeightCurveUseCase`/`ObserveLatestWeightUseCase`/`SaveWeightRecordUseCase`/`DeleteWeightRecordUseCase` 封装读取、校验与写入；已接入主页体重卡片、称重历史页与统计页体重视图
+  - **通用曲线组件**：`ui/components/CurveChart.kt` 提供 `CurveDataPoint(label,value)`、`CurveSeries(name,color,points,dashed)`、`CurveMetric(label,unit,includeZero)`；单曲线 `CurveChart(points,color,metric)` 与多曲线 `CurveChart(series,metric)` 统一 Compose Canvas 网格/折线/断点/点/图例绘制；统计页饮食营养趋势、主页体重卡片与统计页体重视图均已复用单曲线入口
 - **Room 数据库 v15**：保留 v14 全部表；`MIGRATION_14_15` 为 `diet_record` 追加可空 `fatG`/`carbsG`/`fiberG`/`sodiumMg` 列（旧记录新列为 NULL），并新建 `weight_record` 表与日期索引；此前 v14 新增 `stats_focus_exercise`、v13 新增 `ai_config`、v12 新增 `user_profile`、v11 为 `diet_record` 新增 `proteinGrams`；迁移链 1→2→…→14→15；架构约定、Repository 接口与文件职责见 `docs/ARCHITECTURE.md`
 - 技术栈：Kotlin 2.0.21、Jetpack Compose（BOM 2024.12.01）、Room 2.7.2 + KSP、Coil 2.7.0（coil-compose + coil-gif）、AGP 8.7.3、Gradle 8.11.1
 

@@ -19,8 +19,12 @@ import com.example.gymlog.data.local.WorkoutSetEntity
 import com.example.gymlog.data.local.shownName
 import com.example.gymlog.domain.model.DietDailyTotal
 import com.example.gymlog.domain.model.DietMacroTotals
+import com.example.gymlog.domain.model.WeightCurvePoint
+import com.example.gymlog.domain.model.WeightRecord
 import com.example.gymlog.domain.usecase.GetDietMacroSummaryUseCase
 import com.example.gymlog.domain.usecase.ObserveDietNutritionTrendUseCase
+import com.example.gymlog.domain.usecase.ObserveLatestWeightUseCase
+import com.example.gymlog.domain.usecase.ObserveWeightCurveUseCase
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -38,6 +42,7 @@ enum class StatsTrainingMode {
     STRENGTH,
     BODYWEIGHT,
     DIET,
+    WEIGHT,
 }
 
 enum class DietTrendMetric {
@@ -55,6 +60,13 @@ data class StatsDietUiState(
     val dailyFatAverageGrams: Double = 0.0,
     val dailyCarbsAverageGrams: Double = 0.0,
     val trend: List<DietDailyTotal> = emptyList(),
+)
+
+data class StatsWeightUiState(
+    val points: List<WeightCurvePoint> = emptyList(),
+    val latestWeightKg: Double? = null,
+    val latestDate: LocalDate? = null,
+    val rangeChangeKg: Double? = null,
 )
 
 enum class StatsMuscleFocus {
@@ -88,6 +100,7 @@ data class StatsUiState(
     val focusSearchResults: List<ExerciseEntity> = emptyList(),
     val diet: StatsDietUiState = StatsDietUiState(),
     val dietTrendMetric: DietTrendMetric = DietTrendMetric.CALORIES,
+    val weight: StatsWeightUiState = StatsWeightUiState(),
 )
 
 data class FocusExerciseUi(
@@ -115,6 +128,7 @@ private data class StatsPresentation(
     val options: StatsOptions,
     val focusIds: List<Long>,
     val diet: StatsDietUiState = StatsDietUiState(),
+    val weight: StatsWeightUiState = StatsWeightUiState(),
 )
 
 class StatsViewModel(application: Application) : AndroidViewModel(application) {
@@ -125,6 +139,9 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
     private val dietRepository = GymLogRepositories.diet(application)
     private val getDietMacroSummary = GetDietMacroSummaryUseCase(dietRepository)
     private val observeDietNutritionTrend = ObserveDietNutritionTrendUseCase(dietRepository)
+    private val weightRepository = GymLogRepositories.weight(application)
+    private val observeWeightCurve = ObserveWeightCurveUseCase(weightRepository)
+    private val observeLatestWeight = ObserveLatestWeightUseCase(weightRepository)
 
     private val today = LocalDate.now()
     private val anchorDateFlow = MutableStateFlow(today)
@@ -232,6 +249,15 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private val weightUiFlow: Flow<StatsWeightUiState> = rangeSpecFlow.flatMapLatest { spec ->
+        combine(
+            observeWeightCurve(spec.range.start, spec.range.end),
+            observeLatestWeight(),
+        ) { points, latest ->
+            buildStatsWeightUiState(points, latest)
+        }
+    }
+
     private val basePresentationFlow = combine(
         optionsFlow,
         statsFocusRepository.observeFocusExerciseIds(),
@@ -242,8 +268,9 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
     private val presentationFlow = combine(
         basePresentationFlow,
         dietUiFlow,
-    ) { presentation, diet ->
-        presentation.copy(diet = diet)
+        weightUiFlow,
+    ) { presentation, diet, weight ->
+        presentation.copy(diet = diet, weight = weight)
     }
 
     val uiState: StateFlow<StatsUiState> = combine(
@@ -290,6 +317,7 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
             ),
             diet = presentation.diet,
             dietTrendMetric = presentation.options.dietTrendMetric,
+            weight = presentation.weight,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -442,4 +470,22 @@ private fun buildFocusSearchResults(
         )
         .take(40)
         .toList()
+}
+
+internal fun buildStatsWeightUiState(
+    points: List<WeightCurvePoint>,
+    latest: WeightRecord?,
+): StatsWeightUiState {
+    val lastPoint = points.lastOrNull()
+    val change = if (points.size >= 2) {
+        points.last().weightKg - points.first().weightKg
+    } else {
+        null
+    }
+    return StatsWeightUiState(
+        points = points,
+        latestWeightKg = latest?.weightKg ?: lastPoint?.weightKg,
+        latestDate = latest?.date ?: lastPoint?.date,
+        rangeChangeKg = change,
+    )
 }

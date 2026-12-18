@@ -65,6 +65,10 @@ import com.example.gymlog.R
 import com.example.gymlog.data.GymLogSettings
 import com.example.gymlog.data.HomeImageStore
 import com.example.gymlog.ui.calendar.formatAmount
+import com.example.gymlog.ui.weight.HomeWeightCard
+import com.example.gymlog.ui.weight.WeightFormDialog
+import com.example.gymlog.ui.weight.WeightViewModel
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -78,9 +82,12 @@ fun HomeScreen(
     onImportPlan: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenDiet: () -> Unit,
+    onOpenWeightHistory: () -> Unit = {},
     viewModel: HomeViewModel = viewModel(),
+    weightViewModel: WeightViewModel = viewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val weightUiState by weightViewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var homeImagePath by remember { mutableStateOf(GymLogSettings.homeImagePath(context)) }
@@ -173,6 +180,12 @@ fun HomeScreen(
             Text(stringResource(R.string.plan_import_entry))
         }
 
+        HomeWeightCard(
+            uiState = weightUiState,
+            onAdd = { weightViewModel.openAddForm(LocalDate.now()) },
+            onOpenAllRecords = onOpenWeightHistory,
+        )
+
         HomeImageSection(
             homeImagePath = homeImagePath,
             isImporting = isImporting,
@@ -183,6 +196,18 @@ fun HomeScreen(
             },
         )
         Spacer(Modifier.height(8.dp))
+    }
+
+    weightUiState.form?.let { form ->
+        WeightFormDialog(
+            form = form,
+            error = weightUiState.formError,
+            onDateChange = weightViewModel::updateDate,
+            onWeightChange = weightViewModel::updateWeight,
+            onNoteChange = weightViewModel::updateNote,
+            onSave = { weightViewModel.saveForm() },
+            onDismiss = weightViewModel::dismissForm,
+        )
     }
 }
 

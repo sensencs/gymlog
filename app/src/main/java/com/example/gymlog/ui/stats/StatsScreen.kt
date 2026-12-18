@@ -129,6 +129,7 @@ fun StatsScreen(
                     StatsTrainingMode.STRENGTH to stringResource(R.string.stats_mode_strength),
                     StatsTrainingMode.BODYWEIGHT to stringResource(R.string.stats_mode_bodyweight),
                     StatsTrainingMode.DIET to stringResource(R.string.stats_mode_diet),
+                    StatsTrainingMode.WEIGHT to stringResource(R.string.stats_mode_weight),
                 ),
                 selected = uiState.trainingMode,
                 onSelect = viewModel::setTrainingMode,
@@ -160,6 +161,10 @@ fun StatsScreen(
                     uiState = uiState,
                     onMetricChange = viewModel::setDietTrendMetric,
                 )
+            }
+        } else if (uiState.trainingMode == StatsTrainingMode.WEIGHT) {
+            item(key = "stats-weight") {
+                WeightStatsCard(uiState)
             }
         } else {
             item(key = "stats-evaluation") {
@@ -741,6 +746,144 @@ private fun DietTrendCard(
                     ),
                     modifier = Modifier.fillMaxWidth(),
                     chartHeight = 190.dp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeightStatsCard(uiState: StatsUiState) {
+    val weight = uiState.weight
+    val primary = MaterialTheme.colorScheme.primary
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column {
+                Text(
+                    text = stringResource(R.string.stats_weight_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = stringResource(R.string.stats_weight_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            val currentWeight = weight.latestWeightKg
+            if (currentWeight != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.stats_weight_current),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = primary,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text(
+                                text = formatAmount(currentWeight),
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "kg",
+                                modifier = Modifier.padding(bottom = 4.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        weight.latestDate?.let { date ->
+                            Text(
+                                text = shortDate(date),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = stringResource(R.string.stats_weight_range_change),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        val change = weight.rangeChangeKg
+                        val changeText = if (change == null) {
+                            "—"
+                        } else {
+                            val sign = if (change > 0.0) "+" else ""
+                            "$sign${formatAmount(change)} kg"
+                        }
+                        val changeColor = when {
+                            change == null || change == 0.0 -> MaterialTheme.colorScheme.onSurfaceVariant
+                            change > 0.0 -> primary
+                            else -> MaterialTheme.colorScheme.tertiary
+                        }
+                        Text(
+                            text = changeText,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = changeColor,
+                        )
+                        if (weight.points.size >= 2) {
+                            val first = weight.points.first()
+                            Text(
+                                text = stringResource(
+                                    R.string.stats_weight_range_start,
+                                    shortDate(first.date),
+                                    formatAmount(first.weightKg),
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            } else {
+                Text(
+                    text = stringResource(R.string.stats_weight_no_current),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (weight.points.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(150.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.stats_weight_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                CurveChart(
+                    points = weight.points.map { point ->
+                        CurveDataPoint(
+                            label = shortDate(point.date),
+                            value = point.weightKg.toFloat(),
+                        )
+                    },
+                    color = primary,
+                    metric = CurveMetric(
+                        label = stringResource(R.string.stats_weight_chart_label),
+                        unit = "kg",
+                        includeZero = false,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                    chartHeight = 200.dp,
                 )
             }
         }
