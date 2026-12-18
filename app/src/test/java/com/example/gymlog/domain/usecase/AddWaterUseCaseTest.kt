@@ -44,18 +44,10 @@ class AddWaterUseCaseTest {
     }
 
     @Test
-    fun negativeAmountReducesTotalAndNeverGoesBelowZero() = runBlocking {
-        totalMl = 300
-        assertEquals(100, useCase(20_806L, -200))
-        assertEquals(0, useCase(20_806L, -500))
-        assertEquals(0, totalMl)
-    }
-
-    @Test
-    fun zeroOrTooLargeAdjustmentsAreRejectedWithoutRepositoryCall() = runBlocking {
+    fun zeroNegativeOrTooLargeAdditionsAreRejectedWithoutRepositoryCall() = runBlocking {
         assertNull(useCase(20_806L, 0))
         assertNull(useCase(20_806L, AddWaterUseCase.MAX_WATER_AMOUNT_ML + 1))
-        assertNull(useCase(20_806L, -(AddWaterUseCase.MAX_WATER_AMOUNT_ML + 1)))
+        assertNull(useCase(20_806L, -200))
         assertEquals(0, adjustments.size)
     }
 }

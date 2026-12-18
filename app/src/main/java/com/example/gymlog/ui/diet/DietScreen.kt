@@ -94,10 +94,8 @@ fun DietScreen(
                 WaterIntakeCard(
                     water = uiState.water,
                     onAdd = viewModel::addWater,
-                    onManualInputChange = viewModel::updateWaterManualInput,
-                    onSubmitManual = viewModel::submitWaterManualInput,
                     onOpenGoalEditor = viewModel::openWaterGoalEditor,
-                    onSliderValueChange = viewModel::updateWaterSlider,
+                    onDragFraction = viewModel::updateWaterFromCupDrag,
                     onOpenTotalEditor = viewModel::openWaterTotalEditor,
                     onTotalInputChange = viewModel::updateWaterTotalInput,
                     onSaveTotal = viewModel::saveWaterTotalEditor,

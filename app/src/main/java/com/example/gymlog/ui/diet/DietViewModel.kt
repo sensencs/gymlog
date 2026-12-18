@@ -33,7 +33,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlin.math.abs
 
 /**
  * 添加/编辑食物表单状态全部在 ViewModel UiState 中。
@@ -84,20 +83,16 @@ data class WaterUiState(
     val date: LocalDate = LocalDate.now(),
     val totalMl: Int = 0,
     val goalMl: Int = GymLogSettings.DEFAULT_WATER_GOAL_ML,
-    val manualInput: String = "",
-    val manualError: String? = null,
     val goalDialogVisible: Boolean = false,
     val goalInput: String = "",
     val goalError: String? = null,
-    val sliderMaxMl: Int = 3000,
+    val fillFraction: Float = 0f,
     val isEditingTotal: Boolean = false,
     val totalInput: String = "",
     val totalError: String? = null,
 )
 
 private data class WaterFormState(
-    val manualInput: String = "",
-    val manualError: String? = null,
     val goalDialogVisible: Boolean = false,
     val goalInput: String = "",
     val goalError: String? = null,
@@ -160,17 +155,14 @@ class DietViewModel(application: Application) : AndroidViewModel(application) {
         waterGoal,
         waterForm,
     ) { date, totalMl, goalMl, form ->
-        val sliderMax = WaterAdjustment.sliderMaxMl(totalMl, goalMl)
         WaterUiState(
             date = date,
             totalMl = totalMl,
             goalMl = goalMl,
-            manualInput = form.manualInput,
-            manualError = form.manualError,
             goalDialogVisible = form.goalDialogVisible,
             goalInput = form.goalInput,
             goalError = form.goalError,
-            sliderMaxMl = sliderMax,
+            fillFraction = WaterAdjustment.fillFraction(totalMl, goalMl),
             isEditingTotal = form.isEditingTotal,
             totalInput = form.totalInput,
             totalError = form.totalError,
@@ -478,26 +470,15 @@ class DietViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun updateWaterManualInput(value: String) {
-        val negative = value.trimStart().startsWith("-")
-        val digits = value.filter { it.isDigit() }.take(5)
-        val cleaned = if (negative) "-$digits" else digits
-        waterForm.value = waterForm.value.copy(manualInput = cleaned, manualError = null)
-    }
-
-    fun submitWaterManualInput() {
-        val amount = waterForm.value.manualInput.toIntOrNull()
-        if (amount == null || amount == 0 || abs(amount) > AddWaterUseCase.MAX_WATER_AMOUNT_ML) {
-            waterForm.value = waterForm.value.copy(manualError = "请输入 -5000–5000 ml 之间的非零增减量")
-            return
-        }
-        adjustWater(amount)
-        waterForm.value = waterForm.value.copy(manualInput = "", manualError = null)
-    }
-
-    /** 滑块每格 50ml，取整与范围钳制规则在 WaterAdjustment 中统一维护。 */
-    fun updateWaterSlider(rawValue: Float) {
-        applyWaterTotal(WaterAdjustment.snapSliderValue(rawValue))
+    /**
+     * 水杯上下拖动：Composable 只传 0..1 杯内比例，目标 ml、50ml 取整与范围由领域规则/ViewModel 处理。
+     * 拖动位置对应“水位高度 = 累计 / 目标”的杯内刻度，到顶为目标值；超过目标后仍可用快捷按钮/数字编辑。
+     */
+    fun updateWaterFromCupDrag(fraction: Float) {
+        val safeFraction = if (fraction.isFinite()) fraction.coerceIn(0f, 1f) else 0f
+        val target = WaterAdjustment.snapToStep(safeFraction * waterGoal.value)
+        if (target == waterTotalState.value) return
+        applyWaterTotal(target)
     }
 
     fun openWaterTotalEditor() {

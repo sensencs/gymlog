@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Water Glass outline from Atlas Icons (https://proicons.com/icons/88765/water-glass/), MIT License.
+  Source SVG viewBox 0 0 24 24; polygon points 17.73,22.5 6.27,22.5 3.41,1.5 20.59,1.5.
+  The dynamic water surface is intentionally drawn by Compose Canvas (WaterGlassCup.kt), not embedded here.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M17.73,22.5 L6.27,22.5 L3.41,1.5 L20.59,1.5 Z"
+        android:strokeColor="#FF000000"
+        android:strokeLineJoin="miter"
+        android:strokeMiterLimit="10"
+        android:strokeWidth="1.91" />
+</vector>

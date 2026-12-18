@@ -54,13 +54,15 @@ class SetWaterTotalUseCaseTest {
     }
 
     @Test
-    fun sliderRulesUseFiftyMlStepsAndBoundedRange() {
-        assertEquals(0, WaterAdjustment.snapSliderValue(-100f))
-        assertEquals(0, WaterAdjustment.snapSliderValue(24f))
-        assertEquals(50, WaterAdjustment.snapSliderValue(25f))
-        assertEquals(300, WaterAdjustment.snapSliderValue(280f))
-        assertEquals(3_000, WaterAdjustment.sliderMaxMl(totalMl = 500, goalMl = 1_700))
-        assertEquals(3_000, WaterAdjustment.sliderMaxMl(totalMl = 3_000, goalMl = 1_700))
-        assertEquals(50_000, WaterAdjustment.snapSliderValue(100_000f))
+    fun cupDragRulesSnapToFiftyMlAndWaterLevelIsTotalOverGoal() {
+        assertEquals(0, WaterAdjustment.snapToStep(-100f))
+        assertEquals(0, WaterAdjustment.snapToStep(24f))
+        assertEquals(50, WaterAdjustment.snapToStep(25f))
+        assertEquals(300, WaterAdjustment.snapToStep(280f))
+        assertEquals(50_000, WaterAdjustment.snapToStep(100_000f))
+        assertEquals(0f, WaterAdjustment.fillFraction(totalMl = 0, goalMl = 1_700), 0.0001f)
+        assertEquals(0.5f, WaterAdjustment.fillFraction(totalMl = 850, goalMl = 1_700), 0.0001f)
+        assertEquals(1f, WaterAdjustment.fillFraction(totalMl = 2_000, goalMl = 1_700), 0.0001f)
+        assertEquals(0f, WaterAdjustment.fillFraction(totalMl = 500, goalMl = 0), 0.0001f)
     }
 }
