@@ -5,7 +5,7 @@
 ## 当前进度
 
 - 包名：`com.example.gymlog`
-- 版本：`0.25.0`（versionCode 37），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
+- 版本：`0.26.0`（versionCode 38），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
 - 底部导航：**主页**、**日历**、**统计** 三个 Tab，使用 `HorizontalPager` 支持主页面左右滑动切换且与底部选中状态双向同步；设置从主页右上角齿轮进入独立全屏页面（带返回）；动作库页面保留，可从设置「动作库管理」或添加/更换动作选择器底部「动作库管理」进入
 - 二级页面（设置、用户信息、AI 对话/兜底工具、饮食、动作库、训练计划导入、今日详情、日历某天详情等）由 `SwipeBackContainer` 支持横向滑动/边缘滑动调用同一返回回调，并在容器内注册 `BackHandler` 使系统返回手势/返回键也走同一个 `onBack`（页面内部更具体的 `BackHandler` 优先）；主 Tab 内横滑只切 Tab，不使用返回手势容器；根 Tab 页面注册根 `BackHandler`：非首页返回首页、首页忽略（不 `finish()` Activity、不退出 App），避免边缘右滑或系统返回手势误杀任务栈；代码中没有误调用 `Activity.finish()`
 - **主页**（默认首页）：
@@ -109,6 +109,7 @@
 - **动作替换与同步**：替换计划动作或当天训练动作（含计划+实际合并卡片）时先弹出确认预览；确认后实际组迁移到新动作并移除旧动作（保留重量、次数、组类型、完成状态与备注），计划条目同步当前日期（含其他计划同日同动作旧条目，确保旧动作从当日计划消失）及同一计划未来同动作名/同动作 id/同 weekday+itemOrder 模板位置的条目，只改动作名/动作库 id，保留组数、次数、重量、备注等计划字段；保存旧动作名→新动作映射供后续导入优先匹配；其他实际训练记录不受影响
 - **长按浮动拖拽排序**：长按当天动作卡片进入全屏排序模式，所有卡片轻微放大并抬升阴影，可按住上下拖动，松手落位并保存 `day_action_order` 统一顺序（计划条目与未入计划实际动作共享），重启保留；不再弹出上移/下移菜单，不影响点击展开、打勾、编辑与容量/统计
 - **右滑删除**：动作卡片右滑出现红色删除操作，确认后删除当天计划条目及/或该动作实际组（未来计划不受影响）；每个训练组行右滑可删除该组（确认后删除并重排组序号、刷新容量）；左滑禁用，误滑只弹确认不直接删除，与拖拽排序/打勾/编辑互不冲突
+- **训练计时与结束流程**：从主页「今日训练项目」进入训练页时自动创建/恢复当天计时会话（Idle/Running/Paused/Finished，startTime、elapsedSeconds、date），Running 从 00:00 起计时；右上角「结束」三选项：完成并保存（停止计时、保留训练记录、写入 session 用时与 Finished 状态并返回）/ 放弃训练（按进入时快照恢复当天训练组、动作设置、标题、拖拽顺序与原 workout_session，并返回）/ 取消（继续计时）；退出页面或 App 切后台自动暂停，回来自动继续；所有状态迁移由 TrainingSessionUseCase + 纯状态机执行，ViewModel 仅用 Mutex 串行调度，Composable 只读 UiState 并发送事件
 - **休息日**：
   - 新增/编辑休息日全屏页面（参考上传图）：左上取消、右上保存；预置理由「休息日、有事、月经、姨妈了、生病、受伤、没心情、没动力、压力大、天气不好、加班、出差」
   - 自定义理由最多 10 条，显示「自定义」后缀，可新增和管理删除；保存在 SharedPreferences
@@ -126,6 +127,7 @@
   - **通用曲线组件**：`ui/components/CurveChart.kt` 提供 `CurveDataPoint(label,value)`、`CurveSeries(name,color,points,dashed)`、`CurveMetric(label,unit,includeZero)`；单曲线 `CurveChart(points,color,metric)` 与多曲线 `CurveChart(series,metric)` 统一 Compose Canvas 网格/折线/断点/点/图例绘制；统计页饮食营养趋势、主页体重卡片与统计页体重视图均已复用单曲线入口
 - **Room 数据库 v15**：保留 v14 全部表；`MIGRATION_14_15` 为 `diet_record` 追加可空 `fatG`/`carbsG`/`fiberG`/`sodiumMg` 列（旧记录新列为 NULL），并新建 `weight_record` 表与日期索引；此前 v14 新增 `stats_focus_exercise`、v13 新增 `ai_config`、v12 新增 `user_profile`、v11 为 `diet_record` 新增 `proteinGrams`；迁移链 1→2→…→14→15；架构约定、Repository 接口与文件职责见 `docs/ARCHITECTURE.md`
 - **Room 数据库 v16**：保留 v15 全部表；`MIGRATION_15_16` 仅新增 `day_action_order` 表（date、actionKey、sortOrder，主键 date+actionKey）保存动作卡片统一拖拽顺序，不改旧数据；迁移链 1→2→…→15→16
+- **Room 数据库 v17**：保留 v16 全部表；`MIGRATION_16_17` 新增 `training_session` 表（date 主键、state、startTime、elapsedSeconds、runningSince、snapshotJson）保存当天计时状态与放弃训练回滚快照，不修改既有训练记录；迁移链 1→2→…→16→17
 - 技术栈：Kotlin 2.0.21、Jetpack Compose（BOM 2024.12.01）、Room 2.7.2 + KSP、Coil 2.7.0（coil-compose + coil-gif）、AGP 8.7.3、Gradle 8.11.1
 - **第三方素材署名**：人体肌肉路径来自 [@musclemap/assets](https://www.npmjs.com/package/@musclemap/assets) 1.1.0（[MuscleMap](https://github.com/Jsplice/MuscleMap)，MIT License，Copyright (c) 2026 Jsplice / MuscleMap contributors）；本仓库仅将其 male-front / male-back path 数据重新组织为带独立 `<g id>` 的 SVG（忽略原 fill/stroke，主题色由 Compose 绘制时应用），完整许可保存在 `app/src/main/assets/MuscleMap_LICENSE.txt`，未引入任何第三方 Android 肌肉图库
 

@@ -226,6 +226,12 @@
     <string name="home_image_changed">图片已更换</string>
     <string name="home_image_change_failed">图片更换失败，请重试</string>
     <string name="today_workout_title">今日训练</string>
+    <string name="training_finish_button">结束</string>
+    <string name="training_finish_dialog_title">结束训练？</string>
+    <string name="training_finish_dialog_message">当前已训练 %1$s。请选择：</string>
+    <string name="training_finish_and_save">完成并保存</string>
+    <string name="training_abandon">放弃训练</string>
+    <string name="training_error_title">训练计时操作失败</string>
     <string name="back">返回</string>
 
     <string name="rest_timer_card_title">休息计时</string>

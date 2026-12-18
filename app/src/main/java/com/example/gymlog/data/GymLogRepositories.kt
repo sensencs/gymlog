@@ -24,6 +24,9 @@ object GymLogRepositories {
     fun workoutSessions(context: Context): WorkoutSessionRepository =
         WorkoutSessionRepository(database(context))
 
+    fun trainingSessions(context: Context): TrainingSessionRepository =
+        TrainingSessionRepository(database(context))
+
     fun exercise(context: Context): ExerciseRepository =
         ExerciseRepository(
             context.applicationContext,

@@ -181,3 +181,22 @@ val MIGRATION_15_16: Migration = object : Migration(15, 16) {
         )
     }
 }
+
+/** v16 -> v17：新增训练计时会话表，不改旧表或既有训练数据。 */
+val MIGRATION_16_17: Migration = object : Migration(16, 17) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `training_session` (
+                `date` INTEGER NOT NULL,
+                `state` TEXT NOT NULL,
+                `startTime` INTEGER NOT NULL,
+                `elapsedSeconds` INTEGER NOT NULL,
+                `runningSince` INTEGER,
+                `snapshotJson` TEXT,
+                PRIMARY KEY(`date`)
+            )
+            """.trimIndent(),
+        )
+    }
+}

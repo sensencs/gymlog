@@ -31,6 +31,9 @@ interface WorkoutDao {
     @Query("DELETE FROM workout_sets WHERE date = :date AND exerciseId = :exerciseId")
     suspend fun deleteForExercise(date: Long, exerciseId: Long)
 
+    @Query("DELETE FROM workout_sets WHERE date = :date")
+    suspend fun deleteForDate(date: Long)
+
     @Query("UPDATE workout_sets SET setType = :setType WHERE id = :id")
     suspend fun updateSetType(id: Long, setType: SetType)
 

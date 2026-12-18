@@ -29,6 +29,9 @@ interface DayActionOrderDao {
     @Query("DELETE FROM day_action_order WHERE date = :date")
     suspend fun deleteForDate(date: Long)
 
+    @Query("SELECT * FROM day_action_order WHERE date = :date ORDER BY sortOrder ASC")
+    suspend fun getForDate(date: Long): List<DayActionOrderEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(rows: List<DayActionOrderEntity>)
 }

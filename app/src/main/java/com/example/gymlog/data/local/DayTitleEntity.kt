@@ -25,4 +25,7 @@ interface DayTitleDao {
 
     @Query("DELETE FROM day_titles WHERE date = :date")
     suspend fun deleteByDate(date: Long)
+
+    @Query("SELECT * FROM day_titles WHERE date = :date LIMIT 1")
+    suspend fun getByDate(date: Long): DayTitleEntity?
 }

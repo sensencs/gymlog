@@ -1,6 +1,8 @@
 package com.example.gymlog.data.local
 
 import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
@@ -20,4 +22,10 @@ interface WorkoutSessionDao {
         """,
     )
     suspend fun touch(date: Long, now: Long)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(session: WorkoutSessionEntity)
+
+    @Query("DELETE FROM workout_session WHERE date = :date")
+    suspend fun delete(date: Long)
 }

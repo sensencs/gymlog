@@ -45,6 +45,12 @@ interface ExerciseDaySettingDao {
     @Query("DELETE FROM exercise_day_settings WHERE date = :date AND exerciseId = :exerciseId")
     suspend fun delete(date: Long, exerciseId: Long)
 
+    @Query("SELECT * FROM exercise_day_settings WHERE date = :date")
+    suspend fun getForDate(date: Long): List<ExerciseDaySettingEntity>
+
+    @Query("DELETE FROM exercise_day_settings WHERE date = :date")
+    suspend fun deleteForDate(date: Long)
+
     @Query("SELECT COALESCE(MAX(orderIndex), -1) FROM exercise_day_settings WHERE date = :date")
     suspend fun maxOrderIndex(date: Long): Int
 }
