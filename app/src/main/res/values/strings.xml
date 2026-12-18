@@ -732,7 +732,7 @@
     <string name="stats_category_sort_hint">长按约 3 秒可拖动排序 · 点分类右上角 × 仅隐藏入口</string>
     <string name="stats_all_categories_hidden">所有统计分类已隐藏，请到「设置 → 统计数据」开启显示</string>
     <string name="settings_stats_categories_entry_title">统计数据</string>
-    <string name="settings_stats_categories_entry_subtitle">管理统计分类在统计页的显示与隐藏</string>
+    <string name="settings_stats_categories_entry_subtitle">管理统计分类的显示与隐藏</string>
     <string name="stats_category_settings_hint">开关仅控制该分类是否显示在统计页顶部，不会删除训练、饮食、体重、有氧等任何底层数据。</string>
     <string name="stats_category_settings_order_hint">分类显示顺序沿用统计页顶部顺序；在统计页顶部长按分类约 3 秒可拖动排序。</string>
     <string name="stats_category_shown">统计页显示中</string>
