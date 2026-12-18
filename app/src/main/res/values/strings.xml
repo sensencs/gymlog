@@ -711,11 +711,7 @@
     <string name="stats_aerobic_type_detail">%1$d 次 · %2$d 分钟</string>
     <string name="stats_aerobic_type_calories"> · %1$d kcal</string>
     <string name="stats_diet_overview_title">饮食总览</string>
-    <string name="stats_diet_overview_subtitle">每日总卡路里趋势 · 区间汇总与日均按有记录天数计算</string>
-    <string name="stats_diet_overview_chart_label">每日总卡路里</string>
-    <string name="stats_diet_category_title">分类营养趋势</string>
-    <string name="stats_diet_category_subtitle">按有记录天数显示蛋白质、脂肪、碳水每日趋势与真实日均</string>
-    <string name="stats_diet_category_empty">暂无饮食记录</string>
+    <string name="stats_diet_overview_subtitle">每日总卡路里趋势(kcal) · 区间汇总与日均按有记录天数计算</string>
     <string name="aerobic_manage_types">管理类型</string>
     <string name="aerobic_custom_types_title">自定义有氧类型</string>
     <string name="aerobic_builtin_types_label">内置类型</string>
@@ -738,9 +734,8 @@
     <string name="stats_category_shown">统计页显示中</string>
     <string name="stats_category_hidden">已隐藏（不显示入口）</string>
     <string name="stats_diet_total_curve_title">总曲线图</string>
-    <string name="stats_diet_total_curve_subtitle">左轴 kcal / 右轴 g · 点击分类名称或曲线高亮，点击或长按数据点查看日期与数值</string>
-    <string name="stats_diet_right_axis_label">克数</string>
+    <string name="stats_diet_total_curve_subtitle">蛋白质(g) / 脂肪(g) / 碳水(g) · 左轴 g · 点击分类名或曲线高亮 · 双指缩放/拖动，双击或重置恢复</string>
+    <string name="stats_diet_macro_axis_label">克数</string>
     <string name="curve_reset_zoom">重置缩放</string>
-    <string name="stats_diet_total_curve_metric">各指标相对趋势（按自身数值范围归一化）</string>
     <string name="stats_diet_total_curve_selected">已高亮：%1$s</string>
 </resources>

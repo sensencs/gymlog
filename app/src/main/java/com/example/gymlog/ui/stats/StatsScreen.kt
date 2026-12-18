@@ -165,12 +165,6 @@ fun StatsScreen(
                     onNutrientSelected = viewModel::toggleSelectedDietNutrient,
                 )
             }
-            item(key = "stats-diet-category") {
-                DietCategoryTrendCard(
-                    uiState = uiState,
-                    onMetricChange = viewModel::setDietCategoryMetric,
-                )
-            }
         } else if (uiState.trainingMode == StatsTrainingMode.WEIGHT) {
             item(key = "stats-weight") {
                 WeightStatsCard(uiState)

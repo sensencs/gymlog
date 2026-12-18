@@ -51,12 +51,6 @@ enum class AerobicTrendMetric {
     COUNT,
 }
 
-enum class DietCategoryMetric {
-    PROTEIN,
-    FAT,
-    CARBS,
-}
-
 data class StatsDietUiState(
     val totals: DietMacroTotals = DietMacroTotals(),
     val previousTotals: DietMacroTotals = DietMacroTotals(),
@@ -114,7 +108,6 @@ data class StatsUiState(
     val focusSearchQuery: String = "",
     val focusSearchResults: List<ExerciseEntity> = emptyList(),
     val diet: StatsDietUiState = StatsDietUiState(),
-    val dietCategoryMetric: DietCategoryMetric = DietCategoryMetric.PROTEIN,
     val selectedDietNutrient: DietNutrient? = null,
     val weight: StatsWeightUiState = StatsWeightUiState(),
     val aerobic: AerobicStats = AerobicStats(),
@@ -142,7 +135,6 @@ private data class StatsOptions(
     val muscleFocus: StatsMuscleFocus,
     val performanceMetric: StatsPerformanceMetric,
     val focusSearchQuery: String,
-    val dietCategoryMetric: DietCategoryMetric,
     val aerobicTrendMetric: AerobicTrendMetric,
 )
 
@@ -181,7 +173,6 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
     private val selectedMuscleRegionFlow = MutableStateFlow<StatsMuscleRegion?>(null)
     private val performanceMetricFlow = MutableStateFlow(StatsPerformanceMetric.ONE_RM)
     private val focusSearchQueryFlow = MutableStateFlow("")
-    private val dietCategoryMetricFlow = MutableStateFlow(DietCategoryMetric.PROTEIN)
     private val selectedDietNutrientFlow = MutableStateFlow<DietNutrient?>(null)
     private val aerobicTrendMetricFlow = MutableStateFlow(AerobicTrendMetric.DURATION)
 
@@ -212,25 +203,19 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         StatsInputs(records, exercises, sessions)
     }
 
-    private val trendMetricsFlow = combine(
-        dietCategoryMetricFlow,
-        aerobicTrendMetricFlow,
-    ) { diet, aerobic -> diet to aerobic }
-
     private val optionsFlow = combine(
         trainingModeFlow,
         muscleFocusFlow,
         performanceMetricFlow,
         focusSearchQueryFlow,
-        trendMetricsFlow,
-    ) { trainingMode, muscleFocus, performanceMetric, focusSearchQuery, trendMetrics ->
+        aerobicTrendMetricFlow,
+    ) { trainingMode, muscleFocus, performanceMetric, focusSearchQuery, aerobicTrendMetric ->
         StatsOptions(
             trainingMode = trainingMode,
             muscleFocus = muscleFocus,
             performanceMetric = performanceMetric,
             focusSearchQuery = focusSearchQuery,
-            dietCategoryMetric = trendMetrics.first,
-            aerobicTrendMetric = trendMetrics.second,
+            aerobicTrendMetric = aerobicTrendMetric,
         )
     }
 
@@ -382,7 +367,6 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
                 query = presentation.options.focusSearchQuery,
             ),
             diet = presentation.diet,
-            dietCategoryMetric = presentation.options.dietCategoryMetric,
             selectedDietNutrient = presentation.selectedDietNutrient,
             weight = presentation.weight,
             aerobic = presentation.aerobic,
@@ -440,11 +424,7 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         performanceMetricFlow.value = metric
     }
 
-    fun setDietCategoryMetric(metric: DietCategoryMetric) {
-        dietCategoryMetricFlow.value = metric
-    }
-
-    /** 点击总曲线分类名/曲线：同一指标再次点击或空白点击由 UI 传入 null 恢复普通显示。 */
+    /** 点击总曲线图例或曲线：仅宏量营养素可选中，同一指标再次点击或空白点击由 UI 传入 null 恢复。 */
     fun toggleSelectedDietNutrient(nutrient: DietNutrient?) {
         val current = selectedDietNutrientFlow.value
         selectedDietNutrientFlow.value = if (nutrient != null && nutrient == current) null else nutrient
