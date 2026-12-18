@@ -19,6 +19,7 @@ import com.example.gymlog.data.local.WorkoutSetEntity
 import com.example.gymlog.data.local.shownName
 import com.example.gymlog.data.plan.PlanTextParsing
 import com.example.gymlog.data.plan.reorderedPlanEntryIds
+import com.example.gymlog.domain.model.AerobicRecord
 import com.example.gymlog.timer.RestTimerStarter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,6 +74,36 @@ internal fun summarizeDietCaloriesForMonth(
         .filter { YearMonth.from(LocalDate.ofEpochDay(it.date)) == month }
         .groupBy { LocalDate.ofEpochDay(it.date) }
         .mapValues { (_, recordsForDay) -> recordsForDay.sumOf { it.calories ?: 0 } }
+
+/**
+ * 日历格有氧摘要：按日期汇总当月有氧记录的时长与类型。
+ * 该 helper 只产出文本摘要；力量记录的 daySummaries 口径保持独立，互不覆盖。
+ */
+internal fun summarizeAerobicForMonth(
+    month: YearMonth,
+    records: List<AerobicRecord>,
+): Map<LocalDate, String> =
+    records
+        .filter { YearMonth.from(it.date) == month }
+        .groupBy { it.date }
+        .mapValues { (_, recordsForDay) ->
+            val totalMinutes = recordsForDay.sumOf { it.durationMinutes }
+            val typeNames = recordsForDay
+                .map { it.type.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+            val prefix = if (typeNames.size == 1) typeNames.first() else "有氧 ${recordsForDay.size}项"
+            "$prefix ${totalMinutes}分"
+        }
+
+/** 选中日期只读取当天有氧记录，按 id 稳定排序；与力量训练的 selectedGroups 完全独立。 */
+internal fun aerobicRecordsForDate(
+    records: List<AerobicRecord>,
+    date: LocalDate,
+): List<AerobicRecord> =
+    records
+        .filter { it.date == date }
+        .sortedWith(compareBy<AerobicRecord> { it.id })
 
 /** 应用统一拖拽顺序；没有保存顺序的动作保持原展示顺序并排在已排序动作之后。 */
 internal fun applyDayActionOrder(
@@ -164,6 +195,8 @@ data class CalendarUiState(
     val selectedHasRecords: Boolean = false,
     val viewMode: CalendarViewMode = CalendarViewMode.TRAINING,
     val dayDietCalories: Map<LocalDate, Int> = emptyMap(),
+    val dayAerobicSummaries: Map<LocalDate, String> = emptyMap(),
+    val selectedAerobicRecords: List<AerobicRecord> = emptyList(),
     val replacementPreview: ExerciseReplacementPreview? = null,
     val replacementError: String? = null,
     val planActionDate: LocalDate? = null,
@@ -223,6 +256,7 @@ private data class CalendarDietContent(
     val content: CalendarContent,
     val viewMode: CalendarViewMode,
     val dietRecords: List<com.example.gymlog.domain.model.DietRecord>,
+    val aerobicRecords: List<AerobicRecord>,
 )
 
 class CalendarViewModel(application: Application) : AndroidViewModel(application) {
@@ -233,6 +267,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     private val daySettingRepository = GymLogRepositories.exerciseDaySettings(application)
     private val restTimerStarter = RestTimerStarter(application)
     private val dietRepository = GymLogRepositories.diet(application)
+    private val aerobicRepository = GymLogRepositories.aerobic(application)
 
     private val visibleMonth = MutableStateFlow(YearMonth.now())
     private val selectedDate = MutableStateFlow<LocalDate?>(LocalDate.now())
@@ -293,8 +328,14 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         contentFlow,
         viewModeFlow,
         dietRepository.observeAll(),
-    ) { content, mode, dietRecords ->
-        CalendarDietContent(content = content, viewMode = mode, dietRecords = dietRecords)
+        aerobicRepository.observeAll(),
+    ) { content, mode, dietRecords, aerobicRecords ->
+        CalendarDietContent(
+            content = content,
+            viewMode = mode,
+            dietRecords = dietRecords,
+            aerobicRecords = aerobicRecords,
+        )
     }
 
     private val replacementUiFlow = combine(
@@ -336,6 +377,12 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
             }
         val daySummaries = summarizeCalendarDays(month, records, content.exercises, content.titles)
         val dayDietCalories = summarizeDietCaloriesForMonth(month, display.dietRecords)
+        val dayAerobicSummaries = summarizeAerobicForMonth(month, display.aerobicRecords)
+        val selectedAerobicRecords = if (date == null) {
+            emptyList()
+        } else {
+            aerobicRecordsForDate(display.aerobicRecords, date)
+        }
 
         val selectedGroups = if (date == null) {
             emptyList()
@@ -514,6 +561,8 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
             selectedHasRecords = selectedAllSets.isNotEmpty(),
             viewMode = display.viewMode,
             dayDietCalories = dayDietCalories,
+            dayAerobicSummaries = dayAerobicSummaries,
+            selectedAerobicRecords = selectedAerobicRecords,
             replacementPreview = replacement.preview,
             replacementError = replacement.error,
             planActionDate = selection.planActionDate,

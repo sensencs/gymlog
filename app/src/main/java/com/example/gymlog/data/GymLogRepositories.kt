@@ -20,6 +20,7 @@ import com.example.gymlog.domain.repository.WaterRepository
 import com.example.gymlog.domain.repository.AchievementRepository
 import com.example.gymlog.domain.repository.MonthlyChallengeRepository
 import com.example.gymlog.domain.repository.AchievementEventRepository
+import com.example.gymlog.domain.repository.HomeTileOrderRepository
 import com.example.gymlog.domain.usecase.AchievementEventBus
 
 /**
@@ -80,6 +81,9 @@ object GymLogRepositories {
 
     fun achievementEvents(context: Context): AchievementEventRepository =
         RoomAchievementEventRepository(database(context).achievementEventDao())
+
+    fun homeTileOrder(context: Context): HomeTileOrderRepository =
+        RoomHomeTileOrderRepository(database(context).homeTileOrderDao())
 
     fun foodNutrition(context: Context): FoodNutritionRepository =
         LocalFoodNutritionRepository(context.applicationContext)

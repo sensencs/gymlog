@@ -475,6 +475,8 @@
     <string name="calendar_mode_diet">饮食</string>
     <string name="day_cell_diet_kcal">%1$d kcal</string>
     <string name="day_cell_diet_marker">饮食</string>
+    <string name="day_cell_aerobic_marker">有氧</string>
+    <string name="aerobic_duration_value">%1$d 分钟</string>
     <string name="stats_mode_diet">饮食</string>
     <string name="stats_diet_summary_title">饮食宏量汇总</string>
     <string name="stats_diet_summary_subtitle">所选周期总摄入与日均（按自然日计算）</string>

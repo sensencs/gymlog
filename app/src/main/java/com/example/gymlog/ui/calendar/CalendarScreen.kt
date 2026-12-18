@@ -205,6 +205,7 @@ fun CalendarScreen(
                         today = today,
                         dayVolumes = uiState.dayVolumes,
                         daySummaries = uiState.daySummaries,
+                        dayAerobicSummaries = uiState.dayAerobicSummaries,
                         plannedDates = uiState.plannedDates,
                         restDays = uiState.restDays,
                         viewMode = uiState.viewMode,
@@ -249,6 +250,16 @@ fun CalendarScreen(
                         onEditTitle = { editingDayTitle = true },
                         onOpenAerobic = { aerobicViewModel.openForDate(selectedDate) },
                     )
+                }
+                val selectedAerobicRecords = uiState.selectedAerobicRecords
+                if (selectedAerobicRecords.isNotEmpty()) {
+                    item(key = "selected-aerobic-section") {
+                        AerobicDayRecordsSection(
+                            records = selectedAerobicRecords,
+                            onManage = { aerobicViewModel.openForDate(selectedDate) },
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
+                    }
                 }
                 if (selectedRestDay != null) {
                     item(key = "rest-day-section") {
@@ -931,6 +942,7 @@ private fun MonthGrid(
     today: LocalDate,
     dayVolumes: Map<LocalDate, Double>,
     daySummaries: Map<LocalDate, String>,
+    dayAerobicSummaries: Map<LocalDate, String>,
     plannedDates: Set<LocalDate>,
     restDays: Map<LocalDate, RestDayEntity>,
     viewMode: CalendarViewMode,
@@ -959,6 +971,7 @@ private fun MonthGrid(
                             isToday = date == today,
                             totalVolume = dayVolumes[date],
                             summary = daySummaries[date],
+                            aerobicSummary = dayAerobicSummaries[date],
                             hasPlan = date in plannedDates,
                             restDay = restDays[date],
                             viewMode = viewMode,
@@ -986,6 +999,7 @@ private fun DayCell(
     isToday: Boolean,
     totalVolume: Double?,
     summary: String?,
+    aerobicSummary: String?,
     hasPlan: Boolean,
     restDay: RestDayEntity?,
     viewMode: CalendarViewMode,
@@ -1070,6 +1084,20 @@ private fun DayCell(
                         )
                     }
                 }
+                if (aerobicSummary != null && viewMode == CalendarViewMode.TRAINING) {
+                    Text(
+                        text = stringResource(R.string.day_cell_aerobic_marker),
+                        modifier = Modifier.align(Alignment.TopStart),
+                        fontSize = 7.sp,
+                        lineHeight = 8.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.tertiary
+                        },
+                    )
+                }
             }
             if (viewMode == CalendarViewMode.DIET) {
                 if (dietCalories != null) {
@@ -1135,7 +1163,7 @@ private fun DayCell(
                     )
                 }
             }
-            val summaryText = summary
+            val summaryText = summary ?: if (viewMode == CalendarViewMode.TRAINING) aerobicSummary else null
             if (viewMode == CalendarViewMode.TRAINING && summaryText != null) {
                 Spacer(Modifier.height(2.dp))
                 Box(

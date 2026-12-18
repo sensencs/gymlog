@@ -372,3 +372,18 @@ val MIGRATION_23_24: Migration = object : Migration(23, 24) {
         )
     }
 }
+
+/** v24 -> v25：新增主页磁贴排序配置表；仅建新表，不动任何旧数据。 */
+val MIGRATION_24_25: Migration = object : Migration(24, 25) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `home_tile_order` (
+                `tileId` TEXT NOT NULL,
+                `position` INTEGER NOT NULL,
+                PRIMARY KEY(`tileId`)
+            )
+            """.trimIndent(),
+        )
+    }
+}

@@ -6,11 +6,14 @@ import androidx.lifecycle.viewModelScope
 import com.example.gymlog.data.GymLogRepositories
 import com.example.gymlog.data.local.SetType
 import com.example.gymlog.data.local.shownName
+import com.example.gymlog.domain.model.HomeTile
 import com.example.gymlog.domain.usecase.ObserveTodayWorkoutSummaryUseCase
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 data class HomeExerciseSummary(
@@ -30,6 +33,7 @@ data class HomeUiState(
     val progressPercent: Int = 0,
     val totalDurationMillis: Long = 0L,
     val todayTitle: String? = null,
+    val tileOrder: List<HomeTile> = HomeTile.DEFAULT_ORDER,
 ) {
     val hasRecords: Boolean get() = totalSets > 0
 }
@@ -40,13 +44,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val exerciseRepository = GymLogRepositories.exercise(application)
     private val sessionRepository = GymLogRepositories.workoutSessions(application)
     private val dayTitleRepository = GymLogRepositories.dayTitle(application)
+    private val homeTileOrderRepository = GymLogRepositories.homeTileOrder(application)
     private val summaryUseCase = ObserveTodayWorkoutSummaryUseCase(
         workoutRepository = workoutRepository,
         workoutSessionRepository = sessionRepository,
     )
     private val todayEpochDay = LocalDate.now().toEpochDay()
 
-    val uiState: StateFlow<HomeUiState> = combine(
+    private val workoutUiState: Flow<HomeUiState> = combine(
         workoutRepository.records,
         daySettingRepository.all,
         exerciseRepository.exercises,
@@ -86,9 +91,24 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             totalDurationMillis = summary.totalDurationMillis,
             todayTitle = todayTitle,
         )
+    }
+
+    val uiState: StateFlow<HomeUiState> = combine(
+        workoutUiState,
+        homeTileOrderRepository.order,
+    ) { state, order ->
+        state.copy(tileOrder = order)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = HomeUiState(),
     )
+
+    /** 拖拽松手后调用：排序规则/持久化统一由 Repository 处理，UI 不保存顺序。 */
+    fun moveHomeTile(from: HomeTile, target: HomeTile) {
+        if (from == target) return
+        viewModelScope.launch {
+            homeTileOrderRepository.move(from, target)
+        }
+    }
 }
