@@ -100,7 +100,6 @@ fun CalendarScreen(
     timerViewModel: RestTimerViewModel = viewModel(),
     showCalendarGrid: Boolean = true,
     openPickerOnStart: Boolean = false,
-    onImportPlan: () -> Unit = {},
     onOpenExerciseLibrary: () -> Unit = {},
     onOpenDayDetail: ((LocalDate) -> Unit)? = null,
     onOpenDiet: ((LocalDate) -> Unit)? = null,
@@ -267,7 +266,6 @@ fun CalendarScreen(
                                     pickerForCardio = true
                                     pickerVisible = true
                                 },
-                                onImportPlan = onImportPlan,
                                 onAddRestDay = { restDayEditorInitialDate = selectedDate },
                             )
                         }

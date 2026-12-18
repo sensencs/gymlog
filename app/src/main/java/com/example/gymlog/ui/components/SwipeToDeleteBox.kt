@@ -29,8 +29,9 @@ import androidx.compose.ui.unit.dp
 import com.example.gymlog.R
 
 /**
- * 右滑（StartToEnd）删除容器：滑到阈值只触发确认回调并回弹，不直接删除；
- * 左滑禁用，避免与返回手势/拖拽排序冲突。
+ * 左滑（EndToStart）删除容器：滑到阈值只触发确认回调并回弹，不直接删除；
+ * 右滑禁用，避免与页面右滑返回手势/拖拽排序冲突。
+ * 动作磁贴与训练组行共用本组件。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,7 +42,7 @@ fun SwipeToDeleteBox(
 ) {
     val state = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
-            if (value == SwipeToDismissBoxValue.StartToEnd) {
+            if (value == SwipeToDismissBoxValue.EndToStart) {
                 onDeleteRequest()
             }
             false
@@ -50,10 +51,10 @@ fun SwipeToDeleteBox(
     SwipeToDismissBox(
         state = state,
         modifier = modifier,
-        enableDismissFromStartToEnd = true,
-        enableDismissFromEndToStart = false,
+        enableDismissFromStartToEnd = false,
+        enableDismissFromEndToStart = true,
         backgroundContent = {
-            val active = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+            val active = state.dismissDirection == SwipeToDismissBoxValue.EndToStart
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -62,7 +63,7 @@ fun SwipeToDeleteBox(
                         if (active) MaterialTheme.colorScheme.errorContainer else Color.Transparent,
                     )
                     .padding(horizontal = 20.dp),
-                contentAlignment = Alignment.CenterStart,
+                contentAlignment = Alignment.CenterEnd,
             ) {
                 if (active) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

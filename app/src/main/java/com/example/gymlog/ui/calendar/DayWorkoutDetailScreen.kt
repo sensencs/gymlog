@@ -30,7 +30,6 @@ import java.time.LocalDate
 @Composable
 fun DayWorkoutDetailScreen(
     date: LocalDate,
-    onImportPlan: () -> Unit,
     onOpenExerciseLibrary: () -> Unit,
     onBack: () -> Unit,
     viewModel: CalendarViewModel = viewModel(key = "day-workout-detail"),
@@ -70,7 +69,6 @@ fun DayWorkoutDetailScreen(
             viewModel = viewModel,
             showCalendarGrid = false,
             openPickerOnStart = false,
-            onImportPlan = onImportPlan,
             onOpenExerciseLibrary = onOpenExerciseLibrary,
         )
     }

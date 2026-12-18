@@ -48,7 +48,6 @@ import com.example.gymlog.ui.training.formatTrainingElapsed
 @Composable
 fun TodayWorkoutDetailScreen(
     openPickerOnStart: Boolean,
-    onImportPlan: () -> Unit,
     onOpenExerciseLibrary: () -> Unit,
     onBack: () -> Unit,
     viewModel: CalendarViewModel = viewModel(key = "today-workout"),
@@ -129,7 +128,6 @@ fun TodayWorkoutDetailScreen(
             viewModel = viewModel,
             showCalendarGrid = false,
             openPickerOnStart = openPickerOnStart,
-            onImportPlan = onImportPlan,
             onOpenExerciseLibrary = onOpenExerciseLibrary,
         )
     }

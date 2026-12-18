@@ -215,7 +215,6 @@ fun GymLogApp() {
             ) {
                 TodayWorkoutDetailScreen(
                     openPickerOnStart = openPickerOnStart,
-                    onImportPlan = { planImportVisible = true },
                     onOpenExerciseLibrary = { exerciseLibraryVisible = true },
                     onBack = {
                         todayDetailVisible = false
@@ -228,7 +227,6 @@ fun GymLogApp() {
             SwipeBackContainer(onBack = { calendarDetailEpochDay = null }) {
                 DayWorkoutDetailScreen(
                     date = date,
-                    onImportPlan = { planImportVisible = true },
                     onOpenExerciseLibrary = { exerciseLibraryVisible = true },
                     onBack = { calendarDetailEpochDay = null },
                 )
@@ -271,7 +269,6 @@ fun GymLogApp() {
                                 openPickerOnStart = true
                                 todayDetailVisible = true
                             },
-                            onImportPlan = { planImportVisible = true },
                             onOpenSettings = { settingsVisible = true },
                             onOpenDiet = {
                                 dietInitialEpochDay = null
@@ -282,7 +279,6 @@ fun GymLogApp() {
                         )
                         GymLogTab.Calendar -> CalendarScreen(
                             modifier = Modifier.fillMaxSize(),
-                            onImportPlan = { planImportVisible = true },
                             onOpenExerciseLibrary = { exerciseLibraryVisible = true },
                             onOpenDayDetail = { date ->
                                 calendarDetailEpochDay = date.toEpochDay()

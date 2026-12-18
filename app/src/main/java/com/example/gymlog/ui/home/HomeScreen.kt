@@ -36,7 +36,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -79,7 +78,6 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     onOpenTodayWorkout: () -> Unit,
     onStartTodayWorkout: () -> Unit,
-    onImportPlan: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenDiet: () -> Unit,
     onOpenWeightHistory: () -> Unit = {},
@@ -169,15 +167,6 @@ fun HomeScreen(
                     tint = MaterialTheme.colorScheme.primary,
                 )
             }
-        }
-
-        OutlinedButton(
-            onClick = onImportPlan,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(46.dp),
-        ) {
-            Text(stringResource(R.string.plan_import_entry))
         }
 
         HomeWeightCard(

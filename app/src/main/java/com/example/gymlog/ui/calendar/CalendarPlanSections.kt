@@ -57,7 +57,6 @@ fun CalendarEmptyState(
     date: LocalDate,
     onStartStrength: () -> Unit,
     onStartCardio: () -> Unit,
-    onImportPlan: () -> Unit,
     onAddRestDay: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -100,10 +99,6 @@ fun CalendarEmptyState(
             CalendarEmptyActionButton(
                 label = stringResource(R.string.calendar_empty_start_cardio),
                 onClick = onStartCardio,
-            )
-            CalendarEmptyActionButton(
-                label = stringResource(R.string.calendar_empty_import_plan),
-                onClick = onImportPlan,
             )
             CalendarEmptyActionButton(
                 label = stringResource(R.string.calendar_empty_add_rest_day),
