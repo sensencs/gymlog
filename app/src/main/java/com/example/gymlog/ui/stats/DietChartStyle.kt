@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.Color
 import com.example.gymlog.R
 import com.example.gymlog.domain.model.DietDailyTotal
+import com.example.gymlog.ui.components.CurveAxisSide
 
 enum class DietNutrient(val unit: String) {
     CALORIES("kcal"),
@@ -50,4 +51,9 @@ fun dietCategoryNutrient(metric: DietCategoryMetric): DietNutrient = when (metri
     DietCategoryMetric.PROTEIN -> DietNutrient.PROTEIN
     DietCategoryMetric.FAT -> DietNutrient.FAT
     DietCategoryMetric.CARBS -> DietNutrient.CARBS
+}
+
+fun dietNutrientAxis(nutrient: DietNutrient): CurveAxisSide = when (nutrient) {
+    DietNutrient.CALORIES -> CurveAxisSide.LEFT
+    DietNutrient.PROTEIN, DietNutrient.FAT, DietNutrient.CARBS -> CurveAxisSide.RIGHT
 }

@@ -82,7 +82,8 @@ interface DietRecordDao {
             COALESCE(SUM(fatG), 0.0) AS fatGrams,
             COALESCE(SUM(carbsG), 0.0) AS carbsGrams,
             COALESCE(SUM(fiberG), 0.0) AS fiberGrams,
-            COALESCE(SUM(sodiumMg), 0.0) AS sodiumMg
+            COALESCE(SUM(sodiumMg), 0.0) AS sodiumMg,
+            1 AS hasRecords
         FROM diet_record
         WHERE date BETWEEN :startDate AND :endDate
         GROUP BY date

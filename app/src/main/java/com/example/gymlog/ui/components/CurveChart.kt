@@ -12,15 +12,22 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,17 +39,46 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /** 通用曲线数据点；value 为 null 表示该位置断开（不连线、不画点）。 */
 data class CurveDataPoint(
     val label: String,
     val value: Float?,
+    /** 可选的 tooltip 标题（如完整日期）；缺省用 label。 */
+    val tooltipTitle: String? = null,
+    /** 可选的 tooltip 数值文本（如“750 kcal”）；缺省按坐标轴单位格式化。 */
+    val tooltipValue: String? = null,
+)
+
+enum class CurveAxisSide {
+    LEFT,
+    RIGHT,
+}
+
+/** 多/单曲线图的可选 Y 轴；提供后绘制带单位的刻度与轴标题，并支持按轴分别定标。 */
+data class CurveAxis(
+    val side: CurveAxisSide,
+    val label: String,
+    val unit: String,
+    val includeZero: Boolean = true,
+    val tickCount: Int = 4,
+)
+
+data class CurvePointHit(
+    val seriesIndex: Int,
+    val pointIndex: Int,
 )
 
 /** 一条曲线：名称、颜色、数据点，可选虚线（例如对比周期/目标线）。 */
@@ -51,6 +87,7 @@ data class CurveSeries(
     val color: Color,
     val points: List<CurveDataPoint>,
     val dashed: Boolean = false,
+    val axis: CurveAxisSide = CurveAxisSide.LEFT,
 )
 
 /** 指标定义：图表标题、单位、Y 轴是否从 0 起（体重通常 false，营养通常 true）。 */
@@ -95,6 +132,72 @@ internal fun computeCurveSeriesBounds(
     includeZero = includeZero,
 )
 
+/**
+ * 计算多曲线绘制/命中使用的逐序列 bounds：
+ * 归一化时每条曲线各自定标；传入 leftAxis/rightAxis 时同轴曲线共享该轴 bounds；
+ * 未传轴参数时沿用共享 bounds。
+ */
+internal fun computeCurveChartBounds(
+    series: List<CurveSeries>,
+    includeZero: Boolean,
+    normalizeEachSeries: Boolean,
+    leftAxis: CurveAxis?,
+    rightAxis: CurveAxis?,
+): List<CurveBounds?> {
+    if (normalizeEachSeries) {
+        return series.map { curve ->
+            computeCurveBounds(curve.points.map { it.value }, includeZero)
+        }
+    }
+    if (leftAxis == null && rightAxis == null) {
+        val shared = computeCurveSeriesBounds(series, includeZero)
+        return List(series.size) { shared }
+    }
+    val leftBounds = if (leftAxis != null || series.any { it.axis == CurveAxisSide.LEFT }) {
+        computeCurveBounds(
+            series.filter { it.axis == CurveAxisSide.LEFT }.flatMap { curve ->
+                curve.points.map { it.value }
+            },
+            leftAxis?.includeZero ?: includeZero,
+        )
+    } else {
+        null
+    }
+    val rightBounds = if (rightAxis != null || series.any { it.axis == CurveAxisSide.RIGHT }) {
+        computeCurveBounds(
+            series.filter { it.axis == CurveAxisSide.RIGHT }.flatMap { curve ->
+                curve.points.map { it.value }
+            },
+            rightAxis?.includeZero ?: includeZero,
+        )
+    } else {
+        null
+    }
+    return series.map { curve ->
+        if (curve.axis == CurveAxisSide.RIGHT) rightBounds else leftBounds
+    }
+}
+
+internal fun curveAxisTickLabels(
+    bounds: CurveBounds?,
+    tickCount: Int,
+    unit: String,
+): List<String> {
+    if (bounds == null) return emptyList()
+    val count = tickCount.coerceAtLeast(2)
+    return (0 until count).map { index ->
+        val fraction = index.toFloat() / (count - 1).toFloat()
+        val value = bounds.maxValue - bounds.span * fraction
+        val rounded = if (abs(value) >= 100f) {
+            Math.round(value).toString()
+        } else {
+            val roundedTenth = Math.round(value * 10f) / 10f
+            if (roundedTenth % 1f == 0f) roundedTenth.toInt().toString() else roundedTenth.toString()
+        }
+        "$rounded $unit".trim()
+    }
+}
+
 internal fun curveX(index: Int, count: Int, width: Float): Float =
     if (count <= 1) width / 2f else index * width / (count - 1)
 
@@ -122,6 +225,7 @@ internal fun findCurveSeriesAt(
     includeZero: Boolean,
     normalizeEachSeries: Boolean,
     thresholdPx: Float,
+    seriesBounds: List<CurveBounds?>? = null,
 ): Int? {
     if (width <= 0f || thresholdPx <= 0f) return null
     val shared = if (normalizeEachSeries) null else computeCurveSeriesBounds(series, includeZero)
@@ -131,7 +235,7 @@ internal fun findCurveSeriesAt(
     series.forEachIndexed { index, curve ->
         val count = curve.points.size
         if (count == 0) return@forEachIndexed
-        val bounds = if (normalizeEachSeries) {
+        val bounds = seriesBounds?.getOrNull(index) ?: if (normalizeEachSeries) {
             computeCurveBounds(curve.points.map { it.value }, includeZero)
         } else {
             shared
@@ -160,6 +264,49 @@ internal fun findCurveSeriesAt(
         }
     }
     return bestIndex
+}
+
+/** 数据点命中：返回阈值内最近的曲线与点下标，供 tooltip 使用。 */
+internal fun findCurveDataPointAt(
+    series: List<CurveSeries>,
+    tapX: Float,
+    tapY: Float,
+    width: Float,
+    top: Float,
+    bottom: Float,
+    includeZero: Boolean,
+    normalizeEachSeries: Boolean,
+    thresholdPx: Float,
+    seriesBounds: List<CurveBounds?>? = null,
+): CurvePointHit? {
+    if (width <= 0f || thresholdPx <= 0f) return null
+    val shared = if (normalizeEachSeries) null else computeCurveSeriesBounds(series, includeZero)
+    var bestHit: CurvePointHit? = null
+    var bestDistance = thresholdPx
+    val tap = Offset(tapX, tapY)
+    series.forEachIndexed { seriesIndex, curve ->
+        val count = curve.points.size
+        if (count == 0) return@forEachIndexed
+        val bounds = seriesBounds?.getOrNull(seriesIndex) ?: if (normalizeEachSeries) {
+            computeCurveBounds(curve.points.map { it.value }, includeZero)
+        } else {
+            shared
+        } ?: return@forEachIndexed
+        curve.points.forEachIndexed { pointIndex, point ->
+            val value = point.value
+            if (value == null || !value.isFinite()) return@forEachIndexed
+            val center = Offset(
+                curveX(pointIndex, count, width),
+                curveY(value, bounds, top, bottom),
+            )
+            val pointDistance = distance(tap, center)
+            if (pointDistance < bestDistance) {
+                bestDistance = pointDistance
+                bestHit = CurvePointHit(seriesIndex, pointIndex)
+            }
+        }
+    }
+    return bestHit
 }
 
 private fun distance(a: Offset, b: Offset): Float =
@@ -200,10 +347,9 @@ fun CurveChart(
 }
 
 /**
- * 多曲线入口：支持当前/对比两条曲线、单条虚线或 null 断点。
- * selectedSeriesIndex 非空时该曲线加粗、其余变细变淡；传入 onSeriesSelected 后
- * 图例名称和 Canvas 曲线均可点击（再次点击/点空白回调 null）。
- * normalizeEachSeries=true 时每条曲线按自身数值范围归一化，适合不同单位指标同图对比。
+ * 多曲线入口：支持单/多条曲线、虚线/null 断点、选中高亮与点击联动。
+ * 传入 leftAxis/rightAxis 时按轴分别定标并绘制带单位刻度和轴标题（双 Y 轴）。
+ * 传入 tooltipEnabled 后，点击或长按数据点显示日期/单位数值提示。
  */
 @Composable
 fun CurveChart(
@@ -217,41 +363,122 @@ fun CurveChart(
     selectedSeriesIndex: Int? = null,
     onSeriesSelected: ((Int?) -> Unit)? = null,
     normalizeEachSeries: Boolean = false,
+    leftAxis: CurveAxis? = null,
+    rightAxis: CurveAxis? = null,
+    tooltipEnabled: Boolean = false,
 ) {
     val gridColor = MaterialTheme.colorScheme.outlineVariant
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val colorScheme = MaterialTheme.colorScheme
     val effectiveSelected = selectedSeriesIndex?.takeIf { it in series.indices }
-    val boundsList = remember(series, metric.includeZero, normalizeEachSeries) {
-        if (normalizeEachSeries) {
-            series.map { curve -> computeCurveBounds(curve.points.map { it.value }, metric.includeZero) }
+    val selectedAxis = effectiveSelected?.let { series.getOrNull(it)?.axis }
+    val boundsList = remember(series, metric.includeZero, normalizeEachSeries, leftAxis, rightAxis) {
+        computeCurveChartBounds(series, metric.includeZero, normalizeEachSeries, leftAxis, rightAxis)
+    }
+    val leftBounds = remember(series, metric.includeZero, leftAxis) {
+        if (leftAxis == null) {
+            null
         } else {
-            val shared = computeCurveSeriesBounds(series, metric.includeZero)
-            List(series.size) { shared }
+            computeCurveBounds(
+                series.filter { it.axis == CurveAxisSide.LEFT }.flatMap { curve ->
+                    curve.points.map { it.value }
+                },
+                leftAxis.includeZero,
+            )
         }
     }
+    val rightBounds = remember(series, metric.includeZero, rightAxis) {
+        if (rightAxis == null) {
+            null
+        } else {
+            computeCurveBounds(
+                series.filter { it.axis == CurveAxisSide.RIGHT }.flatMap { curve ->
+                    curve.points.map { it.value }
+                },
+                rightAxis.includeZero,
+            )
+        }
+    }
+    val gridBounds = leftBounds ?: rightBounds ?: boundsList.firstOrNull { it != null }
     val xLabels = series.firstOrNull()?.points?.map { it.label }.orEmpty()
+    var tooltip by remember(series) { mutableStateOf<CurvePointHit?>(null) }
+    var chartWidthPx by remember { mutableStateOf(0f) }
+    val currentOnSeriesSelected by rememberUpdatedState(onSeriesSelected)
+    val density = LocalDensity.current
+    val chartHeightPx = with(density) { chartHeight.toPx() }
+    val topPx = with(density) { 6.dp.toPx() }
+    val bottomPx = (chartHeightPx - with(density) { 4.dp.toPx() }).coerceAtLeast(topPx + 1f)
+
     val canvasModifier = Modifier
         .fillMaxWidth()
         .height(chartHeight)
         .then(
-            if (onSeriesSelected != null) {
-                Modifier.pointerInput(series, metric.includeZero, normalizeEachSeries, effectiveSelected) {
-                    detectTapGestures { tap ->
-                        val top = 6.dp.toPx()
-                        val bottom = (size.height - 4.dp.toPx()).coerceAtLeast(top + 1f)
-                        val hit = findCurveSeriesAt(
+            if (tooltipEnabled || onSeriesSelected != null) {
+                Modifier.pointerInput(
+                    series,
+                    metric.includeZero,
+                    normalizeEachSeries,
+                    effectiveSelected,
+                    leftAxis,
+                    rightAxis,
+                    tooltipEnabled,
+                ) {
+                    val width = size.width.toFloat()
+                    val top = 6.dp.toPx()
+                    val bottom = (size.height - 4.dp.toPx()).coerceAtLeast(top + 1f)
+                    fun pointAt(offset: Offset, threshold: Float): CurvePointHit? =
+                        findCurveDataPointAt(
                             series = series,
-                            tapX = tap.x,
-                            tapY = tap.y,
-                            width = size.width.toFloat(),
+                            tapX = offset.x,
+                            tapY = offset.y,
+                            width = width,
                             top = top,
                             bottom = bottom,
                             includeZero = metric.includeZero,
                             normalizeEachSeries = normalizeEachSeries,
-                            thresholdPx = 28.dp.toPx(),
+                            thresholdPx = threshold,
+                            seriesBounds = boundsList,
                         )
-                        onSeriesSelected(if (hit != null && hit == effectiveSelected) null else hit)
-                    }
+                    fun curveAt(offset: Offset, threshold: Float): Int? =
+                        findCurveSeriesAt(
+                            series = series,
+                            tapX = offset.x,
+                            tapY = offset.y,
+                            width = width,
+                            top = top,
+                            bottom = bottom,
+                            includeZero = metric.includeZero,
+                            normalizeEachSeries = normalizeEachSeries,
+                            thresholdPx = threshold,
+                            seriesBounds = boundsList,
+                        )
+                    detectTapGestures(
+                        onLongPress = { offset ->
+                            if (tooltipEnabled) {
+                                tooltip = pointAt(offset, 42.dp.toPx())
+                            }
+                        },
+                        onTap = { offset ->
+                            val pointHit = if (tooltipEnabled) pointAt(offset, 30.dp.toPx()) else null
+                            if (pointHit != null) {
+                                if (onSeriesSelected != null) {
+                                    val next = if (pointHit.seriesIndex == effectiveSelected) null else pointHit.seriesIndex
+                                    currentOnSeriesSelected?.invoke(next)
+                                    tooltip = if (next == null) null else pointHit
+                                } else {
+                                    tooltip = pointHit
+                                }
+                            } else {
+                                val curveHit = curveAt(offset, 28.dp.toPx())
+                                if (onSeriesSelected != null) {
+                                    currentOnSeriesSelected?.invoke(
+                                        if (curveHit != null && curveHit == effectiveSelected) null else curveHit,
+                                    )
+                                }
+                                tooltip = null
+                            }
+                        },
+                    )
                 }
             } else {
                 Modifier
@@ -327,97 +554,251 @@ fun CurveChart(
             }
             Spacer(Modifier.height(4.dp))
         }
-        Canvas(modifier = canvasModifier) {
-            val top = 6.dp.toPx()
-            val bottom = (size.height - 4.dp.toPx()).coerceAtLeast(top + 1f)
-            val usable = bottom - top
-            val lineCount = gridLines.coerceAtLeast(2)
-            repeat(lineCount) { index ->
-                val y = top + usable * index / (lineCount - 1).toFloat()
-                drawLine(
-                    color = gridColor.copy(alpha = if (index == lineCount - 1) 0.75f else 0.35f),
-                    start = Offset(0f, y),
-                    end = Offset(size.width, y),
-                    strokeWidth = 1.dp.toPx(),
-                )
-            }
-            val dotRadius = 2.4.dp.toPx()
-            val normalStroke = 2.4.dp.toPx()
-            val drawOrder = series.indices.sortedBy { index -> if (effectiveSelected == index) 1 else 0 }
-            drawOrder.forEach { index ->
-                val curve = series[index]
-                val curveBounds = boundsList.getOrNull(index) ?: return@forEach
-                if (curve.points.isEmpty()) return@forEach
-                val isSelected = effectiveSelected == index
-                val dimmed = effectiveSelected != null && !isSelected
-                val strokeWidth = when {
-                    isSelected -> 4.2.dp.toPx()
-                    dimmed -> 1.6.dp.toPx()
-                    else -> normalStroke
-                }
-                val curveColor = curve.color.copy(alpha = if (dimmed) 0.28f else 1f)
-                val dot = if (isSelected) 3.8.dp.toPx() else dotRadius
-                val dashEffect = if (curve.dashed) {
-                    PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
-                } else {
-                    null
-                }
-                val path = Path()
-                var pointsInSegment = 0
-                fun flushSegment() {
-                    if (pointsInSegment >= 2) {
-                        drawPath(
-                            path = path,
-                            color = curveColor,
-                            style = Stroke(
-                                width = strokeWidth,
-                                cap = StrokeCap.Round,
-                                join = StrokeJoin.Round,
-                                pathEffect = dashEffect,
-                            ),
-                        )
-                    }
-                }
-                curve.points.forEachIndexed { pointIndex, point ->
-                    val value = point.value
-                    if (value == null || !value.isFinite()) {
-                        flushSegment()
-                        path.reset()
-                        pointsInSegment = 0
-                    } else {
-                        val x = curveX(pointIndex, curve.points.size, size.width)
-                        val y = curveY(value, curveBounds, top, bottom)
-                        if (pointsInSegment == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                        pointsInSegment++
-                        if (showDots) {
-                            drawCircle(color = curveColor, radius = dot, center = Offset(x, y))
-                        }
-                    }
-                }
-                flushSegment()
-            }
-        }
-        if (xLabels.isNotEmpty()) {
+        if (leftAxis != null || rightAxis != null) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 3.dp),
+                    .padding(bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = xLabels.first(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = labelColor,
-                )
-                if (xLabels.size > 1) {
-                    Spacer(Modifier.weight(1f))
+                if (leftAxis != null) {
+                    val highlighted = selectedAxis == leftAxis.side
                     Text(
-                        text = xLabels.last(),
+                        text = axisTitle(leftAxis),
+                        modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.labelSmall,
-                        color = labelColor,
+                        fontWeight = if (highlighted) FontWeight.Bold else FontWeight.SemiBold,
+                        color = if (highlighted) colorScheme.primary else labelColor,
+                    )
+                }
+                if (rightAxis != null) {
+                    val highlighted = selectedAxis == rightAxis.side
+                    Text(
+                        text = axisTitle(rightAxis),
+                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.End,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (highlighted) FontWeight.Bold else FontWeight.SemiBold,
+                        color = if (highlighted) colorScheme.primary else labelColor,
                     )
                 }
             }
         }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+        ) {
+            if (leftAxis != null) {
+                CurveAxisLabels(
+                    axis = leftAxis,
+                    bounds = leftBounds,
+                    highlighted = selectedAxis == leftAxis.side,
+                    chartHeight = chartHeight,
+                    modifier = Modifier.width(58.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(chartHeight)
+                        .onSizeChanged { chartWidthPx = it.width.toFloat() },
+                ) {
+                    Canvas(modifier = canvasModifier) {
+                        val bounds = gridBounds ?: return@Canvas
+                        val top = 6.dp.toPx()
+                        val bottom = (size.height - 4.dp.toPx()).coerceAtLeast(top + 1f)
+                        val usable = bottom - top
+                        val lineCount = gridLines.coerceAtLeast(2)
+                        repeat(lineCount) { index ->
+                            val y = top + usable * index / (lineCount - 1).toFloat()
+                            drawLine(
+                                color = gridColor.copy(alpha = if (index == lineCount - 1) 0.75f else 0.35f),
+                                start = Offset(0f, y),
+                                end = Offset(size.width, y),
+                                strokeWidth = 1.dp.toPx(),
+                            )
+                        }
+                        val dotRadius = 2.4.dp.toPx()
+                        val normalStroke = 2.4.dp.toPx()
+                        val drawOrder = series.indices.sortedBy { index -> if (effectiveSelected == index) 1 else 0 }
+                        drawOrder.forEach { index ->
+                            val curve = series[index]
+                            val curveBounds = boundsList.getOrNull(index) ?: return@forEach
+                            if (curve.points.isEmpty()) return@forEach
+                            val isSelected = effectiveSelected == index
+                            val dimmed = effectiveSelected != null && !isSelected
+                            val strokeWidth = when {
+                                isSelected -> 4.2.dp.toPx()
+                                dimmed -> 1.6.dp.toPx()
+                                else -> normalStroke
+                            }
+                            val curveColor = curve.color.copy(alpha = if (dimmed) 0.28f else 1f)
+                            val dot = if (isSelected) 3.8.dp.toPx() else dotRadius
+                            val dashEffect = if (curve.dashed) {
+                                PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                            } else {
+                                null
+                            }
+                            val path = Path()
+                            var pointsInSegment = 0
+                            fun flushSegment() {
+                                if (pointsInSegment >= 2) {
+                                    drawPath(
+                                        path = path,
+                                        color = curveColor,
+                                        style = Stroke(
+                                            width = strokeWidth,
+                                            cap = StrokeCap.Round,
+                                            join = StrokeJoin.Round,
+                                            pathEffect = dashEffect,
+                                        ),
+                                    )
+                                }
+                            }
+                            curve.points.forEachIndexed { pointIndex, point ->
+                                val value = point.value
+                                if (value == null || !value.isFinite()) {
+                                    flushSegment()
+                                    path.reset()
+                                    pointsInSegment = 0
+                                } else {
+                                    val x = curveX(pointIndex, curve.points.size, size.width)
+                                    val y = curveY(value, curveBounds, top, bottom)
+                                    if (pointsInSegment == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                                    pointsInSegment++
+                                    if (showDots) {
+                                        drawCircle(color = curveColor, radius = dot, center = Offset(x, y))
+                                    }
+                                }
+                            }
+                            flushSegment()
+                        }
+                    }
+                    val activeTooltip = tooltip
+                    if (tooltipEnabled && activeTooltip != null) {
+                        val curve = series.getOrNull(activeTooltip.seriesIndex)
+                        val point = curve?.points?.getOrNull(activeTooltip.pointIndex)
+                        val value = point?.value
+                        val bounds = boundsList.getOrNull(activeTooltip.seriesIndex)
+                        if (curve != null && point != null && value != null && value.isFinite() &&
+                            bounds != null && chartWidthPx > 0f
+                        ) {
+                            val px = curveX(activeTooltip.pointIndex, curve.points.size, chartWidthPx)
+                            val py = curveY(value, bounds, topPx, bottomPx)
+                            val tooltipWidthPx = with(density) { 176.dp.toPx() }
+                            val offsetX = (px - tooltipWidthPx / 2f)
+                                .coerceIn(0f, (chartWidthPx - tooltipWidthPx).coerceAtLeast(0f))
+                            val offsetY = (py - with(density) { 72.dp.toPx() }).coerceAtLeast(0f)
+                            val unit = when (curve.axis) {
+                                CurveAxisSide.LEFT -> leftAxis?.unit ?: metric.unit
+                                CurveAxisSide.RIGHT -> rightAxis?.unit ?: metric.unit
+                            }
+                            val valueText = point.tooltipValue ?: formatCurveValue(value, unit)
+                            Surface(
+                                modifier = Modifier
+                                    .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
+                                    .widthIn(max = 176.dp),
+                                shape = RoundedCornerShape(8.dp),
+                                color = colorScheme.inverseSurface,
+                                contentColor = colorScheme.inverseOnSurface,
+                                shadowElevation = 6.dp,
+                            ) {
+                                Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                                    Text(
+                                        text = point.tooltipTitle ?: point.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Text(
+                                        text = valueText,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                if (xLabels.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = xLabels.first(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = labelColor,
+                        )
+                        if (xLabels.size > 1) {
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                text = xLabels.last(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = labelColor,
+                            )
+                        }
+                    }
+                }
+            }
+            if (rightAxis != null) {
+                CurveAxisLabels(
+                    axis = rightAxis,
+                    bounds = rightBounds,
+                    highlighted = selectedAxis == rightAxis.side,
+                    chartHeight = chartHeight,
+                    modifier = Modifier.width(46.dp),
+                )
+            }
+        }
     }
+}
+
+@Composable
+private fun CurveAxisLabels(
+    axis: CurveAxis,
+    bounds: CurveBounds?,
+    highlighted: Boolean,
+    chartHeight: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val labels = remember(bounds, axis.tickCount, axis.unit) {
+        curveAxisTickLabels(bounds, axis.tickCount, axis.unit)
+    }
+    val color = if (highlighted) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Column(
+        modifier = modifier.height(chartHeight),
+        verticalArrangement = Arrangement.SpaceBetween,
+        horizontalAlignment = if (axis.side == CurveAxisSide.LEFT) Alignment.Start else Alignment.End,
+    ) {
+        labels.forEach { label ->
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, lineHeight = 11.sp),
+                color = color,
+                fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Normal,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+private fun axisTitle(axis: CurveAxis): String =
+    if (axis.unit.isBlank()) axis.label else "${axis.label} (${axis.unit})"
+
+private fun formatCurveValue(value: Float, unit: String): String {
+    val rounded = if (abs(value) >= 100f) {
+        value.roundToInt().toString()
+    } else {
+        val tenth = Math.round(value * 10f) / 10f
+        if (tenth % 1f == 0f) tenth.toInt().toString() else tenth.toString()
+    }
+    return "$rounded $unit".trim()
 }

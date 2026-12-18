@@ -455,7 +455,7 @@
     <string name="stats_macro_fat">脂肪</string>
     <string name="stats_macro_carbs">碳水</string>
     <string name="stats_diet_daily_average_value">日均 %1$s %2$s</string>
-    <string name="stats_diet_empty">该时间段暂无饮食记录</string>
+    <string name="stats_diet_empty">暂无饮食记录</string>
     <string name="stats_diet_trend_title">营养趋势</string>
     <string name="stats_diet_trend_subtitle">每日摄入趋势 · 支持切换指标</string>
     <string name="stats_diet_trend_empty">该时间段暂无饮食趋势数据</string>
@@ -711,11 +711,11 @@
     <string name="stats_aerobic_type_detail">%1$d 次 · %2$d 分钟</string>
     <string name="stats_aerobic_type_calories"> · %1$d kcal</string>
     <string name="stats_diet_overview_title">饮食总览</string>
-    <string name="stats_diet_overview_subtitle">所选周期每日总卡路里趋势与区间汇总</string>
+    <string name="stats_diet_overview_subtitle">每日总卡路里趋势 · 区间汇总与日均按有记录天数计算</string>
     <string name="stats_diet_overview_chart_label">每日总卡路里</string>
     <string name="stats_diet_category_title">分类营养趋势</string>
-    <string name="stats_diet_category_subtitle">分别查看蛋白质、脂肪、碳水的每日趋势</string>
-    <string name="stats_diet_category_empty">该时间段暂无分类营养数据</string>
+    <string name="stats_diet_category_subtitle">按有记录天数显示蛋白质、脂肪、碳水每日趋势与真实日均</string>
+    <string name="stats_diet_category_empty">暂无饮食记录</string>
     <string name="aerobic_manage_types">管理类型</string>
     <string name="aerobic_custom_types_title">自定义有氧类型</string>
     <string name="aerobic_builtin_types_label">内置类型</string>
@@ -738,7 +738,8 @@
     <string name="stats_category_shown">统计页显示中</string>
     <string name="stats_category_hidden">已隐藏（不显示入口）</string>
     <string name="stats_diet_total_curve_title">总曲线图</string>
-    <string name="stats_diet_total_curve_subtitle">卡路里 / 蛋白质 / 脂肪 / 碳水同图对比 · 点击分类名称或曲线高亮，再次点击或点空白恢复</string>
+    <string name="stats_diet_total_curve_subtitle">左轴 kcal / 右轴 g · 点击分类名称或曲线高亮，点击或长按数据点查看日期与数值</string>
+    <string name="stats_diet_right_axis_label">克数</string>
     <string name="stats_diet_total_curve_metric">各指标相对趋势（按自身数值范围归一化）</string>
     <string name="stats_diet_total_curve_selected">已高亮：%1$s</string>
 </resources>

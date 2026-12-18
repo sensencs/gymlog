@@ -5,7 +5,7 @@
 ## 当前进度
 
 - 包名：`com.example.gymlog`
-- 版本：`0.32.0`（versionCode 44），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
+- 版本：`0.33.0`（versionCode 45），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
 - 底部导航：**主页**、**日历**、**统计** 三个 Tab，使用 `HorizontalPager` 支持主页面左右滑动切换且与底部选中状态双向同步；设置从主页右上角齿轮进入独立全屏页面（带返回）；动作库页面保留，可从设置「动作库管理」或添加/更换动作选择器底部「动作库管理」进入
 - 二级页面（设置、用户信息、AI 对话/兜底工具、饮食、动作库、训练计划导入、今日详情、日历某天详情等）由 `SwipeBackContainer` 支持横向滑动/边缘滑动调用同一返回回调，并在容器内注册 `BackHandler` 使系统返回手势/返回键也走同一个 `onBack`（页面内部更具体的 `BackHandler` 优先）；主 Tab 内横滑只切 Tab，不使用返回手势容器；根 Tab 页面注册根 `BackHandler`：非首页返回首页、首页忽略（不 `finish()` Activity、不退出 App），避免边缘右滑或系统返回手势误杀任务栈；代码中没有误调用 `Activity.finish()`
 - **主页**（默认首页）：
@@ -58,6 +58,8 @@
   - 所有卡片、文字、图表与进度条使用 `MaterialTheme.colorScheme`，自动适配日间/夜间/跟随系统主题
 - **统计页饮食视图**：复用周/月/季/年/最近/自定义周期选择与左右切换；`GetDietMacroSummaryUseCase`/`ObserveDietNutritionTrendUseCase` 生成当前周期总卡路里/蛋白质/脂肪/碳水与日均。上方《饮食总览》固定展示所选范围每日总卡路里趋势（复用通用 `CurveChart`）及区间汇总/日均（总卡路里、蛋白质、脂肪、碳水 2×2 摘要）；下方《分类营养趋势》用 `StatsSegmentedToggle` 在蛋白质/脂肪/碳水之间切换，同一 `CurveChart` 仅传入不同指标数据绘制每日分类曲线并显示对应总摄入与日均；总览和分类共用同一饮食趋势 Flow 与周期，切换周期同步刷新；空数据安全显示空态不崩溃
 - **饮食总曲线图（多曲线同图 + 高亮联动）**：饮食视图新增《总曲线图》，卡路里、蛋白质、脂肪、碳水四条曲线通过同一现有 `CurveChart` 多序列入口绘制（扩展支持逐序列归一化、选中加粗、其余变细变淡、可点击图例与 Canvas 曲线命中）；统一标签/单位/颜色定义在 `DietChartStyle.kt`，总览与分类卡片也复用同一调色板；点击分类名称或图中曲线高亮对应曲线和名称，再次点击同一分类或点空白恢复全部正常；空数据安全显示
+- **饮食曲线双 Y 轴与 tooltip**：`CurveChart` 扩展 `CurveAxis(left/right: label, unit, includeZero, tickCount)` 与 `CurveSeries.axis`；饮食总曲线图左 Y 轴为卡路里（刻度带 kcal）、右 Y 轴为克数（刻度带 g），同轴共用 bounds、不同轴分别定标；图例/分类标签带单位：卡路里(kcal)、蛋白质(g)、脂肪(g)、碳水(g)；选中分类/曲线时对应轴标题与刻度同步高亮；曲线与总览/分类图均支持点击或长按数据点显示日期 + 带单位数值 tooltip（统一由 `CurveChart` 绘制与命中）
+- **饮食空数据与真实日均**：`DietDailyTotal.hasRecords` 标记由 `fillMissingDietDays` 补齐的无记录天；`StatsViewModel` 过滤无记录天后再交给 `StatsDietUiState.trend`，不再把 0 与后续点连线；`calculateDietDailyAverages` 按有记录天数计算卡路里/蛋白质/脂肪/碳水日均（无记录为 0）；分类营养趋势同样只使用有记录天，单曲线以左 Y 轴 g、kcal 等单位和刻度展示；空数据显示「暂无饮食记录」
 - **统计分类统一管理**：`StatsTrainingMode` 与 `StatsCategorySetting` 归入 domain；`stats_category_setting` 表（DB v20）保存分类排序和显示隐藏，`RoomStatsCategoryRepository` 统一归并/持久化；统计页顶部 `StatsCategoryTabs` 点击切换，**长按约 3 秒**进入排序模式并横向拖动重排（松手持久化），排序模式可点 × 仅隐藏分类入口；设置页新增「统计数据」入口 → `StatsCategorySettingsScreen`，列出全部统计分类及显示/隐藏开关；隐藏/删除仅影响统计页入口，不删除任何训练、饮食、体重、有氧数据
   - **统计页体重视图**：复用相同周期/日期范围选择；`ObserveWeightCurveUseCase` 提供区间每日平均体重，`ObserveLatestWeightUseCase` 提供当前最新体重；卡片显示当前体重、最新日期、区间起始、区间变化（末值-首值 kg）与 `CurveChart` 体重曲线，单点/无数据安全显示
 - **动作库**：Room 本地存储，首次启动从资产 JSON 预置 1,324 个动作；已从 [中文翻译版 exercises-dataset](https://gitee.com/will-eventually-become-a-cat/exercises-dataset)（提交 `9345ecb…`，2026-07-25 翻译）补全 1324 个预置动作的中文翻译名，全部进入 `exercise_alias`（1318 个唯一中文名 key，重复译名保留首个映射），UI 显示优先中文，无中文别名回退英文

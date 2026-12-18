@@ -9,4 +9,6 @@ data class DietDailyTotal(
     val carbsGrams: Double = 0.0,
     val fiberGrams: Double = 0.0,
     val sodiumMg: Double = 0.0,
+    /** false 表示该日没有饮食记录，由趋势补齐而来；作图与日均不得将其当作有效数据。 */
+    val hasRecords: Boolean = true,
 )

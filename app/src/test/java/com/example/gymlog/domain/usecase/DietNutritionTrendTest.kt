@@ -7,6 +7,13 @@ import org.junit.Test
 
 class DietNutritionTrendTest {
     @Test
+    fun missingDatesAreMarkedWithoutRecordsForChartSkippingAndAverages() {
+        val rows = listOf(DietDailyTotal(date = 20_802L, calories = 600))
+        val result = fillMissingDietDays(20_800L, 20_803L, rows)
+        assertEquals(listOf(false, false, true, false), result.map { it.hasRecords })
+    }
+
+    @Test
     fun missingDatesAreFilledWithZeroWhileMacrosArePreserved() {
         val rows = listOf(
             DietDailyTotal(

@@ -22,6 +22,7 @@ import com.example.gymlog.data.local.WorkoutSetEntity
 import com.example.gymlog.data.local.shownName
 import com.example.gymlog.domain.model.DietDailyTotal
 import com.example.gymlog.domain.model.DietMacroTotals
+import com.example.gymlog.domain.model.calculateDietDailyAverages
 import com.example.gymlog.domain.model.AerobicStats
 import com.example.gymlog.domain.model.StatsCategorySetting
 import com.example.gymlog.domain.model.StatsTrainingMode
@@ -64,6 +65,7 @@ data class StatsDietUiState(
     val dailyFatAverageGrams: Double = 0.0,
     val dailyCarbsAverageGrams: Double = 0.0,
     val trend: List<DietDailyTotal> = emptyList(),
+    val recordedDays: Int = 0,
 )
 
 data class StatsWeightUiState(
@@ -273,15 +275,17 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
                 )
             },
         ) { trend, totals, previousTotals ->
-            val days = spec.range.days.coerceAtLeast(1).toDouble()
+            val recordedTrend = trend.filter { it.hasRecords }
+            val averages = calculateDietDailyAverages(totals, recordedTrend.size)
             StatsDietUiState(
                 totals = totals,
                 previousTotals = previousTotals,
-                dailyCaloriesAverage = totals.calories / days,
-                dailyProteinAverageGrams = totals.proteinGrams / days,
-                dailyFatAverageGrams = totals.fatGrams / days,
-                dailyCarbsAverageGrams = totals.carbsGrams / days,
-                trend = trend,
+                dailyCaloriesAverage = averages.calories,
+                dailyProteinAverageGrams = averages.proteinGrams,
+                dailyFatAverageGrams = averages.fatGrams,
+                dailyCarbsAverageGrams = averages.carbsGrams,
+                trend = recordedTrend,
+                recordedDays = recordedTrend.size,
             )
         }
     }
