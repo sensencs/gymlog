@@ -222,3 +222,47 @@ val MIGRATION_17_18: Migration = object : Migration(17, 18) {
         )
     }
 }
+
+/** v18 -> v19：新增用户自定义有氧类型表，不修改历史有氧记录或旧表。 */
+val MIGRATION_18_19: Migration = object : Migration(18, 19) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `aerobic_type` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `name` TEXT NOT NULL,
+                `createdAt` INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_aerobic_type_name` ON `aerobic_type` (`name`)",
+        )
+    }
+}
+
+/** v19 -> v20：新增统计分类显示偏好表并写入默认顺序；不改旧业务数据。 */
+val MIGRATION_19_20: Migration = object : Migration(19, 20) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `stats_category_setting` (
+                `mode` TEXT NOT NULL,
+                `sortOrder` INTEGER NOT NULL,
+                `isVisible` INTEGER NOT NULL,
+                PRIMARY KEY(`mode`)
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            INSERT OR IGNORE INTO `stats_category_setting` (`mode`, `sortOrder`, `isVisible`) VALUES
+                ('STRENGTH', 0, 1),
+                ('BODYWEIGHT', 1, 1),
+                ('DIET', 2, 1),
+                ('WEIGHT', 3, 1),
+                ('AEROBIC', 4, 1)
+            """.trimIndent(),
+        )
+    }
+}

@@ -5,7 +5,7 @@
 ## 当前进度
 
 - 包名：`com.example.gymlog`
-- 版本：`0.31.0`（versionCode 43），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
+- 版本：`0.32.0`（versionCode 44），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
 - 底部导航：**主页**、**日历**、**统计** 三个 Tab，使用 `HorizontalPager` 支持主页面左右滑动切换且与底部选中状态双向同步；设置从主页右上角齿轮进入独立全屏页面（带返回）；动作库页面保留，可从设置「动作库管理」或添加/更换动作选择器底部「动作库管理」进入
 - 二级页面（设置、用户信息、AI 对话/兜底工具、饮食、动作库、训练计划导入、今日详情、日历某天详情等）由 `SwipeBackContainer` 支持横向滑动/边缘滑动调用同一返回回调，并在容器内注册 `BackHandler` 使系统返回手势/返回键也走同一个 `onBack`（页面内部更具体的 `BackHandler` 优先）；主 Tab 内横滑只切 Tab，不使用返回手势容器；根 Tab 页面注册根 `BackHandler`：非首页返回首页、首页忽略（不 `finish()` Activity、不退出 App），避免边缘右滑或系统返回手势误杀任务栈；代码中没有误调用 `Activity.finish()`
 - **主页**（默认首页）：
@@ -57,6 +57,8 @@
   - 动作表现卡：1RM 预估 / 最大重量切换；关注动作默认预置深蹲（杠铃深蹲）、硬拉（杠铃硬拉）、卧推（杠铃卧推）三个；动作采用双列紧凑卡片，显示缩略图、名称、大号 1RM/最大重量、最佳组 × 次数与日期、同期对比（有上一周期数据时显示）；「添加关注」可从动作库搜索多关键词选择、卡片删除按钮移除；关注列表保存到 Room `stats_focus_exercise` 表（DB v14，重启保留），用户删除全部后不会重新灌入默认
   - 所有卡片、文字、图表与进度条使用 `MaterialTheme.colorScheme`，自动适配日间/夜间/跟随系统主题
 - **统计页饮食视图**：复用周/月/季/年/最近/自定义周期选择与左右切换；`GetDietMacroSummaryUseCase`/`ObserveDietNutritionTrendUseCase` 生成当前周期总卡路里/蛋白质/脂肪/碳水与日均。上方《饮食总览》固定展示所选范围每日总卡路里趋势（复用通用 `CurveChart`）及区间汇总/日均（总卡路里、蛋白质、脂肪、碳水 2×2 摘要）；下方《分类营养趋势》用 `StatsSegmentedToggle` 在蛋白质/脂肪/碳水之间切换，同一 `CurveChart` 仅传入不同指标数据绘制每日分类曲线并显示对应总摄入与日均；总览和分类共用同一饮食趋势 Flow 与周期，切换周期同步刷新；空数据安全显示空态不崩溃
+- **饮食总曲线图（多曲线同图 + 高亮联动）**：饮食视图新增《总曲线图》，卡路里、蛋白质、脂肪、碳水四条曲线通过同一现有 `CurveChart` 多序列入口绘制（扩展支持逐序列归一化、选中加粗、其余变细变淡、可点击图例与 Canvas 曲线命中）；统一标签/单位/颜色定义在 `DietChartStyle.kt`，总览与分类卡片也复用同一调色板；点击分类名称或图中曲线高亮对应曲线和名称，再次点击同一分类或点空白恢复全部正常；空数据安全显示
+- **统计分类统一管理**：`StatsTrainingMode` 与 `StatsCategorySetting` 归入 domain；`stats_category_setting` 表（DB v20）保存分类排序和显示隐藏，`RoomStatsCategoryRepository` 统一归并/持久化；统计页顶部 `StatsCategoryTabs` 点击切换，**长按约 3 秒**进入排序模式并横向拖动重排（松手持久化），排序模式可点 × 仅隐藏分类入口；设置页新增「统计数据」入口 → `StatsCategorySettingsScreen`，列出全部统计分类及显示/隐藏开关；隐藏/删除仅影响统计页入口，不删除任何训练、饮食、体重、有氧数据
   - **统计页体重视图**：复用相同周期/日期范围选择；`ObserveWeightCurveUseCase` 提供区间每日平均体重，`ObserveLatestWeightUseCase` 提供当前最新体重；卡片显示当前体重、最新日期、区间起始、区间变化（末值-首值 kg）与 `CurveChart` 体重曲线，单点/无数据安全显示
 - **动作库**：Room 本地存储，首次启动从资产 JSON 预置 1,324 个动作；已从 [中文翻译版 exercises-dataset](https://gitee.com/will-eventually-become-a-cat/exercises-dataset)（提交 `9345ecb…`，2026-07-25 翻译）补全 1324 个预置动作的中文翻译名，全部进入 `exercise_alias`（1318 个唯一中文名 key，重复译名保留首个映射），UI 显示优先中文，无中文别名回退英文
   - 顶部搜索：匹配动作中英文名、中文别名、肌群（含中文标签）、器械，支持多关键词；搜索使用 Repository enrich 后的 `displayName/searchAliases`
@@ -113,6 +115,7 @@
 - **左滑删除**：动作卡片左滑（EndToStart）出现红色删除操作，确认后删除当天计划条目及/或该动作实际组（未来计划不受影响）；每个训练组行左滑只删除该组（确认后删除并重排组序号、刷新容量）；右滑禁用避免与返回手势冲突，误滑只弹确认不直接删除，与长按浮动拖拽排序/打勾/点击编辑互不冲突；动作与组共用 `SwipeToDeleteBox`
 - **训练计时与结束流程**：从主页「今日训练项目」进入训练页时自动创建/恢复当天计时会话（Idle/Running/Paused/Finished，startTime、elapsedSeconds、date），Running 从 00:00 起计时；右上角「结束」三选项：完成并保存（停止计时、保留训练记录、写入 session 用时与 Finished 状态并返回）/ 放弃训练（按进入时快照恢复当天训练组、动作设置、标题、拖拽顺序与原 workout_session，并返回）/ 取消（继续计时）；退出页面或 App 切后台自动暂停，回来自动继续；所有状态迁移由 TrainingSessionUseCase + 纯状态机执行，ViewModel 仅用 Mutex 串行调度，Composable 只读 UiState 并发送事件
 - **有氧运动记录与统计**：新增实际有氧表 `aerobic_record`（id、date、type、durationMinutes、calories 可选、distanceKm 可选、note 可选）；主页「有氧运动」磁贴/日历训练视图「记录有氧」/当天训练页标题旁「记录有氧」共用 `AerobicRecordViewModel` + `AerobicRecordDialog`，支持按日期新增、编辑、删除（删除确认），复用 `AiDatePickerDialog` 选择有氧日期，校验时长 1–1440 分钟、卡路里/距离可选且非负；统计页新增「有氧」分段，复用周/月/季/年/最近/自定义周期与 `CurveChart`，展示总时长、次数、总卡路里（仅当有记录填写时显示）、平均时长、有记录天数、连续每日时长/次数趋势切换以及按类型汇总；聚合由 `ObserveAerobicStatsUseCase` 完成，UI 只读 `StatsUiState.aerobic`
+- **自定义有氧类型**：内置跑步/骑行/游泳/快走；新增 `aerobic_type` 表（DB v19，id/name/createdAt，唯一名称索引）保存用户自定义类型；有氧记录表单的类型选择列表统一为内置+自定义；「管理类型」弹窗支持新增、编辑和确认删除自定义名称，校验空/长度/重名；记录仍只保存类型名称快照，编辑或删除自定义类型不会修改历史有氧记录
 - **休息日**：
   - 新增/编辑休息日全屏页面（参考上传图）：左上取消、右上保存；预置理由「休息日、有事、月经、姨妈了、生病、受伤、没心情、没动力、压力大、天气不好、加班、出差」
   - 自定义理由最多 10 条，显示「自定义」后缀，可新增和管理删除；保存在 SharedPreferences
@@ -132,6 +135,8 @@
 - **Room 数据库 v16**：保留 v15 全部表；`MIGRATION_15_16` 仅新增 `day_action_order` 表（date、actionKey、sortOrder，主键 date+actionKey）保存动作卡片统一拖拽顺序，不改旧数据；迁移链 1→2→…→15→16
 - **Room 数据库 v17**：保留 v16 全部表；`MIGRATION_16_17` 新增 `training_session` 表（date 主键、state、startTime、elapsedSeconds、runningSince、snapshotJson）保存当天计时状态与放弃训练回滚快照，不修改既有训练记录；迁移链 1→2→…→16→17
 - **Room 数据库 v18**：保留 v17 全部表；`MIGRATION_17_18` 仅新增 `aerobic_record` 表与 date 索引，保留全部旧数据；迁移链 1→2→…→17→18
+- **Room 数据库 v19**：新增 `aerobic_type` 表（id、name、createdAt）及 name 唯一索引，保留全部旧数据
+- **Room 数据库 v20**：新增 `stats_category_setting` 表（mode 主键、sortOrder、isVisible）并在迁移中写入默认统计分类顺序；不修改旧表数据；迁移链 1→2→…→18→19→20
 - 技术栈：Kotlin 2.0.21、Jetpack Compose（BOM 2024.12.01）、Room 2.7.2 + KSP、Coil 2.7.0（coil-compose + coil-gif）、AGP 8.7.3、Gradle 8.11.1
 - **第三方素材署名**：人体肌肉路径来自 [@musclemap/assets](https://www.npmjs.com/package/@musclemap/assets) 1.1.0（[MuscleMap](https://github.com/Jsplice/MuscleMap)，MIT License，Copyright (c) 2026 Jsplice / MuscleMap contributors）；本仓库仅将其 male-front / male-back path 数据重新组织为带独立 `<g id>` 的 SVG（忽略原 fill/stroke，主题色由 Compose 绘制时应用），完整许可保存在 `app/src/main/assets/MuscleMap_LICENSE.txt`，未引入任何第三方 Android 肌肉图库
 

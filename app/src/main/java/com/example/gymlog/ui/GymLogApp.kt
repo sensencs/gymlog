@@ -51,6 +51,7 @@ import com.example.gymlog.ui.home.TodayWorkoutDetailScreen
 import com.example.gymlog.ui.plan.PlanImportScreen
 import com.example.gymlog.ui.profile.UserProfileScreen
 import com.example.gymlog.ui.settings.SettingsScreen
+import com.example.gymlog.ui.settings.StatsCategorySettingsScreen
 import com.example.gymlog.ui.stats.StatsScreen
 import com.example.gymlog.ui.timer.RestTimerScreen
 import com.example.gymlog.ui.timer.RestTimerViewModel
@@ -99,6 +100,7 @@ fun GymLogApp() {
     var userProfileVisible by rememberSaveable { mutableStateOf(false) }
     var aiAnalysisVisible by rememberSaveable { mutableStateOf(false) }
     var aiLegacyToolsVisible by rememberSaveable { mutableStateOf(false) }
+    var statsCategorySettingsVisible by rememberSaveable { mutableStateOf(false) }
     var calendarDetailEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
     val context = LocalContext.current
     viewModel<AppStartupViewModel>()
@@ -191,6 +193,16 @@ fun GymLogApp() {
                     onBack = { aiAnalysisVisible = false },
                 )
             }
+        } else if (statsCategorySettingsVisible) {
+            SwipeBackContainer(onBack = { statsCategorySettingsVisible = false }) {
+                StatsCategorySettingsScreen(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding(),
+                    onBack = { statsCategorySettingsVisible = false },
+                )
+            }
         } else if (settingsVisible) {
             SwipeBackContainer(onBack = { settingsVisible = false }) {
                 SettingsScreen(
@@ -202,6 +214,7 @@ fun GymLogApp() {
                     onOpenExerciseLibrary = { exerciseLibraryVisible = true },
                     onOpenUserProfile = { userProfileVisible = true },
                     onOpenAiAnalysis = { aiAnalysisVisible = true },
+                    onOpenStatsCategories = { statsCategorySettingsVisible = true },
                     onBack = { settingsVisible = false },
                 )
             }

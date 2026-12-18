@@ -89,6 +89,7 @@ fun SettingsScreen(
     onOpenExerciseLibrary: () -> Unit = {},
     onOpenUserProfile: () -> Unit = {},
     onOpenAiAnalysis: () -> Unit = {},
+    onOpenStatsCategories: () -> Unit = {},
     onBack: (() -> Unit)? = null,
     viewModel: SettingsViewModel = viewModel(),
     timerViewModel: RestTimerViewModel = viewModel(),
@@ -252,6 +253,28 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+
+        OutlinedButton(
+            onClick = onOpenStatsCategories,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = 4.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_stats_categories_entry_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = stringResource(R.string.settings_stats_categories_entry_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
 
         CollapsibleSettingSection(

@@ -26,6 +26,7 @@ import com.example.gymlog.ui.calendar.formatAmount
 import com.example.gymlog.ui.components.CurveChart
 import com.example.gymlog.ui.components.CurveDataPoint
 import com.example.gymlog.ui.components.CurveMetric
+import com.example.gymlog.ui.components.CurveSeries
 import java.time.LocalDate
 
 /**
@@ -36,6 +37,7 @@ import java.time.LocalDate
 fun DietOverviewCard(uiState: StatsUiState) {
     val diet = uiState.diet
     val colorScheme = MaterialTheme.colorScheme
+    val caloriesColor = dietNutrientColor(DietNutrient.CALORIES)
     val hasData = diet.trend.any {
         it.calories != 0 ||
             it.proteinGrams != 0.0 ||
@@ -78,7 +80,7 @@ fun DietOverviewCard(uiState: StatsUiState) {
                         text = "${formatAmount(diet.totals.calories.toDouble())} kcal",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = colorScheme.primary,
+                        color = caloriesColor,
                     )
                     Text(
                         text = stringResource(
@@ -107,7 +109,7 @@ fun DietOverviewCard(uiState: StatsUiState) {
             } else {
                 CurveChart(
                     points = points,
-                    color = colorScheme.primary,
+                    color = caloriesColor,
                     metric = CurveMetric(
                         label = stringResource(R.string.stats_diet_overview_chart_label),
                         unit = "kcal",
@@ -171,6 +173,94 @@ fun DietOverviewCard(uiState: StatsUiState) {
     }
 }
 
+/**
+ * 饮食总曲线图：卡路里/蛋白质/脂肪/碳水四条曲线画在同一张通用 CurveChart 中。
+ * 序列颜色/名称/单位统一来自 DietChartStyle；各指标按自身范围归一化，选中由 StatsViewModel 状态驱动。
+ */
+@Composable
+fun DietTotalCurveCard(
+    uiState: StatsUiState,
+    onNutrientSelected: (DietNutrient?) -> Unit,
+) {
+    val diet = uiState.diet
+    val selected = uiState.selectedDietNutrient
+    val labels = DIET_NUTRIENT_SPECS.map { spec -> stringResource(spec.labelRes) }
+    val hasData = diet.trend.any { day ->
+        DIET_NUTRIENT_SPECS.any { spec -> day.valueOf(spec.nutrient) != 0.0 }
+    }
+    val series = DIET_NUTRIENT_SPECS.mapIndexed { index, spec ->
+        CurveSeries(
+            name = labels[index],
+            color = dietNutrientColor(spec.nutrient),
+            points = diet.trend.map { day ->
+                CurveDataPoint(
+                    label = shortDate(LocalDate.ofEpochDay(day.date)),
+                    value = day.valueOf(spec.nutrient).toFloat(),
+                )
+            },
+        )
+    }
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.stats_diet_total_curve_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = stringResource(R.string.stats_diet_total_curve_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!hasData) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(150.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.stats_diet_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                CurveChart(
+                    series = series,
+                    metric = CurveMetric(
+                        label = stringResource(R.string.stats_diet_total_curve_metric),
+                        includeZero = true,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                    chartHeight = 220.dp,
+                    selectedSeriesIndex = selected?.ordinal,
+                    onSeriesSelected = { index ->
+                        onNutrientSelected(index?.let { DietNutrient.entries.getOrNull(it) })
+                    },
+                    normalizeEachSeries = true,
+                )
+                selected?.let { nutrient ->
+                    Text(
+                        text = stringResource(
+                            R.string.stats_diet_total_curve_selected,
+                            labels.getOrElse(nutrient.ordinal) { nutrient.name },
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = dietNutrientColor(nutrient),
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun DietSummaryTile(
     label: String,
@@ -227,19 +317,19 @@ fun DietCategoryTrendCard(
             metricLabel = stringResource(R.string.stats_macro_protein)
             totalValue = diet.totals.proteinGrams
             averageValue = diet.dailyProteinAverageGrams
-            curveColor = colorScheme.tertiary
+            curveColor = dietNutrientColor(DietNutrient.PROTEIN)
         }
         DietCategoryMetric.FAT -> {
             metricLabel = stringResource(R.string.stats_macro_fat)
             totalValue = diet.totals.fatGrams
             averageValue = diet.dailyFatAverageGrams
-            curveColor = colorScheme.secondary
+            curveColor = dietNutrientColor(DietNutrient.FAT)
         }
         DietCategoryMetric.CARBS -> {
             metricLabel = stringResource(R.string.stats_macro_carbs)
             totalValue = diet.totals.carbsGrams
             averageValue = diet.dailyCarbsAverageGrams
-            curveColor = colorScheme.outline
+            curveColor = dietNutrientColor(DietNutrient.CARBS)
         }
     }
     val hasData = diet.trend.any {

@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -35,8 +36,6 @@ import com.example.gymlog.domain.model.AerobicRecord
 import com.example.gymlog.ui.ai.AiDatePickerDialog
 import com.example.gymlog.ui.calendar.formatAmount
 import java.time.LocalDate
-
-private val AEROBIC_TYPE_SUGGESTIONS = listOf("跑步", "骑行", "游泳", "快走")
 
 /** 主页/日历/训练页共用的有氧记录对话框：新增、编辑、删除同一套表单与状态。 */
 @Composable
@@ -60,6 +59,11 @@ fun AerobicRecordDialogHost(
         onRequestDelete = viewModel::requestDelete,
         onCancelDelete = viewModel::cancelDelete,
         onConfirmDelete = viewModel::confirmDelete,
+        onManageTypes = viewModel::openTypeManager,
+    )
+    AerobicTypeManagementDialogHost(
+        uiState = uiState,
+        viewModel = viewModel,
     )
 }
 
@@ -79,6 +83,7 @@ fun AerobicRecordDialog(
     onRequestDelete: (AerobicRecord) -> Unit,
     onCancelDelete: () -> Unit,
     onConfirmDelete: () -> Unit,
+    onManageTypes: () -> Unit,
 ) {
     var datePickerVisible by remember { mutableStateOf(false) }
     val records = uiState.recordsForFormDate
@@ -136,28 +141,41 @@ fun AerobicRecordDialog(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.aerobic_type_label),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onManageTypes) {
+                        Text(stringResource(R.string.aerobic_manage_types))
+                    }
+                }
+                val typeOptions = if (
+                    uiState.typeInput.isNotBlank() && uiState.typeInput !in uiState.typeOptions
+                ) {
+                    uiState.typeOptions + uiState.typeInput
+                } else {
+                    uiState.typeOptions
+                }
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    AEROBIC_TYPE_SUGGESTIONS.forEach { type ->
-                        OutlinedButton(
+                    typeOptions.forEach { type ->
+                        FilterChip(
+                            selected = uiState.typeInput == type,
                             onClick = { onTypeChange(type) },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                        ) {
-                            Text(type, style = MaterialTheme.typography.labelMedium)
-                        }
+                            label = { Text(type) },
+                        )
                     }
                 }
-                OutlinedTextField(
-                    value = uiState.typeInput,
-                    onValueChange = onTypeChange,
-                    label = { Text(stringResource(R.string.aerobic_type_label)) },
-                    placeholder = { Text(stringResource(R.string.aerobic_type_placeholder)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
                 OutlinedTextField(
                     value = uiState.durationInput,
                     onValueChange = onDurationChange,

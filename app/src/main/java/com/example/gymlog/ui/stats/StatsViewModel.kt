@@ -23,6 +23,8 @@ import com.example.gymlog.data.local.shownName
 import com.example.gymlog.domain.model.DietDailyTotal
 import com.example.gymlog.domain.model.DietMacroTotals
 import com.example.gymlog.domain.model.AerobicStats
+import com.example.gymlog.domain.model.StatsCategorySetting
+import com.example.gymlog.domain.model.StatsTrainingMode
 import com.example.gymlog.domain.model.WeightCurvePoint
 import com.example.gymlog.domain.model.WeightRecord
 import com.example.gymlog.domain.usecase.GetDietMacroSummaryUseCase
@@ -42,14 +44,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-
-enum class StatsTrainingMode {
-    STRENGTH,
-    BODYWEIGHT,
-    DIET,
-    WEIGHT,
-    AEROBIC,
-}
 
 enum class AerobicTrendMetric {
     DURATION,
@@ -119,9 +113,11 @@ data class StatsUiState(
     val focusSearchResults: List<ExerciseEntity> = emptyList(),
     val diet: StatsDietUiState = StatsDietUiState(),
     val dietCategoryMetric: DietCategoryMetric = DietCategoryMetric.PROTEIN,
+    val selectedDietNutrient: DietNutrient? = null,
     val weight: StatsWeightUiState = StatsWeightUiState(),
     val aerobic: AerobicStats = AerobicStats(),
     val aerobicTrendMetric: AerobicTrendMetric = AerobicTrendMetric.DURATION,
+    val visibleCategories: List<StatsTrainingMode> = StatsTrainingMode.entries,
     val selectedMuscleRegion: StatsMuscleRegion? = null,
     val selectedMuscle: MuscleSelectionUi? = null,
 )
@@ -154,6 +150,8 @@ private data class StatsPresentation(
     val diet: StatsDietUiState = StatsDietUiState(),
     val weight: StatsWeightUiState = StatsWeightUiState(),
     val aerobic: AerobicStats = AerobicStats(),
+    val categorySettings: List<StatsCategorySetting> = emptyList(),
+    val selectedDietNutrient: DietNutrient? = null,
     val selectedMuscleRegion: StatsMuscleRegion? = null,
 )
 
@@ -170,6 +168,7 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
     private val observeLatestWeight = ObserveLatestWeightUseCase(weightRepository)
     private val aerobicRepository = GymLogRepositories.aerobic(application)
     private val observeAerobicStats = ObserveAerobicStatsUseCase(aerobicRepository)
+    private val statsCategoryRepository = GymLogRepositories.statsCategories(application)
 
     private val today = LocalDate.now()
     private val anchorDateFlow = MutableStateFlow(today)
@@ -181,12 +180,14 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
     private val performanceMetricFlow = MutableStateFlow(StatsPerformanceMetric.ONE_RM)
     private val focusSearchQueryFlow = MutableStateFlow("")
     private val dietCategoryMetricFlow = MutableStateFlow(DietCategoryMetric.PROTEIN)
+    private val selectedDietNutrientFlow = MutableStateFlow<DietNutrient?>(null)
     private val aerobicTrendMetricFlow = MutableStateFlow(AerobicTrendMetric.DURATION)
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { exerciseRepository.seedIfNeeded() }
             runCatching { initializeDefaultFocusExercises() }
+            runCatching { statsCategoryRepository.ensureDefaults() }
         }
     }
 
@@ -301,8 +302,15 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
     private val basePresentationFlow = combine(
         optionsFlow,
         statsFocusRepository.observeFocusExerciseIds(),
-    ) { options, focusIds ->
-        StatsPresentation(options, focusIds)
+        statsCategoryRepository.observeAll(),
+        selectedDietNutrientFlow,
+    ) { options, focusIds, categorySettings, selectedDietNutrient ->
+        StatsPresentation(
+            options = options,
+            focusIds = focusIds,
+            categorySettings = categorySettings,
+            selectedDietNutrient = selectedDietNutrient,
+        )
     }
 
     private val presentationFlow = combine(
@@ -337,6 +345,13 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
             StatsCalculator.calculate(inputs.records, inputs.exercises, previousRange, inputs.sessions),
             inputs.exercises,
         )
+        val visibleCategories = presentation.categorySettings
+            .filter { it.isVisible }
+            .sortedWith(compareBy<StatsCategorySetting> { it.sortOrder }.thenBy { it.mode.ordinal })
+            .map { it.mode }
+        val effectiveMode = presentation.options.trainingMode.takeIf { it in visibleCategories }
+            ?: visibleCategories.firstOrNull()
+            ?: presentation.options.trainingMode
         StatsUiState(
             period = period,
             range = range,
@@ -347,7 +362,7 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
             previous = previous,
             libraryExercises = inputs.exercises,
             insightTitle = StatsInsightBuilder.build(current, previous),
-            trainingMode = presentation.options.trainingMode,
+            trainingMode = effectiveMode,
             muscleFocus = presentation.options.muscleFocus,
             performanceMetric = presentation.options.performanceMetric,
             focusExercises = buildFocusExercises(
@@ -364,9 +379,11 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
             ),
             diet = presentation.diet,
             dietCategoryMetric = presentation.options.dietCategoryMetric,
+            selectedDietNutrient = presentation.selectedDietNutrient,
             weight = presentation.weight,
             aerobic = presentation.aerobic,
             aerobicTrendMetric = presentation.options.aerobicTrendMetric,
+            visibleCategories = visibleCategories,
             selectedMuscleRegion = presentation.selectedMuscleRegion,
             selectedMuscle = buildMuscleSelectionUi(
                 region = presentation.selectedMuscleRegion,
@@ -401,6 +418,9 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setTrainingMode(mode: StatsTrainingMode) {
         trainingModeFlow.value = mode
+        if (mode != StatsTrainingMode.DIET) {
+            selectedDietNutrientFlow.value = null
+        }
     }
 
     fun setMuscleFocus(focus: StatsMuscleFocus) {
@@ -420,8 +440,26 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         dietCategoryMetricFlow.value = metric
     }
 
+    /** 点击总曲线分类名/曲线：同一指标再次点击或空白点击由 UI 传入 null 恢复普通显示。 */
+    fun toggleSelectedDietNutrient(nutrient: DietNutrient?) {
+        val current = selectedDietNutrientFlow.value
+        selectedDietNutrientFlow.value = if (nutrient != null && nutrient == current) null else nutrient
+    }
+
     fun setAerobicTrendMetric(metric: AerobicTrendMetric) {
         aerobicTrendMetricFlow.value = metric
+    }
+
+    fun reorderVisibleStatsCategories(orderedVisible: List<StatsTrainingMode>) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { statsCategoryRepository.reorderVisible(orderedVisible) }
+        }
+    }
+
+    fun hideStatsCategory(mode: StatsTrainingMode) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { statsCategoryRepository.setVisible(mode, false) }
+        }
     }
 
     fun updateFocusSearchQuery(query: String) {

@@ -14,6 +14,8 @@ import com.example.gymlog.domain.repository.ThemeRepository
 import com.example.gymlog.domain.repository.StatsFocusRepository
 import com.example.gymlog.domain.repository.WeightRepository
 import com.example.gymlog.domain.repository.AerobicRepository
+import com.example.gymlog.domain.repository.AerobicTypeRepository
+import com.example.gymlog.domain.repository.StatsCategoryRepository
 
 /**
  * 应用内 Repository 组合入口。ViewModel 通过这里获取仓库，不直接接触 Room/DAO。
@@ -30,6 +32,12 @@ object GymLogRepositories {
 
     fun aerobic(context: Context): AerobicRepository =
         RoomAerobicRepository(database(context).aerobicRecordDao())
+
+    fun aerobicTypes(context: Context): AerobicTypeRepository =
+        RoomAerobicTypeRepository(database(context).aerobicTypeDao())
+
+    fun statsCategories(context: Context): StatsCategoryRepository =
+        RoomStatsCategoryRepository(database(context).statsCategorySettingDao())
 
     fun exercise(context: Context): ExerciseRepository =
         ExerciseRepository(

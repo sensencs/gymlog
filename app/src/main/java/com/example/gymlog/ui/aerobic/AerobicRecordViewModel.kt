@@ -5,9 +5,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.gymlog.data.GymLogRepositories
 import com.example.gymlog.domain.model.AerobicRecord
+import com.example.gymlog.domain.model.AerobicType
+import com.example.gymlog.domain.model.DEFAULT_AEROBIC_TYPES
 import com.example.gymlog.domain.usecase.AerobicRecordDraft
 import com.example.gymlog.domain.usecase.AerobicRecordValidationError
 import com.example.gymlog.domain.usecase.AerobicRecordValidator
+import com.example.gymlog.domain.usecase.AerobicTypeValidationError
+import com.example.gymlog.domain.usecase.AerobicTypeValidator
 import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -31,11 +35,23 @@ data class AerobicRecordUiState(
     val isSaving: Boolean = false,
     val errorMessage: String? = null,
     val pendingDelete: AerobicRecord? = null,
+    val customTypes: List<AerobicType> = emptyList(),
+    val typeManagerVisible: Boolean = false,
+    val typeNameInput: String = "",
+    val editingTypeId: Long? = null,
+    val typeErrorMessage: String? = null,
+    val pendingDeleteType: AerobicType? = null,
 ) {
     val recordsForFormDate: List<AerobicRecord>
         get() = records.filter { it.date == formDate }.sortedByDescending { it.id }
 
     val isEditing: Boolean get() = editingId != null
+
+    /** 统一选择列表：内置类型 + 用户自定义类型（保持自定义创建顺序）。 */
+    val typeOptions: List<String>
+        get() = (DEFAULT_AEROBIC_TYPES + customTypes.map { it.name }).distinct()
+
+    val isEditingType: Boolean get() = editingTypeId != null
 }
 
 const val DEFAULT_AEROBIC_TYPE = "跑步"
@@ -46,13 +62,17 @@ const val DEFAULT_AEROBIC_TYPE = "跑步"
  */
 class AerobicRecordViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = GymLogRepositories.aerobic(application)
+    private val typeRepository = GymLogRepositories.aerobicTypes(application)
     private val _state = MutableStateFlow(AerobicRecordUiState())
+    private var latestCustomTypes: List<AerobicType> = emptyList()
 
     val uiState: StateFlow<AerobicRecordUiState> = combine(
         repository.observeAll(),
+        typeRepository.observeAll(),
         _state,
-    ) { records, state ->
-        state.copy(records = records)
+    ) { records, customTypes, state ->
+        latestCustomTypes = customTypes
+        state.copy(records = records, customTypes = customTypes)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -74,6 +94,11 @@ class AerobicRecordViewModel(application: Application) : AndroidViewModel(applic
                 isSaving = false,
                 errorMessage = null,
                 pendingDelete = null,
+                typeManagerVisible = false,
+                typeNameInput = "",
+                editingTypeId = null,
+                typeErrorMessage = null,
+                pendingDeleteType = null,
             )
         }
     }
@@ -85,6 +110,11 @@ class AerobicRecordViewModel(application: Application) : AndroidViewModel(applic
                 pendingDelete = null,
                 errorMessage = null,
                 isSaving = false,
+                typeManagerVisible = false,
+                typeNameInput = "",
+                editingTypeId = null,
+                typeErrorMessage = null,
+                pendingDeleteType = null,
             )
         }
     }
@@ -249,6 +279,164 @@ class AerobicRecordViewModel(application: Application) : AndroidViewModel(applic
                 }
             }
         }
+    }
+
+    fun openTypeManager() {
+        _state.update {
+            it.copy(
+                typeManagerVisible = true,
+                typeNameInput = "",
+                editingTypeId = null,
+                typeErrorMessage = null,
+                pendingDeleteType = null,
+            )
+        }
+    }
+
+    fun dismissTypeManager() {
+        _state.update {
+            it.copy(
+                typeManagerVisible = false,
+                typeNameInput = "",
+                editingTypeId = null,
+                typeErrorMessage = null,
+                pendingDeleteType = null,
+            )
+        }
+    }
+
+    fun updateTypeNameInput(value: String) {
+        _state.update { it.copy(typeNameInput = value, typeErrorMessage = null) }
+    }
+
+    fun startEditType(type: AerobicType) {
+        _state.update {
+            it.copy(
+                editingTypeId = type.id,
+                typeNameInput = type.name,
+                typeErrorMessage = null,
+                pendingDeleteType = null,
+            )
+        }
+    }
+
+    fun cancelEditType() {
+        _state.update {
+            it.copy(
+                editingTypeId = null,
+                typeNameInput = "",
+                typeErrorMessage = null,
+            )
+        }
+    }
+
+    fun saveType() {
+        val state = _state.value
+        if (state.isSaving) return
+        val name = state.typeNameInput.trim()
+        val customTypes = latestCustomTypes
+        val editing = customTypes.firstOrNull { it.id == state.editingTypeId }
+        val otherNames = DEFAULT_AEROBIC_TYPES + customTypes
+            .filter { it.id != state.editingTypeId }
+            .map { it.name }
+        val error = AerobicTypeValidator.validate(name, otherNames)
+        if (error != null) {
+            _state.update { it.copy(typeErrorMessage = typeValidationMessage(error)) }
+            return
+        }
+        _state.update { it.copy(isSaving = true, typeErrorMessage = null) }
+        viewModelScope.launch {
+            runCatching {
+                if (editing == null) {
+                    typeRepository.insert(
+                        AerobicType(name = name, createdAt = System.currentTimeMillis()),
+                    )
+                } else {
+                    typeRepository.update(editing.copy(name = name))
+                }
+            }.onSuccess {
+                _state.update { current ->
+                    current.copy(
+                        isSaving = false,
+                        editingTypeId = null,
+                        typeNameInput = "",
+                        typeErrorMessage = null,
+                        typeInput = if (editing != null && current.typeInput == editing.name) {
+                            name
+                        } else {
+                            current.typeInput
+                        },
+                    )
+                }
+            }.onFailure { failure ->
+                _state.update {
+                    it.copy(
+                        isSaving = false,
+                        typeErrorMessage = failure.message ?: "保存有氧类型失败",
+                    )
+                }
+            }
+        }
+    }
+
+    fun requestDeleteType(type: AerobicType) {
+        _state.update {
+            it.copy(
+                pendingDeleteType = type,
+                typeErrorMessage = null,
+                pendingDelete = null,
+            )
+        }
+    }
+
+    fun cancelDeleteType() {
+        _state.update { it.copy(pendingDeleteType = null) }
+    }
+
+    fun confirmDeleteType() {
+        val pending = _state.value.pendingDeleteType ?: return
+        if (_state.value.isSaving) return
+        _state.update {
+            it.copy(
+                pendingDeleteType = null,
+                isSaving = true,
+                typeErrorMessage = null,
+            )
+        }
+        viewModelScope.launch {
+            runCatching {
+                typeRepository.delete(pending.id)
+            }.onSuccess {
+                _state.update { current ->
+                    var next = current.copy(isSaving = false)
+                    if (next.editingTypeId == pending.id) {
+                        next = next.copy(
+                            editingTypeId = null,
+                            typeNameInput = "",
+                            typeErrorMessage = null,
+                        )
+                    }
+                    if (next.typeInput == pending.name) {
+                        next = next.copy(typeInput = DEFAULT_AEROBIC_TYPE)
+                    }
+                    next
+                }
+            }.onFailure { failure ->
+                _state.update {
+                    it.copy(
+                        isSaving = false,
+                        typeErrorMessage = failure.message ?: "删除有氧类型失败",
+                    )
+                }
+            }
+        }
+    }
+
+    private fun typeValidationMessage(error: AerobicTypeValidationError): String = when (error) {
+        AerobicTypeValidationError.NAME_REQUIRED -> "请输入自定义有氧名称"
+        AerobicTypeValidationError.NAME_TOO_LONG ->
+            "名称最多 ${AerobicTypeValidator.MAX_NAME_LENGTH} 个字"
+        AerobicTypeValidationError.NAME_DUPLICATE -> "该有氧类型已存在"
     }
 
     private fun validationMessage(error: AerobicRecordValidationError): String = when (error) {

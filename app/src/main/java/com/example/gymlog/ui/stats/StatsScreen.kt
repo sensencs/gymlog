@@ -77,6 +77,7 @@ import com.example.gymlog.data.StatsMuscleClassifier
 import com.example.gymlog.data.StatsMuscleRegion
 import com.example.gymlog.data.StatsPeriod
 import com.example.gymlog.domain.model.DietDailyTotal
+import com.example.gymlog.domain.model.StatsTrainingMode
 import com.example.gymlog.data.local.ExerciseEntity
 import com.example.gymlog.data.local.shownName
 import com.example.gymlog.ui.calendar.formatAmount
@@ -125,16 +126,12 @@ fun StatsScreen(
         }
 
         item(key = "stats-training-mode") {
-            StatsTextTabToggle(
-                options = listOf(
-                    StatsTrainingMode.STRENGTH to stringResource(R.string.stats_mode_strength),
-                    StatsTrainingMode.BODYWEIGHT to stringResource(R.string.stats_mode_bodyweight),
-                    StatsTrainingMode.DIET to stringResource(R.string.stats_mode_diet),
-                    StatsTrainingMode.WEIGHT to stringResource(R.string.stats_mode_weight),
-                    StatsTrainingMode.AEROBIC to stringResource(R.string.stats_mode_aerobic),
-                ),
+            StatsCategoryTabs(
+                categories = uiState.visibleCategories,
                 selected = uiState.trainingMode,
                 onSelect = viewModel::setTrainingMode,
+                onReorder = viewModel::reorderVisibleStatsCategories,
+                onHide = viewModel::hideStatsCategory,
             )
         }
 
@@ -150,13 +147,23 @@ fun StatsScreen(
             )
         }
 
-        if (uiState.trainingMode == StatsTrainingMode.BODYWEIGHT) {
+        if (uiState.visibleCategories.isEmpty()) {
+            item(key = "stats-categories-empty") {
+                EmptyHint(stringResource(R.string.stats_all_categories_hidden))
+            }
+        } else if (uiState.trainingMode == StatsTrainingMode.BODYWEIGHT) {
             item(key = "stats-bodyweight-empty") {
                 BodyweightEmptyCard()
             }
         } else if (uiState.trainingMode == StatsTrainingMode.DIET) {
             item(key = "stats-diet-overview") {
                 DietOverviewCard(uiState)
+            }
+            item(key = "stats-diet-total-curve") {
+                DietTotalCurveCard(
+                    uiState = uiState,
+                    onNutrientSelected = viewModel::toggleSelectedDietNutrient,
+                )
             }
             item(key = "stats-diet-category") {
                 DietCategoryTrendCard(
@@ -419,48 +426,6 @@ private fun PeriodChip(
             color = contentColor,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
         )
-    }
-}
-
-@Composable
-private fun <T> StatsTextTabToggle(
-    options: List<Pair<T, String>>,
-    selected: T,
-    onSelect: (T) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(modifier = modifier.fillMaxWidth()) {
-        options.forEach { (value, label) ->
-            val active = value == selected
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable { onSelect(value) }
-                    .padding(vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (active) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                )
-                Spacer(Modifier.height(6.dp))
-                Box(
-                    modifier = Modifier
-                        .width(30.dp)
-                        .height(3.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(
-                            if (active) MaterialTheme.colorScheme.primary else Color.Transparent,
-                        ),
-                )
-            }
-        }
     }
 }
 
