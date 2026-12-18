@@ -623,4 +623,15 @@
     <string name="stats_focus_search_empty">没有匹配的动作</string>
     <string name="stats_focus_remove">移除关注 %1$s</string>
     <string name="stats_focus_no_data">当前周期暂无记录</string>
+    <string name="replace_action_confirm_title">确认替换动作</string>
+    <string name="replace_action_confirm_from_to">%1$s → %2$s</string>
+    <string name="replace_action_confirm_actual">当前条目共 %1$d 个实际训练组将迁移到新动作；重量、次数、组类型、完成状态与备注保留，旧动作移除。</string>
+    <string name="replace_action_confirm_plan_count">将同步更新 %1$d 条计划（当前及未来对应日期），保留原组数、重量、备注等计划信息。</string>
+    <string name="replace_action_confirm_plan_dates">涉及计划日期：%1$s</string>
+    <string name="replace_action_confirm_alias">保存替换映射：后续导入「%1$s」时优先匹配「%2$s」。</string>
+    <string name="replace_action_confirm_no_targets">未匹配到可同步的计划条目，将仅替换当前条目。</string>
+    <string name="replace_action_confirm_button">确认替换</string>
+    <string name="replace_action_failed_title">替换动作失败</string>
+    <string name="action_sort_title">%1$s · 排序</string>
+    <string name="action_sort_hint">长按动作卡片可调整当天顺序；选择上移/下移，结果会自动保存，容量与统计不受影响。</string>
 </resources>

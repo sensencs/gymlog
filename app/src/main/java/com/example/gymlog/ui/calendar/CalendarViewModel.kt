@@ -17,6 +17,7 @@ import com.example.gymlog.data.local.TrainingPlanEntity
 import com.example.gymlog.data.local.WorkoutSetEntity
 import com.example.gymlog.data.local.shownName
 import com.example.gymlog.data.plan.PlanTextParsing
+import com.example.gymlog.data.plan.reorderedPlanEntryIds
 import com.example.gymlog.timer.RestTimerStarter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -100,6 +101,17 @@ data class CalendarDayAction(
     val isCompleted: Boolean get() = actualSets > 0 && actualDone == actualSets
 }
 
+data class ExerciseReplacementPreview(
+    val sourceEntry: PlanEntryEntity?,
+    val oldExerciseId: Long?,
+    val oldExerciseName: String,
+    val oldSetCount: Int,
+    val targetExercise: ExerciseEntity,
+    val planEntriesToUpdate: List<PlanEntryEntity>,
+    val currentDateEpochDay: Long,
+    val aliasSourceName: String?,
+)
+
 data class CalendarUiState(
     val visibleMonth: YearMonth = YearMonth.now(),
     val selectedDate: LocalDate? = LocalDate.now(),
@@ -131,6 +143,13 @@ data class CalendarUiState(
     val selectedHasRecords: Boolean = false,
     val viewMode: CalendarViewMode = CalendarViewMode.TRAINING,
     val dayDietCalories: Map<LocalDate, Int> = emptyMap(),
+    val replacementPreview: ExerciseReplacementPreview? = null,
+    val replacementError: String? = null,
+)
+
+private data class ReplacementUi(
+    val preview: ExerciseReplacementPreview?,
+    val error: String?,
 )
 
 enum class CalendarViewMode {
@@ -188,6 +207,8 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     private val selectedDate = MutableStateFlow<LocalDate?>(LocalDate.now())
     private val seedState = MutableStateFlow<SeedState>(SeedState.Loading)
     private val viewModeFlow = MutableStateFlow(CalendarViewMode.TRAINING)
+    private val replacementPreviewFlow = MutableStateFlow<ExerciseReplacementPreview?>(null)
+    private val replacementErrorFlow = MutableStateFlow<String?>(null)
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -241,12 +262,18 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         CalendarDietContent(content = content, viewMode = mode, dietRecords = dietRecords)
     }
 
+    private val replacementUiFlow = combine(
+        replacementPreviewFlow,
+        replacementErrorFlow,
+    ) { preview, error -> ReplacementUi(preview = preview, error = error) }
+
     val uiState: StateFlow<CalendarUiState> = combine(
         displayFlow,
         visibleMonth,
         selectedDate,
         seedState,
-    ) { display, month, date, seed ->
+        replacementUiFlow,
+    ) { display, month, date, seed, replacement ->
         val content = display.content
         val records = content.records
         val settingByKey = content.settings.associateBy { it.date to it.exerciseId }
@@ -351,6 +378,8 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         val usedActualIds = mutableSetOf<Long>()
         val selectedDayActions = buildList {
             for (entry in selectedPlanEntries) {
+                val samePlanEntries = selectedPlanEntries.filter { it.planId == entry.planId }
+                val planIndex = samePlanEntries.indexOfFirst { it.id == entry.id }
                 val actual = entry.exerciseId?.let { actualByExerciseId[it] }
                     ?: actualByName[PlanTextParsing.normalizeName(entry.exerciseName)]
                 if (actual != null) usedActualIds += actual.exerciseId
@@ -372,15 +401,14 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                             .filter { it.setType == SetType.DEFAULT }
                             .sumOf { it.weightKg * it.reps },
                         targetSets = (entry.targetSets ?: sets.size).coerceAtLeast(1),
-                        canMoveUp = groupIndex != null && groupIndex > 0,
-                        canMoveDown = groupIndex != null && groupIndex < selectedGroups.lastIndex,
+                        canMoveUp = planIndex > 0,
+                        canMoveDown = planIndex >= 0 && planIndex < samePlanEntries.lastIndex,
                     ),
                 )
             }
-            for (group in selectedGroups) {
-                if (group.exerciseId in usedActualIds) continue
+            val unplannedGroups = selectedGroups.filter { it.exerciseId !in usedActualIds }
+            for ((unplannedIndex, group) in unplannedGroups.withIndex()) {
                 val sets = group.sets
-                val groupIndex = groupIndexById[group.exerciseId]
                 add(
                     CalendarDayAction(
                         key = "actual-${group.exerciseId}",
@@ -392,8 +420,8 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                             .filter { it.setType == SetType.DEFAULT }
                             .sumOf { it.weightKg * it.reps },
                         targetSets = sets.size.coerceAtLeast(1),
-                        canMoveUp = groupIndex != null && groupIndex > 0,
-                        canMoveDown = groupIndex != null && groupIndex < selectedGroups.lastIndex,
+                        canMoveUp = unplannedIndex > 0,
+                        canMoveDown = unplannedIndex < unplannedGroups.lastIndex,
                     ),
                 )
             }
@@ -433,6 +461,8 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
             selectedHasRecords = selectedAllSets.isNotEmpty(),
             viewMode = display.viewMode,
             dayDietCalories = dayDietCalories,
+            replacementPreview = replacement.preview,
+            replacementError = replacement.error,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -591,6 +621,129 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                 newExerciseId = replacement.id,
                 newExerciseName = replacement.name,
             )
+        }
+    }
+
+    /** 长按排序对话框的上移/下移：计划条目调计划顺序，未入计划的训练动作调实际卡片顺序。 */
+    fun moveDayAction(action: CalendarDayAction, direction: Int) {
+        val date = selectedDate.value ?: return
+        val state = uiState.value
+        val planEntry = action.planEntry
+        if (planEntry != null) {
+            val orderedIds = reorderedPlanEntryIds(
+                entries = state.selectedPlanEntries,
+                planId = planEntry.planId,
+                entryId = planEntry.id,
+                direction = direction,
+            ) ?: return
+            viewModelScope.launch(Dispatchers.IO) {
+                trainingPlanRepository.reorderPlanEntries(
+                    dateEpochDay = date.toEpochDay(),
+                    planId = planEntry.planId,
+                    orderedEntryIds = orderedIds,
+                )
+            }
+            return
+        }
+        val group = action.actualGroup ?: return
+        val plannedActualIds = state.selectedDayActions
+            .filter { it.planEntry != null && it.actualGroup != null }
+            .mapNotNull { it.actualGroup?.exerciseId }
+            .toSet()
+        val unplannedGroups = state.selectedGroups.filter { it.exerciseId !in plannedActualIds }
+        val index = unplannedGroups.indexOfFirst { it.exerciseId == group.exerciseId }
+        val target = index + direction
+        if (index < 0 || target !in unplannedGroups.indices) return
+        val reorderedUnplanned = unplannedGroups.toMutableList().apply {
+            val moved = removeAt(index)
+            add(target, moved)
+        }
+        val iterator = reorderedUnplanned.iterator()
+        val newOrder = state.selectedGroups.map { current ->
+            if (current.exerciseId in plannedActualIds) current.exerciseId else iterator.next().exerciseId
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            workoutRepository.reorderExerciseGroups(date.toEpochDay(), newOrder)
+        }
+    }
+
+    /**
+     * 选择新动作后先生成替换预览，等待用户确认；不立即修改实际记录或计划。
+     */
+    fun requestReplaceAction(
+        planEntry: PlanEntryEntity?,
+        group: ExerciseGroup?,
+        targetExercise: ExerciseEntity,
+    ) {
+        val date = selectedDate.value ?: return
+        if (planEntry == null && group == null) return
+        val state = uiState.value
+        val oldExerciseName = when {
+            group != null -> state.exercises.firstOrNull { it.id == group.exerciseId }?.shownName
+                ?: group.exerciseName
+            planEntry != null -> planEntry.exerciseName
+            else -> ""
+        }
+        val oldExerciseId = group?.exerciseId ?: planEntry?.exerciseId
+        val aliasSourceName = planEntry?.exerciseName ?: group?.exerciseName
+        replacementErrorFlow.value = null
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val targets = trainingPlanRepository.findPlanReplacementTargets(
+                    sourceEntry = planEntry,
+                    oldExerciseId = oldExerciseId,
+                )
+                ExerciseReplacementPreview(
+                    sourceEntry = planEntry,
+                    oldExerciseId = oldExerciseId,
+                    oldExerciseName = oldExerciseName,
+                    oldSetCount = group?.sets?.size ?: 0,
+                    targetExercise = targetExercise,
+                    planEntriesToUpdate = targets,
+                    currentDateEpochDay = date.toEpochDay(),
+                    aliasSourceName = aliasSourceName,
+                )
+            }.onSuccess { preview ->
+                replacementPreviewFlow.value = preview
+            }.onFailure { failure ->
+                replacementErrorFlow.value = failure.message ?: "读取替换预览失败"
+            }
+        }
+    }
+
+    fun dismissReplacementPreview() {
+        replacementPreviewFlow.value = null
+        replacementErrorFlow.value = null
+    }
+
+    fun clearReplacementError() {
+        replacementErrorFlow.value = null
+    }
+
+    fun confirmReplacement() {
+        val preview = replacementPreviewFlow.value ?: return
+        replacementPreviewFlow.value = null
+        replacementErrorFlow.value = null
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                if (preview.oldSetCount > 0 && preview.oldExerciseId != null) {
+                    workoutRepository.replaceExercise(
+                        dateEpochDay = preview.currentDateEpochDay,
+                        oldExerciseId = preview.oldExerciseId,
+                        newExerciseId = preview.targetExercise.id,
+                        newExerciseName = preview.targetExercise.name,
+                    )
+                }
+                if (preview.planEntriesToUpdate.isNotEmpty() || !preview.aliasSourceName.isNullOrBlank()) {
+                    trainingPlanRepository.applyPlanReplacement(
+                        entriesToUpdate = preview.planEntriesToUpdate,
+                        targetExercise = preview.targetExercise,
+                        aliasSourceName = preview.aliasSourceName,
+                    )
+                }
+            }.onFailure { failure ->
+                replacementErrorFlow.value = failure.message ?: "替换动作失败"
+            }
         }
     }
 

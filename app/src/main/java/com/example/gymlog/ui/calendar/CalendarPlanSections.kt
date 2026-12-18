@@ -1,6 +1,8 @@
 package com.example.gymlog.ui.calendar
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -263,18 +265,21 @@ fun DayPlanHeader(
 
 /** 只有计划、尚未生成实际组的动作卡片。 */
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 fun PlannedActionCard(
     action: CalendarDayAction,
     onFill: () -> Unit,
     onPreviewMedia: (ExerciseEntity) -> Unit,
     onReplaceAction: () -> Unit,
+    onLongPress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (action.planEntry == null) return
     ElevatedCard(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .combinedClickable(onClick = {}, onLongClick = onLongPress),
     ) {
         PlanEntryRow(
             action = action,

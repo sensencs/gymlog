@@ -2,6 +2,8 @@ package com.example.gymlog.ui.calendar
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -125,6 +127,7 @@ fun CalendarScreen(
     var previewMediaExercise by remember { mutableStateOf<ExerciseEntity?>(null) }
     var previewMediaReplaceGroup by remember { mutableStateOf<ExerciseGroup?>(null) }
     var expandedExerciseIds by remember(uiState.selectedDate) { mutableStateOf(setOf<Long>()) }
+    var sortingActionKey by remember(uiState.selectedDate) { mutableStateOf<String?>(null) }
     val today = LocalDate.now()
 
     LaunchedEffect(openPickerOnStart) {
@@ -283,6 +286,7 @@ fun CalendarScreen(
                                         previewMediaExercise = exercise
                                     },
                                     onReplaceAction = { replacingPlanEntry = entry },
+                                    onLongPress = { sortingActionKey = action.key },
                                 )
                             }
                         } else {
@@ -316,8 +320,9 @@ fun CalendarScreen(
                                     onShowDetail = { detailGroup = actualGroup },
                                     onSetRest = { restSettingGroup = actualGroup },
                                     onSetRecordType = { recordTypeGroup = actualGroup },
-                                    onMoveUp = { viewModel.moveExercise(actualGroup, -1) },
-                                    onMoveDown = { viewModel.moveExercise(actualGroup, 1) },
+                                    onMoveUp = { viewModel.moveDayAction(action, -1) },
+                                    onMoveDown = { viewModel.moveDayAction(action, 1) },
+                                    onLongPress = { sortingActionKey = action.key },
                                     onReplace = {
                                         replacingGroup = actualGroup
                                         pickerForCardio = false
@@ -410,7 +415,14 @@ fun CalendarScreen(
                 val targetGroup = replacingGroup
                 replacingGroup = null
                 if (targetGroup != null) {
-                    viewModel.replaceExercise(targetGroup, exercise)
+                    val planEntry = uiState.selectedDayActions
+                        .firstOrNull { it.actualGroup?.exerciseId == targetGroup.exerciseId }
+                        ?.planEntry
+                    viewModel.requestReplaceAction(
+                        planEntry = planEntry,
+                        group = targetGroup,
+                        targetExercise = exercise,
+                    )
                     if (targetGroup.exerciseId in expandedExerciseIds) {
                         expandedExerciseIds = expandedExerciseIds - targetGroup.exerciseId + exercise.id
                     }
@@ -638,10 +650,47 @@ fun CalendarScreen(
             errorMessage = uiState.libraryError,
             onDismiss = { replacingPlanEntry = null },
             onSelect = { exercise ->
-                viewModel.updatePlanExerciseMapping(target, exercise)
+                val actualGroup = uiState.selectedDayActions
+                    .firstOrNull { it.planEntry?.id == target.id }
+                    ?.actualGroup
+                viewModel.requestReplaceAction(
+                    planEntry = target,
+                    group = actualGroup,
+                    targetExercise = exercise,
+                )
                 replacingPlanEntry = null
             },
             onManageLibrary = onOpenExerciseLibrary,
+        )
+    }
+
+    val sortingAction = uiState.selectedDayActions.firstOrNull { it.key == sortingActionKey }
+    if (sortingAction != null) {
+        ActionSortDialog(
+            action = sortingAction,
+            onMoveUp = { viewModel.moveDayAction(sortingAction, -1) },
+            onMoveDown = { viewModel.moveDayAction(sortingAction, 1) },
+            onDismiss = { sortingActionKey = null },
+        )
+    }
+
+    uiState.replacementPreview?.let { preview ->
+        ExerciseReplacementConfirmDialog(
+            preview = preview,
+            onConfirm = viewModel::confirmReplacement,
+            onDismiss = viewModel::dismissReplacementPreview,
+        )
+    }
+    uiState.replacementError?.takeIf { uiState.replacementPreview == null }?.let { message ->
+        AlertDialog(
+            onDismissRequest = viewModel::clearReplacementError,
+            title = { Text(stringResource(R.string.replace_action_failed_title)) },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = viewModel::clearReplacementError) {
+                    Text(stringResource(R.string.close))
+                }
+            },
         )
     }
 }
@@ -1138,6 +1187,7 @@ private fun EmptyDayMessage() {
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 private fun ExerciseCard(
     group: ExerciseGroup,
     libraryExercise: ExerciseEntity?,
@@ -1154,6 +1204,7 @@ private fun ExerciseCard(
     onSetRecordType: () -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
+    onLongPress: () -> Unit,
     onReplace: () -> Unit,
     onClearGroup: () -> Unit,
     onSetTypeChange: (WorkoutSetEntity, SetType) -> Unit,
@@ -1180,7 +1231,10 @@ private fun ExerciseCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onToggleExpanded)
+                    .combinedClickable(
+                        onClick = onToggleExpanded,
+                        onLongClick = onLongPress,
+                    )
                     .padding(start = 16.dp, top = 12.dp, end = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

@@ -11,10 +11,12 @@ import com.example.gymlog.data.local.RestDayEntity
 import com.example.gymlog.data.local.SetType
 import com.example.gymlog.data.local.TrainingPlanEntity
 import com.example.gymlog.data.local.WorkoutSetEntity
+import com.example.gymlog.data.local.shownName
 import com.example.gymlog.data.plan.PlanImportMode
 import com.example.gymlog.data.plan.PlanTextParsing
 import com.example.gymlog.data.plan.ScheduledPlan
 import com.example.gymlog.data.plan.ExerciseNameMatcher
+import com.example.gymlog.data.plan.findPlanEntriesToReplace
 import com.example.gymlog.data.plan.AiPlanApplyMode
 import com.example.gymlog.data.plan.AiPlanApplyResult
 import com.example.gymlog.data.plan.AiPlanDraft
@@ -194,6 +196,80 @@ class TrainingPlanRepository(private val database: GymLogDatabase) {
                 }
             }
         }
+
+    /**
+     * 替换动作的同步预览：找出当前日期及未来同一计划中需要改名的条目。
+     * 只读取 plan_entries，不触碰 workout_sets。
+     */
+    suspend fun findPlanReplacementTargets(
+        sourceEntry: PlanEntryEntity?,
+        oldExerciseId: Long?,
+    ): List<PlanEntryEntity> = withContext(Dispatchers.IO) {
+        findPlanEntriesToReplace(
+            entries = planDao.getAllEntries(),
+            sourceEntry = sourceEntry,
+            oldExerciseId = oldExerciseId,
+        )
+    }
+
+    /**
+     * 应用计划动作替换：仅更新传入的 plan_entries，保留组数/次数/重量/备注等全部字段，
+     * 并保存旧动作名 -> 新动作 id 的映射供后续导入优先匹配。
+     * 不修改任何 workout_sets 实际训练记录（实际组的迁移由 WorkoutRepository 负责）。
+     */
+    suspend fun applyPlanReplacement(
+        entriesToUpdate: List<PlanEntryEntity>,
+        targetExercise: ExerciseEntity,
+        aliasSourceName: String?,
+    ): Int = withContext(Dispatchers.IO) {
+        database.withTransaction {
+            var updated = 0
+            for (entry in entriesToUpdate) {
+                val replaced = entry.copy(
+                    exerciseName = targetExercise.shownName,
+                    exerciseId = targetExercise.id,
+                )
+                if (replaced != entry) {
+                    planDao.updateEntry(replaced)
+                    updated++
+                }
+            }
+            val rawAlias = aliasSourceName?.trim().orEmpty()
+            if (rawAlias.isNotEmpty()) {
+                val key = ExerciseNameMatcher.aliasKey(rawAlias)
+                if (key.isNotEmpty()) {
+                    planDao.upsertAlias(
+                        ExerciseAliasMappingEntity(
+                            aliasKey = key,
+                            aliasName = rawAlias,
+                            exerciseId = targetExercise.id,
+                            updatedAt = System.currentTimeMillis(),
+                        ),
+                    )
+                }
+            }
+            updated
+        }
+    }
+
+    /** 保存某天某一计划内的动作顺序（同计划内 itemOrder 重排为 0..n-1）。 */
+    suspend fun reorderPlanEntries(
+        dateEpochDay: Long,
+        planId: Long,
+        orderedEntryIds: List<Long>,
+    ) = withContext(Dispatchers.IO) {
+        database.withTransaction {
+            val byId = planDao.getEntriesForDate(dateEpochDay)
+                .filter { it.planId == planId }
+                .associateBy { it.id }
+            orderedEntryIds.forEachIndexed { index, entryId ->
+                val entry = byId[entryId] ?: return@forEachIndexed
+                if (entry.itemOrder != index) {
+                    planDao.updateEntry(entry.copy(itemOrder = index))
+                }
+            }
+        }
+    }
 
     /** 为旧版本已导入、但尚无动作库关联的计划条目补做自动匹配。 */
     suspend fun matchUnmatchedPlanEntries(): Int = withContext(Dispatchers.IO) {
