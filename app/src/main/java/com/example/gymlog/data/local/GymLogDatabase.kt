@@ -33,8 +33,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WaterRecordEntity::class,
         UnlockedAchievementEntity::class,
         MonthlyChallengeEntity::class,
+        AchievementEventEntity::class,
     ],
-    version = 23,
+    version = 24,
     exportSchema = false,
 )
 abstract class GymLogDatabase : RoomDatabase() {
@@ -79,6 +80,8 @@ abstract class GymLogDatabase : RoomDatabase() {
     abstract fun unlockedAchievementDao(): UnlockedAchievementDao
 
     abstract fun monthlyChallengeDao(): MonthlyChallengeDao
+
+    abstract fun achievementEventDao(): AchievementEventDao
 
     companion object {
         @Volatile
@@ -419,6 +422,7 @@ abstract class GymLogDatabase : RoomDatabase() {
                         MIGRATION_20_21,
                         MIGRATION_21_22,
                         MIGRATION_22_23,
+                        MIGRATION_23_24,
                     )
                     .build()
                     .also { instance = it }

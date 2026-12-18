@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.gymlog.data.GymLogRepositories
+import com.example.gymlog.domain.model.AchievementEventType
 import com.example.gymlog.data.plan.AiPlanApplyMode
 import com.example.gymlog.data.plan.AiPlanPreview
 import com.example.gymlog.domain.model.AiAnalysisDateRange
@@ -58,6 +59,7 @@ class AiAnalysisViewModel(application: Application) : AndroidViewModel(applicati
     private val extractAiResponseUseCase = ExtractAiPlanResponseUseCase(trainingPlanRepository)
     private val buildPromptUseCase = BuildAiSendPromptUseCase()
     private val applyUseCase = ApplyAiPlanUseCase(trainingPlanRepository)
+    private val achievementEvents = GymLogRepositories.achievementEvents(application)
     private val _state = MutableStateFlow(AiAnalysisUiState())
     val uiState: StateFlow<AiAnalysisUiState> = _state.asStateFlow()
     private var reportJob: kotlinx.coroutines.Job? = null
@@ -242,6 +244,7 @@ class AiAnalysisViewModel(application: Application) : AndroidViewModel(applicati
             runCatching {
                 applyUseCase(current.startDate, current.endDate, preview.entries, current.mode)
             }.onSuccess { result ->
+                runCatching { achievementEvents.increment(AchievementEventType.AI_PLAN_SYNC) }
                 _state.value = _state.value.copy(
                     isApplying = false,
                     preview = null,

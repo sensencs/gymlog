@@ -19,11 +19,16 @@ import com.example.gymlog.domain.repository.StatsCategoryRepository
 import com.example.gymlog.domain.repository.WaterRepository
 import com.example.gymlog.domain.repository.AchievementRepository
 import com.example.gymlog.domain.repository.MonthlyChallengeRepository
+import com.example.gymlog.domain.repository.AchievementEventRepository
+import com.example.gymlog.domain.usecase.AchievementEventBus
 
 /**
  * 应用内 Repository 组合入口。ViewModel 通过这里获取仓库，不直接接触 Room/DAO。
  */
 object GymLogRepositories {
+    /** 成就提示事件总线：评估 UseCase 发布，后续 UI 订阅；无 Android/DAO 依赖。 */
+    val achievementEventBus: AchievementEventBus = AchievementEventBus()
+
     fun workout(context: Context): WorkoutRepository =
         WorkoutRepository(database(context))
 
@@ -72,6 +77,9 @@ object GymLogRepositories {
 
     fun monthlyChallenges(context: Context): MonthlyChallengeRepository =
         RoomMonthlyChallengeRepository(database(context).monthlyChallengeDao())
+
+    fun achievementEvents(context: Context): AchievementEventRepository =
+        RoomAchievementEventRepository(database(context).achievementEventDao())
 
     fun foodNutrition(context: Context): FoodNutritionRepository =
         LocalFoodNutritionRepository(context.applicationContext)

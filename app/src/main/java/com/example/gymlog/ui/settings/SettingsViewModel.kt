@@ -10,6 +10,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.gymlog.data.CsvExporter
 import com.example.gymlog.data.GymLogRepositories
+import com.example.gymlog.domain.model.AchievementEventType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -20,6 +21,7 @@ import java.time.format.DateTimeFormatter
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
     private val repository = GymLogRepositories.workout(application)
+    private val achievementEvents = GymLogRepositories.achievementEvents(application)
 
     /** 读取全部记录生成 CSV，并直接写入系统剪贴板。 */
     fun copyCsvToClipboard(onResult: (Result<Unit>) -> Unit) {
@@ -28,6 +30,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 val csv = CsvExporter.build(repository.getAllForExport())
                 val clipboard = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 clipboard.setPrimaryClip(ClipData.newPlainText(CLIPBOARD_LABEL, csv))
+            }
+            if (result.isSuccess) {
+                runCatching { achievementEvents.increment(AchievementEventType.CSV_EXPORT) }
             }
             onResult(result)
         }
@@ -47,6 +52,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                     file,
                 )
             }
+            if (result.isSuccess) {
+                runCatching { achievementEvents.increment(AchievementEventType.CSV_EXPORT) }
+            }
             onResult(result)
         }
     }
@@ -62,6 +70,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                         ?: error("无法打开保存位置")
                     output.use { stream -> stream.write(csv.toByteArray(Charsets.UTF_8)) }
                 }
+            }
+            if (result.isSuccess) {
+                runCatching { achievementEvents.increment(AchievementEventType.CSV_EXPORT) }
             }
             onResult(result)
         }

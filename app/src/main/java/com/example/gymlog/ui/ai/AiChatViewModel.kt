@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.gymlog.data.GymLogRepositories
+import com.example.gymlog.domain.model.AchievementEventType
 import com.example.gymlog.data.plan.AiPlanApplyMode
 import com.example.gymlog.data.plan.AiPlanPreview
 import com.example.gymlog.data.plan.AiPlanResponseExtractor
@@ -81,6 +82,7 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
     private val sendChatUseCase = SendAiChatUseCase(GymLogRepositories.aiChat())
     private val extractAiResponseUseCase = ExtractAiPlanResponseUseCase(trainingPlanRepository)
     private val applyUseCase = ApplyAiPlanUseCase(trainingPlanRepository)
+    private val achievementEvents = GymLogRepositories.achievementEvents(application)
     private val _state = MutableStateFlow(AiChatUiState())
     val uiState: StateFlow<AiChatUiState> = _state.asStateFlow()
     private var initialized = false
@@ -329,6 +331,7 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
                     preview.entries,
                     current.previewMode,
                 )
+                runCatching { achievementEvents.increment(AchievementEventType.AI_PLAN_SYNC) }
                 _state.value = _state.value.copy(
                     isApplying = false,
                     previewMessageId = null,

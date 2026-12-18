@@ -3,6 +3,7 @@ package com.example.gymlog.data
 import com.example.gymlog.data.local.MonthlyChallengeDao
 import com.example.gymlog.data.local.MonthlyChallengeEntity
 import com.example.gymlog.domain.model.MonthlyChallenge
+import com.example.gymlog.domain.model.MonthlyChallengeCompletion
 import com.example.gymlog.domain.repository.MonthlyChallengeRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -20,6 +21,15 @@ class RoomMonthlyChallengeRepository(
         val insertedId = dao.insertIgnore(challenge.toEntity())
         if (insertedId > 0L) return challenge.copy(id = insertedId)
         return dao.getByMonthKey(challenge.monthKey)?.toDomain() ?: challenge
+    }
+
+    override suspend fun completeOnce(
+        monthKey: String,
+        completedAt: Long,
+    ): MonthlyChallengeCompletion? {
+        val changed = dao.markCompletedIfNot(monthKey, completedAt) > 0
+        val challenge = dao.getByMonthKey(monthKey)?.toDomain() ?: return null
+        return MonthlyChallengeCompletion(challenge = challenge, newlyCompleted = changed)
     }
 }
 

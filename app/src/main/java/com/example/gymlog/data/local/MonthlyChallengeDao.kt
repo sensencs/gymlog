@@ -7,13 +7,23 @@ import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
 @Dao
-interface MonthlyChallengeDao {
+abstract class MonthlyChallengeDao {
     @Query("SELECT * FROM monthly_challenge ORDER BY monthKey DESC")
-    fun observeAll(): Flow<List<MonthlyChallengeEntity>>
+    abstract fun observeAll(): Flow<List<MonthlyChallengeEntity>>
 
     @Query("SELECT * FROM monthly_challenge WHERE monthKey = :monthKey LIMIT 1")
-    suspend fun getByMonthKey(monthKey: String): MonthlyChallengeEntity?
+    abstract suspend fun getByMonthKey(monthKey: String): MonthlyChallengeEntity?
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertIgnore(entity: MonthlyChallengeEntity): Long
+    abstract suspend fun insertIgnore(entity: MonthlyChallengeEntity): Long
+
+    @Query(
+        """
+        UPDATE monthly_challenge
+        SET completed = 1, completedAt = :completedAt
+        WHERE monthKey = :monthKey AND completed = 0
+        """,
+    )
+    /** 返回受影响行数：仅 completed=0 时更新，故首次写入为 1，重复调用为 0（且保留首次 completedAt）。 */
+    abstract suspend fun markCompletedIfNot(monthKey: String, completedAt: Long): Int
 }

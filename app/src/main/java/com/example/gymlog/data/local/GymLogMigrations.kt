@@ -356,3 +356,19 @@ val MIGRATION_22_23: Migration = object : Migration(22, 23) {
         )
     }
 }
+
+/** v23 -> v24：新增成就统计所需的非派生事件计数器表（AI 同步、CSV 导出）；不动旧数据。 */
+val MIGRATION_23_24: Migration = object : Migration(23, 24) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `achievement_event_counter` (
+                `eventKey` TEXT NOT NULL,
+                `count` INTEGER NOT NULL,
+                `lastAt` INTEGER NOT NULL,
+                PRIMARY KEY(`eventKey`)
+            )
+            """.trimIndent(),
+        )
+    }
+}

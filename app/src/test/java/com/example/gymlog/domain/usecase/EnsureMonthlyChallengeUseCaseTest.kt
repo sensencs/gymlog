@@ -2,6 +2,7 @@ package com.example.gymlog.domain.usecase
 
 import com.example.gymlog.domain.model.AchievementMetric
 import com.example.gymlog.domain.model.MonthlyChallenge
+import com.example.gymlog.domain.model.MonthlyChallengeCompletion
 import com.example.gymlog.domain.model.MonthlyChallengeCatalog
 import com.example.gymlog.domain.repository.MonthlyChallengeRepository
 import kotlinx.coroutines.flow.Flow
@@ -26,6 +27,17 @@ class EnsureMonthlyChallengeUseCaseTest {
             val inserted = challenge.copy(id = nextId++)
             rows[challenge.monthKey] = inserted
             return inserted
+        }
+
+        override suspend fun completeOnce(
+            monthKey: String,
+            completedAt: Long,
+        ): MonthlyChallengeCompletion? {
+            val existing = rows[monthKey] ?: return null
+            if (existing.completed) return MonthlyChallengeCompletion(existing, false)
+            val updated = existing.copy(completed = true, completedAt = completedAt)
+            rows[monthKey] = updated
+            return MonthlyChallengeCompletion(updated, true)
         }
     }
     private val selector = SelectMonthlyChallengeTemplateUseCase()

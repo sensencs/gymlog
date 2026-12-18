@@ -27,3 +27,9 @@ data class MonthlyChallenge(
     val completed: Boolean = false,
     val completedAt: Long? = null,
 )
+
+/** completeOnce 的结果：newlyCompleted 标明本次调用是否真正完成了挑战，用于事件只发一次。 */
+data class MonthlyChallengeCompletion(
+    val challenge: MonthlyChallenge,
+    val newlyCompleted: Boolean,
+)
