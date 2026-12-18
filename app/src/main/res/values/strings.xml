@@ -468,6 +468,7 @@
     <string name="stats_weight_chart_label">每日平均体重</string>
     <string name="stats_weight_empty">该时间段暂无称重记录</string>
     <string name="stats_weight_no_current">暂无体重记录</string>
+    <string name="stats_muscle_svg_error">肌肉图加载失败</string>
     <string name="settings_user_profile_title">用户信息</string>
     <string name="settings_user_profile_hint">填写名字、年龄、身高、体重，数据仅保存在本机。</string>
     <string name="user_profile_title">用户信息</string>

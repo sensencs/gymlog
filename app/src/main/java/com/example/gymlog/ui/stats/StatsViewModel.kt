@@ -74,6 +74,11 @@ enum class StatsMuscleFocus {
     ASSISTANCE,
 }
 
+enum class StatsMuscleSide {
+    FRONT,
+    BACK,
+}
+
 enum class StatsPerformanceMetric {
     ONE_RM,
     MAX_WEIGHT,
@@ -94,6 +99,7 @@ data class StatsUiState(
     val insightTitle: String = "",
     val trainingMode: StatsTrainingMode = StatsTrainingMode.STRENGTH,
     val muscleFocus: StatsMuscleFocus = StatsMuscleFocus.PRIMARY,
+    val muscleSide: StatsMuscleSide = StatsMuscleSide.FRONT,
     val performanceMetric: StatsPerformanceMetric = StatsPerformanceMetric.ONE_RM,
     val focusExercises: List<FocusExerciseUi> = emptyList(),
     val focusSearchQuery: String = "",
@@ -129,6 +135,7 @@ private data class StatsPresentation(
     val focusIds: List<Long>,
     val diet: StatsDietUiState = StatsDietUiState(),
     val weight: StatsWeightUiState = StatsWeightUiState(),
+    val muscleSide: StatsMuscleSide = StatsMuscleSide.FRONT,
 )
 
 class StatsViewModel(application: Application) : AndroidViewModel(application) {
@@ -149,6 +156,7 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
     private val customRangeFlow = MutableStateFlow<DateRange?>(null)
     private val trainingModeFlow = MutableStateFlow(StatsTrainingMode.STRENGTH)
     private val muscleFocusFlow = MutableStateFlow(StatsMuscleFocus.PRIMARY)
+    private val muscleSideFlow = MutableStateFlow(StatsMuscleSide.FRONT)
     private val performanceMetricFlow = MutableStateFlow(StatsPerformanceMetric.ONE_RM)
     private val focusSearchQueryFlow = MutableStateFlow("")
     private val dietTrendMetricFlow = MutableStateFlow(DietTrendMetric.CALORIES)
@@ -269,8 +277,9 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         basePresentationFlow,
         dietUiFlow,
         weightUiFlow,
-    ) { presentation, diet, weight ->
-        presentation.copy(diet = diet, weight = weight)
+        muscleSideFlow,
+    ) { presentation, diet, weight, muscleSide ->
+        presentation.copy(diet = diet, weight = weight, muscleSide = muscleSide)
     }
 
     val uiState: StateFlow<StatsUiState> = combine(
@@ -318,6 +327,7 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
             diet = presentation.diet,
             dietTrendMetric = presentation.options.dietTrendMetric,
             weight = presentation.weight,
+            muscleSide = presentation.muscleSide,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -346,6 +356,10 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setMuscleFocus(focus: StatsMuscleFocus) {
         muscleFocusFlow.value = focus
+    }
+
+    fun setMuscleSide(side: StatsMuscleSide) {
+        muscleSideFlow.value = side
     }
 
     fun setPerformanceMetric(metric: StatsPerformanceMetric) {

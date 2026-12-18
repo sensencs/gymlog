@@ -184,6 +184,7 @@ fun StatsScreen(
                 MuscleDistributionCard(
                     uiState = uiState,
                     onFocusChange = viewModel::setMuscleFocus,
+                    onSideChange = viewModel::setMuscleSide,
                 )
             }
             item(key = "stats-performance-header") {
@@ -1547,6 +1548,7 @@ private fun DrawScope.drawVolumeSeries(
 private fun MuscleDistributionCard(
     uiState: StatsUiState,
     onFocusChange: (StatsMuscleFocus) -> Unit,
+    onSideChange: (StatsMuscleSide) -> Unit,
 ) {
     val groups = if (uiState.muscleFocus == StatsMuscleFocus.PRIMARY) {
         uiState.current.muscleGroups
@@ -1580,6 +1582,14 @@ private fun MuscleDistributionCard(
                 selected = uiState.muscleFocus,
                 onSelect = onFocusChange,
             )
+            StatsSegmentedToggle(
+                options = listOf(
+                    StatsMuscleSide.FRONT to stringResource(R.string.stats_body_front),
+                    StatsMuscleSide.BACK to stringResource(R.string.stats_body_back),
+                ),
+                selected = uiState.muscleSide,
+                onSelect = onSideChange,
+            )
             if (!hasAnyMuscleData) {
                 Text(
                     text = stringResource(R.string.stats_muscle_empty),
@@ -1589,29 +1599,14 @@ private fun MuscleDistributionCard(
                     textAlign = TextAlign.Center,
                 )
             } else {
-                MuscleHeatmap(
+                MuscleSvgHeatmap(
                     primaryGroups = uiState.current.muscleGroups,
                     assistanceGroups = uiState.current.assistanceMuscleGroups,
+                    side = uiState.muscleSide,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(240.dp),
+                        .height(340.dp),
                 )
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = stringResource(R.string.stats_body_front),
-                        modifier = Modifier.weight(1f),
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = stringResource(R.string.stats_body_back),
-                        modifier = Modifier.weight(1f),
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.Center,
@@ -1724,235 +1719,6 @@ private fun MuscleLegendDot(color: Color, label: String) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-    }
-}
-
-@Composable
-private fun MuscleHeatmap(
-    primaryGroups: List<MuscleGroupCount>,
-    assistanceGroups: List<MuscleGroupCount>,
-    modifier: Modifier = Modifier,
-) {
-    fun regionTotals(groups: List<MuscleGroupCount>): Map<StatsMuscleRegion, Int> =
-        groups.mapNotNull { group ->
-            StatsMuscleClassifier.regionFor(group.label)?.let { region -> region to group.sets }
-        }.groupBy({ it.first }, { it.second }).mapValues { (_, values) -> values.sum() }
-
-    val primarySets = regionTotals(primaryGroups)
-    val assistanceSets = regionTotals(assistanceGroups)
-    val maxPrimary = primarySets.values.maxOrNull()?.coerceAtLeast(1) ?: 1
-    val maxAssistance = assistanceSets.values.maxOrNull()?.coerceAtLeast(1) ?: 1
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val secondaryColor = MaterialTheme.colorScheme.tertiary
-    val untrainedColor = MaterialTheme.colorScheme.surfaceVariant
-    val outlineColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.62f)
-
-    Canvas(modifier = modifier) {
-        val top = 2.dp.toPx()
-        val u = (size.height - top - 2.dp.toPx()).coerceAtLeast(1f)
-        val strokeWidth = 1.4.dp.toPx()
-        val baseBody = untrainedColor.copy(alpha = 0.72f)
-
-        fun regionColor(region: StatsMuscleRegion): Color {
-            val primaryCount = primarySets[region] ?: 0
-            val assistanceCount = assistanceSets[region] ?: 0
-            return when {
-                primaryCount > 0 -> primaryColor.copy(
-                    alpha = 0.48f + 0.52f * (primaryCount.toFloat() / maxPrimary),
-                )
-                assistanceCount > 0 -> secondaryColor.copy(
-                    alpha = 0.42f + 0.48f * (assistanceCount.toFloat() / maxAssistance),
-                )
-                else -> untrainedColor.copy(alpha = 0.45f)
-            }
-        }
-
-        fun figure(cx: Float, back: Boolean) {
-            fun part(
-                x: Float,
-                y: Float,
-                width: Float,
-                height: Float,
-                radius: Float,
-                color: Color,
-            ) {
-                drawRoundRect(
-                    color = color,
-                    topLeft = Offset(cx + x * u, top + y * u),
-                    size = Size(width * u, height * u),
-                    cornerRadius = CornerRadius(radius * u, radius * u),
-                )
-            }
-
-            fun outline(
-                x: Float,
-                y: Float,
-                width: Float,
-                height: Float,
-                radius: Float,
-            ) {
-                drawRoundRect(
-                    color = outlineColor,
-                    topLeft = Offset(cx + x * u, top + y * u),
-                    size = Size(width * u, height * u),
-                    cornerRadius = CornerRadius(radius * u, radius * u),
-                    style = Stroke(width = strokeWidth),
-                )
-            }
-
-            // Head + neck
-            drawCircle(
-                color = baseBody,
-                radius = 0.048f * u,
-                center = Offset(cx, top + 0.075f * u),
-            )
-            drawCircle(
-                color = outlineColor,
-                radius = 0.048f * u,
-                center = Offset(cx, top + 0.075f * u),
-                style = Stroke(width = strokeWidth),
-            )
-            part(-0.020f, 0.112f, 0.040f, 0.050f, 0.012f, baseBody)
-
-            // Torso silhouette
-            val torso = Path().apply {
-                moveTo(cx - 0.095f * u, top + 0.152f * u)
-                quadraticBezierTo(
-                    cx - 0.108f * u,
-                    top + 0.255f * u,
-                    cx - 0.070f * u,
-                    top + 0.360f * u,
-                )
-                lineTo(cx - 0.082f * u, top + 0.430f * u)
-                lineTo(cx + 0.082f * u, top + 0.430f * u)
-                lineTo(cx + 0.070f * u, top + 0.360f * u)
-                quadraticBezierTo(
-                    cx + 0.108f * u,
-                    top + 0.255f * u,
-                    cx + 0.095f * u,
-                    top + 0.152f * u,
-                )
-                close()
-            }
-            drawPath(path = torso, color = baseBody)
-            drawPath(path = torso, color = outlineColor, style = Stroke(width = strokeWidth))
-
-            // Arms (outlined, slightly angled outward)
-            for (sign in listOf(-1f, 1f)) {
-                val pivot = Offset(cx + sign * 0.106f * u, top + 0.165f * u)
-                rotate(degrees = -sign * 12f, pivot = pivot) {
-                    val armX = cx + sign * 0.106f * u - 0.024f * u
-                    val armY = top + 0.165f * u
-                    drawRoundRect(
-                        color = baseBody,
-                        topLeft = Offset(armX, armY),
-                        size = Size(0.048f * u, 0.238f * u),
-                        cornerRadius = CornerRadius(0.020f * u, 0.020f * u),
-                    )
-                    drawRoundRect(
-                        color = regionColor(StatsMuscleRegion.ARMS),
-                        topLeft = Offset(armX + 0.008f * u, armY + 0.022f * u),
-                        size = Size(0.032f * u, 0.175f * u),
-                        cornerRadius = CornerRadius(0.014f * u, 0.014f * u),
-                    )
-                    drawRoundRect(
-                        color = outlineColor,
-                        topLeft = Offset(armX, armY),
-                        size = Size(0.048f * u, 0.238f * u),
-                        cornerRadius = CornerRadius(0.020f * u, 0.020f * u),
-                        style = Stroke(width = strokeWidth),
-                    )
-                }
-            }
-
-            // Legs base silhouette + feet
-            for (sign in listOf(-1f, 1f)) {
-                val thighX = cx + sign * 0.045f * u - 0.0375f * u
-                drawRoundRect(
-                    color = baseBody,
-                    topLeft = Offset(thighX, top + 0.430f * u),
-                    size = Size(0.075f * u, 0.255f * u),
-                    cornerRadius = CornerRadius(0.026f * u, 0.026f * u),
-                )
-                drawRoundRect(
-                    color = outlineColor,
-                    topLeft = Offset(thighX, top + 0.430f * u),
-                    size = Size(0.075f * u, 0.255f * u),
-                    cornerRadius = CornerRadius(0.026f * u, 0.026f * u),
-                    style = Stroke(width = strokeWidth),
-                )
-                val calfX = cx + sign * 0.046f * u - 0.030f * u
-                drawRoundRect(
-                    color = baseBody,
-                    topLeft = Offset(calfX, top + 0.680f * u),
-                    size = Size(0.060f * u, 0.198f * u),
-                    cornerRadius = CornerRadius(0.022f * u, 0.022f * u),
-                )
-                drawRoundRect(
-                    color = outlineColor,
-                    topLeft = Offset(calfX, top + 0.680f * u),
-                    size = Size(0.060f * u, 0.198f * u),
-                    cornerRadius = CornerRadius(0.022f * u, 0.022f * u),
-                    style = Stroke(width = strokeWidth),
-                )
-                drawRoundRect(
-                    color = baseBody,
-                    topLeft = Offset(cx + sign * 0.050f * u - 0.036f * u, top + 0.868f * u),
-                    size = Size(0.072f * u, 0.035f * u),
-                    cornerRadius = CornerRadius(0.012f * u, 0.012f * u),
-                )
-            }
-
-            // Shoulders (front and back)
-            val shoulderColor = regionColor(StatsMuscleRegion.SHOULDERS)
-            part(-0.116f, 0.152f, 0.050f, 0.052f, 0.020f, shoulderColor)
-            part(0.066f, 0.152f, 0.050f, 0.052f, 0.020f, shoulderColor)
-
-            if (!back) {
-                // Pectorals
-                val chestColor = regionColor(StatsMuscleRegion.CHEST)
-                part(-0.065f, 0.172f, 0.062f, 0.076f, 0.020f, chestColor)
-                part(0.003f, 0.172f, 0.062f, 0.076f, 0.020f, chestColor)
-                // Abdominals (six-pack grid)
-                val absColor = regionColor(StatsMuscleRegion.ABS)
-                for (row in 0..2) {
-                    val y = 0.258f + row * 0.042f
-                    part(-0.050f, y, 0.045f, 0.034f, 0.010f, absColor)
-                    part(0.005f, y, 0.045f, 0.034f, 0.010f, absColor)
-                }
-            } else {
-                // Traps / upper back + lats
-                val backColor = regionColor(StatsMuscleRegion.BACK)
-                part(-0.076f, 0.164f, 0.152f, 0.082f, 0.024f, backColor)
-                part(-0.081f, 0.238f, 0.060f, 0.104f, 0.020f, backColor)
-                part(0.021f, 0.238f, 0.060f, 0.104f, 0.020f, backColor)
-                // Glutes
-                val gluteColor = regionColor(StatsMuscleRegion.GLUTES)
-                part(-0.079f, 0.354f, 0.075f, 0.076f, 0.030f, gluteColor)
-                part(0.004f, 0.354f, 0.075f, 0.076f, 0.030f, gluteColor)
-            }
-
-            // Quadriceps / hamstrings overlay
-            for (sign in listOf(-1f, 1f)) {
-                val thighX = cx + sign * 0.045f * u - 0.030f * u
-                drawRoundRect(
-                    color = regionColor(StatsMuscleRegion.THIGHS),
-                    topLeft = Offset(thighX, top + 0.446f * u),
-                    size = Size(0.060f * u, 0.214f * u),
-                    cornerRadius = CornerRadius(0.022f * u, 0.022f * u),
-                )
-                val calfX = cx + sign * 0.046f * u - 0.024f * u
-                drawRoundRect(
-                    color = regionColor(StatsMuscleRegion.CALVES),
-                    topLeft = Offset(calfX, top + 0.692f * u),
-                    size = Size(0.048f * u, 0.162f * u),
-                    cornerRadius = CornerRadius(0.018f * u, 0.018f * u),
-                )
-            }
-        }
-
-        figure(cx = size.width * 0.28f, back = false)
-        figure(cx = size.width * 0.72f, back = true)
     }
 }
 
