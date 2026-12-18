@@ -285,3 +285,35 @@ val MIGRATION_20_21: Migration = object : Migration(20, 21) {
         )
     }
 }
+
+/**
+ * v21 -> v22：饮水记录由“同一天可多条”合并为“每天一条累计记录”，以支持当日总量减少/直接编辑。
+ * 旧数据按 date 求和保留总饮水量，timestamp 取该日最新一条，不丢失已有饮水累计。
+ */
+val MIGRATION_21_22: Migration = object : Migration(21, 22) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `water_record_new` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `date` INTEGER NOT NULL,
+                `amountMl` INTEGER NOT NULL,
+                `timestamp` INTEGER
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            INSERT INTO `water_record_new` (`date`, `amountMl`, `timestamp`)
+            SELECT `date`, SUM(`amountMl`), MAX(`timestamp`)
+            FROM `water_record`
+            GROUP BY `date`
+            """.trimIndent(),
+        )
+        db.execSQL("DROP TABLE `water_record`")
+        db.execSQL("ALTER TABLE `water_record_new` RENAME TO `water_record`")
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_water_record_date` ON `water_record` (`date`)",
+        )
+    }
+}

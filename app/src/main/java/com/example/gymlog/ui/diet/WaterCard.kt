@@ -1,6 +1,7 @@
 package com.example.gymlog.ui.diet
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,12 +16,15 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -38,6 +42,11 @@ fun WaterIntakeCard(
     onManualInputChange: (String) -> Unit,
     onSubmitManual: () -> Unit,
     onOpenGoalEditor: () -> Unit,
+    onSliderValueChange: (Float) -> Unit,
+    onOpenTotalEditor: () -> Unit,
+    onTotalInputChange: (String) -> Unit,
+    onSaveTotal: () -> Unit,
+    onDismissTotalEditor: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -79,17 +88,73 @@ fun WaterIntakeCard(
                     Text(stringResource(R.string.diet_water_edit_goal))
                 }
             }
-            Text(
-                text = stringResource(R.string.diet_water_progress, water.totalMl, water.goalMl),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = colorScheme.primary,
-            )
+            if (water.isEditingTotal) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = water.totalInput,
+                        onValueChange = onTotalInputChange,
+                        modifier = Modifier.weight(1f),
+                        label = { Text(stringResource(R.string.diet_water_edit_total_label)) },
+                        singleLine = true,
+                        isError = water.totalError != null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    )
+                    Button(onClick = onSaveTotal) {
+                        Text(stringResource(R.string.save))
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(onClick = onDismissTotalEditor) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                }
+                water.totalError?.let { message ->
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colorScheme.error,
+                    )
+                }
+            } else {
+                Text(
+                    text = stringResource(R.string.diet_water_progress, water.totalMl, water.goalMl),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onOpenTotalEditor)
+                        .padding(vertical = 2.dp),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = colorScheme.primary,
+                )
+                Text(
+                    text = stringResource(R.string.diet_water_edit_total_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colorScheme.onSurfaceVariant,
+                )
+            }
             LinearProgressIndicator(
                 progress = { progress },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(8.dp),
+            )
+            Slider(
+                value = water.totalMl.toFloat().coerceIn(0f, water.sliderMaxMl.toFloat()),
+                onValueChange = onSliderValueChange,
+                valueRange = 0f..water.sliderMaxMl.toFloat(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                text = stringResource(R.string.diet_water_slider_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = colorScheme.onSurfaceVariant,
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),

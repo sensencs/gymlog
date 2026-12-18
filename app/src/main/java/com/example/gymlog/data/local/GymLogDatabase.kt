@@ -32,7 +32,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         StatsCategorySettingEntity::class,
         WaterRecordEntity::class,
     ],
-    version = 21,
+    version = 22,
     exportSchema = false,
 )
 abstract class GymLogDatabase : RoomDatabase() {
@@ -411,6 +411,7 @@ abstract class GymLogDatabase : RoomDatabase() {
         MIGRATION_18_19,
                         MIGRATION_19_20,
                         MIGRATION_20_21,
+                        MIGRATION_21_22,
                     )
                     .build()
                     .also { instance = it }

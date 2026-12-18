@@ -450,8 +450,11 @@
     <string name="diet_water_edit_goal">修改目标</string>
     <string name="diet_water_progress">%1$d / %2$d ml</string>
     <string name="diet_water_quick_add">+%1$dml</string>
-    <string name="diet_water_manual_label">手动输入（ml）</string>
+    <string name="diet_water_manual_label">手动增减（ml，负数为减少）</string>
     <string name="diet_water_record_button">记录</string>
+    <string name="diet_water_edit_total_label">今日饮水（ml）</string>
+    <string name="diet_water_edit_total_hint">点击饮水数值可直接编辑（ml）</string>
+    <string name="diet_water_slider_hint">滑动调整今日饮水 · 每格 50ml · 最少 0ml</string>
     <string name="diet_water_goal_dialog_title">每日饮水目标</string>
     <string name="diet_water_goal_field_label">目标（ml）</string>
     <string name="diet_water_goal_hint">默认 1700 ml，可按习惯调整（500–10000 ml）</string>
@@ -468,7 +471,7 @@
     <string name="diet_protein_label">蛋白质（g，可选）</string>
     <string name="diet_fat_label">脂肪（g，可选）</string>
     <string name="diet_carbs_label">碳水（g，可选）</string>
-    <string name="diet_macros_inline">蛋 %1$s · 脂 %2$s · 碳 %3$s g</string>
+    <string name="diet_macros_inline">蛋白质 %1$sg · 脂肪 %2$sg · 碳水 %3$sg</string>
     <string name="calendar_mode_training">训练</string>
     <string name="calendar_mode_diet">饮食</string>
     <string name="day_cell_diet_kcal">%1$d kcal</string>
@@ -764,7 +767,9 @@
     <string name="stats_diet_macro_axis_label">克数</string>
     <string name="curve_reset_zoom">重置缩放</string>
     <string name="stats_diet_total_curve_selected">已高亮：%1$s</string>
-    <string name="stats_water_summary_title">饮水汇总</string>
+    <string name="stats_water_summary_title">饮水</string>
+    <string name="stats_water_axis_label">饮水</string>
+    <string name="stats_water_chart_subtitle">每日饮水量趋势 · 单位 ml · 点击/长按数据点查看，双指缩放/拖动，双击重置</string>
     <string name="stats_water_total_label">区间饮水总量</string>
     <string name="stats_water_total_value">%1$d ml</string>
     <string name="stats_water_average_label">日均（按有记录天数）</string>

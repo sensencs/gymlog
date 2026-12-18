@@ -166,7 +166,7 @@ fun StatsScreen(
                 )
             }
             item(key = "stats-diet-water") {
-                DietWaterSummaryCard(uiState)
+                WaterStatsCard(uiState)
             }
         } else if (uiState.trainingMode == StatsTrainingMode.WEIGHT) {
             item(key = "stats-weight") {

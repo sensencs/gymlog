@@ -97,6 +97,11 @@ fun DietScreen(
                     onManualInputChange = viewModel::updateWaterManualInput,
                     onSubmitManual = viewModel::submitWaterManualInput,
                     onOpenGoalEditor = viewModel::openWaterGoalEditor,
+                    onSliderValueChange = viewModel::updateWaterSlider,
+                    onOpenTotalEditor = viewModel::openWaterTotalEditor,
+                    onTotalInputChange = viewModel::updateWaterTotalInput,
+                    onSaveTotal = viewModel::saveWaterTotalEditor,
+                    onDismissTotalEditor = viewModel::dismissWaterTotalEditor,
                 )
             }
             item(key = "diet-total") {
@@ -116,9 +121,9 @@ fun DietScreen(
                         Text(
                             text = stringResource(
                                 R.string.diet_macros_inline,
-                                formatProteinGrams(uiState.totalProteinGrams),
-                                formatProteinGrams(uiState.totalFatGrams),
-                                formatProteinGrams(uiState.totalCarbsGrams),
+                                formatMacroGrams(uiState.totalProteinGrams),
+                                formatMacroGrams(uiState.totalFatGrams),
+                                formatMacroGrams(uiState.totalCarbsGrams),
                             ),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.primary,
@@ -255,9 +260,9 @@ private fun DietMealCard(
                     Text(
                         text = stringResource(
                             R.string.diet_macros_inline,
-                            formatProteinGrams(section.subtotalProteinGrams),
-                            formatProteinGrams(section.subtotalFatGrams),
-                            formatProteinGrams(section.subtotalCarbsGrams),
+                            formatMacroGrams(section.subtotalProteinGrams),
+                            formatMacroGrams(section.subtotalFatGrams),
+                            formatMacroGrams(section.subtotalCarbsGrams),
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
@@ -341,9 +346,9 @@ private fun DietFoodRow(
             Text(
                 text = stringResource(
                     R.string.diet_macros_inline,
-                    record.proteinGrams?.let(::formatProteinGrams) ?: "—",
-                    record.fatGrams?.let(::formatProteinGrams) ?: "—",
-                    record.carbsGrams?.let(::formatProteinGrams) ?: "—",
+                        formatMacroGrams(record.proteinGrams),
+                        formatMacroGrams(record.fatGrams),
+                        formatMacroGrams(record.carbsGrams),
                 ),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

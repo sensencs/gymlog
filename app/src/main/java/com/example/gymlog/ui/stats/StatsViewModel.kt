@@ -28,11 +28,14 @@ import com.example.gymlog.domain.model.StatsCategorySetting
 import com.example.gymlog.domain.model.StatsTrainingMode
 import com.example.gymlog.domain.model.WeightCurvePoint
 import com.example.gymlog.domain.model.WeightRecord
+import com.example.gymlog.domain.model.WaterDailyPoint
+import com.example.gymlog.domain.model.WaterRangeSummary
 import com.example.gymlog.domain.usecase.GetDietMacroSummaryUseCase
 import com.example.gymlog.domain.usecase.ObserveDietNutritionTrendUseCase
 import com.example.gymlog.domain.usecase.ObserveLatestWeightUseCase
 import com.example.gymlog.domain.usecase.ObserveWeightCurveUseCase
 import com.example.gymlog.domain.usecase.ObserveAerobicStatsUseCase
+import com.example.gymlog.domain.usecase.ObserveWaterTrendUseCase
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -63,6 +66,7 @@ data class StatsDietUiState(
     val waterTotalMl: Int = 0,
     val waterRecordedDays: Int = 0,
     val waterDailyAverageMl: Double = 0.0,
+    val waterTrend: List<WaterDailyPoint> = emptyList(),
 )
 
 data class StatsWeightUiState(
@@ -152,6 +156,11 @@ private data class StatsPresentation(
     val selectedMuscleRegion: StatsMuscleRegion? = null,
 )
 
+private data class StatsWaterUi(
+    val trend: List<WaterDailyPoint> = emptyList(),
+    val summary: WaterRangeSummary = WaterRangeSummary(),
+)
+
 class StatsViewModel(application: Application) : AndroidViewModel(application) {
     private val workoutRepository = GymLogRepositories.workout(application)
     private val exerciseRepository = GymLogRepositories.exercise(application)
@@ -166,6 +175,7 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
     private val observeLatestWeight = ObserveLatestWeightUseCase(weightRepository)
     private val aerobicRepository = GymLogRepositories.aerobic(application)
     private val observeAerobicStats = ObserveAerobicStatsUseCase(aerobicRepository)
+    private val observeWaterTrend = ObserveWaterTrendUseCase(waterRepository)
     private val statsCategoryRepository = GymLogRepositories.statsCategories(application)
 
     private val today = LocalDate.now()
@@ -240,6 +250,21 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    private val waterUiFlow: Flow<StatsWaterUi> = rangeSpecFlow.flatMapLatest { spec ->
+        combine(
+            observeWaterTrend(
+                spec.range.start.toEpochDay(),
+                spec.range.end.toEpochDay(),
+            ),
+            waterRepository.observeRangeSummary(
+                spec.range.start.toEpochDay(),
+                spec.range.end.toEpochDay(),
+            ),
+        ) { trend, summary ->
+            StatsWaterUi(trend = trend, summary = summary)
+        }
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     private val dietUiFlow: Flow<StatsDietUiState> = rangeSpecFlow.flatMapLatest { spec ->
         combine(
@@ -263,10 +288,7 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
                     ),
                 )
             },
-            waterRepository.observeRangeSummary(
-                spec.range.start.toEpochDay(),
-                spec.range.end.toEpochDay(),
-            ),
+            waterUiFlow,
         ) { trend, totals, previousTotals, water ->
             val recordedTrend = trend.filter { it.hasRecords }
             val averages = calculateDietDailyAverages(totals, recordedTrend.size)
@@ -279,9 +301,10 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
                 dailyCarbsAverageGrams = averages.carbsGrams,
                 trend = recordedTrend,
                 recordedDays = recordedTrend.size,
-                waterTotalMl = water.totalMl,
-                waterRecordedDays = water.recordedDays,
-                waterDailyAverageMl = water.dailyAverageMl,
+                waterTotalMl = water.summary.totalMl,
+                waterRecordedDays = water.summary.recordedDays,
+                waterDailyAverageMl = water.summary.dailyAverageMl,
+                waterTrend = water.trend,
             )
         }
     }

@@ -10,10 +10,12 @@ import com.example.gymlog.domain.model.DietRecord
 import com.example.gymlog.domain.model.FoodNutritionEntry
 import com.example.gymlog.domain.model.FoodPortionUnit
 import com.example.gymlog.domain.model.MealType
+import com.example.gymlog.domain.model.WaterAdjustment
 import com.example.gymlog.domain.usecase.CalculateFoodPortionUseCase
 import com.example.gymlog.domain.usecase.AddWaterUseCase
 import com.example.gymlog.domain.usecase.ObserveDietDayUseCase
 import com.example.gymlog.domain.usecase.SearchFoodCompositionUseCase
+import com.example.gymlog.domain.usecase.SetWaterTotalUseCase
 import java.math.BigDecimal
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
@@ -28,6 +30,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
 
 /**
  * 添加/编辑食物表单状态全部在 ViewModel UiState 中。
@@ -83,6 +89,10 @@ data class WaterUiState(
     val goalDialogVisible: Boolean = false,
     val goalInput: String = "",
     val goalError: String? = null,
+    val sliderMaxMl: Int = 3000,
+    val isEditingTotal: Boolean = false,
+    val totalInput: String = "",
+    val totalError: String? = null,
 )
 
 private data class WaterFormState(
@@ -91,6 +101,9 @@ private data class WaterFormState(
     val goalDialogVisible: Boolean = false,
     val goalInput: String = "",
     val goalError: String? = null,
+    val isEditingTotal: Boolean = false,
+    val totalInput: String = "",
+    val totalError: String? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -99,6 +112,7 @@ class DietViewModel(application: Application) : AndroidViewModel(application) {
     private val observeDayUseCase = ObserveDietDayUseCase(repository)
     private val waterRepository = GymLogRepositories.water(application)
     private val recordWaterUseCase = AddWaterUseCase(waterRepository)
+    private val setWaterTotalUseCase = SetWaterTotalUseCase(waterRepository)
     private val searchFoodComposition = SearchFoodCompositionUseCase(
         GymLogRepositories.foodNutrition(application),
     )
@@ -110,13 +124,14 @@ class DietViewModel(application: Application) : AndroidViewModel(application) {
     private val waterGoal = MutableStateFlow(GymLogSettings.waterGoalMl(application))
     private val waterForm = MutableStateFlow(WaterFormState())
     private var foodSearchJob: Job? = null
+    private val waterWriteMutex = Mutex()
 
     private val daySummary = selectedDate.flatMapLatest { date ->
         observeDayUseCase(date.toEpochDay())
     }
-    private val waterDayTotal = selectedDate.flatMapLatest { date ->
-        waterRepository.observeDayTotal(date.toEpochDay())
-    }
+    private val waterTotalState: StateFlow<Int> = selectedDate
+        .flatMapLatest { date -> waterRepository.observeDayTotal(date.toEpochDay()) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
     private val dietBaseFlow: Flow<DietUiState> = combine(
         selectedDate,
@@ -141,10 +156,11 @@ class DietViewModel(application: Application) : AndroidViewModel(application) {
 
     private val waterUiFlow: Flow<WaterUiState> = combine(
         selectedDate,
-        waterDayTotal,
+        waterTotalState,
         waterGoal,
         waterForm,
     ) { date, totalMl, goalMl, form ->
+        val sliderMax = WaterAdjustment.sliderMaxMl(totalMl, goalMl)
         WaterUiState(
             date = date,
             totalMl = totalMl,
@@ -154,6 +170,10 @@ class DietViewModel(application: Application) : AndroidViewModel(application) {
             goalDialogVisible = form.goalDialogVisible,
             goalInput = form.goalInput,
             goalError = form.goalError,
+            sliderMaxMl = sliderMax,
+            isEditingTotal = form.isEditingTotal,
+            totalInput = form.totalInput,
+            totalError = form.totalError,
         )
     }
 
@@ -426,26 +446,85 @@ class DietViewModel(application: Application) : AndroidViewModel(application) {
 
     fun addWater(amountMl: Int) {
         if (amountMl !in AddWaterUseCase.MIN_WATER_AMOUNT_ML..AddWaterUseCase.MAX_WATER_AMOUNT_ML) return
+        adjustWater(amountMl)
+    }
+
+    private fun adjustWater(amountMl: Int) {
         val date = selectedDate.value.toEpochDay()
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching { recordWaterUseCase(date, amountMl) }
-                .onFailure { error -> persistenceError.value = error.message ?: "保存饮水记录失败" }
+        launchWaterWrite {
+            recordWaterUseCase(date, amountMl)
+        }
+    }
+
+    private fun applyWaterTotal(totalMl: Int) {
+        val date = selectedDate.value.toEpochDay()
+        launchWaterWrite {
+            setWaterTotalUseCase(date, totalMl)
+        }
+    }
+
+    /** 所有饮水写入串行化，避免快速拖动滑块时多个 IO 写入乱序导致最终总量回退。 */
+    private fun launchWaterWrite(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            waterWriteMutex.withLock {
+                try {
+                    withContext(Dispatchers.IO) { block() }
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (error: Exception) {
+                    persistenceError.value = error.message ?: "保存饮水记录失败"
+                }
+            }
         }
     }
 
     fun updateWaterManualInput(value: String) {
-        val cleaned = value.filter { it.isDigit() }.take(5)
+        val negative = value.trimStart().startsWith("-")
+        val digits = value.filter { it.isDigit() }.take(5)
+        val cleaned = if (negative) "-$digits" else digits
         waterForm.value = waterForm.value.copy(manualInput = cleaned, manualError = null)
     }
 
     fun submitWaterManualInput() {
         val amount = waterForm.value.manualInput.toIntOrNull()
-        if (amount == null || amount !in AddWaterUseCase.MIN_WATER_AMOUNT_ML..AddWaterUseCase.MAX_WATER_AMOUNT_ML) {
-            waterForm.value = waterForm.value.copy(manualError = "请输入 1–5000 ml 的饮水量")
+        if (amount == null || amount == 0 || abs(amount) > AddWaterUseCase.MAX_WATER_AMOUNT_ML) {
+            waterForm.value = waterForm.value.copy(manualError = "请输入 -5000–5000 ml 之间的非零增减量")
             return
         }
-        addWater(amount)
+        adjustWater(amount)
         waterForm.value = waterForm.value.copy(manualInput = "", manualError = null)
+    }
+
+    /** 滑块每格 50ml，取整与范围钳制规则在 WaterAdjustment 中统一维护。 */
+    fun updateWaterSlider(rawValue: Float) {
+        applyWaterTotal(WaterAdjustment.snapSliderValue(rawValue))
+    }
+
+    fun openWaterTotalEditor() {
+        waterForm.value = waterForm.value.copy(
+            isEditingTotal = true,
+            totalInput = waterTotalState.value.toString(),
+            totalError = null,
+        )
+    }
+
+    fun updateWaterTotalInput(value: String) {
+        val cleaned = value.filter { it.isDigit() }.take(5)
+        waterForm.value = waterForm.value.copy(totalInput = cleaned, totalError = null)
+    }
+
+    fun saveWaterTotalEditor() {
+        val total = waterForm.value.totalInput.toIntOrNull()
+        if (total == null || total !in WaterAdjustment.MIN_DAY_TOTAL_ML..WaterAdjustment.MAX_DAY_TOTAL_ML) {
+            waterForm.value = waterForm.value.copy(totalError = "请输入 0–50000 ml 的饮水量")
+            return
+        }
+        waterForm.value = waterForm.value.copy(isEditingTotal = false, totalError = null)
+        applyWaterTotal(total)
+    }
+
+    fun dismissWaterTotalEditor() {
+        waterForm.value = waterForm.value.copy(isEditingTotal = false, totalError = null)
     }
 
     fun openWaterGoalEditor() {

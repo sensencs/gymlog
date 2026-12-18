@@ -17,3 +17,15 @@ data class WaterRangeSummary(
     val dailyAverageMl: Double
         get() = if (recordedDays > 0) totalMl.toDouble() / recordedDays else 0.0
 }
+
+/** DAO 查询结果：某天实际有饮水记录时的总量（没有记录的日期不会出现在查询结果中）。 */
+data class WaterDailyTotal(
+    val date: Long,
+    val amountMl: Int,
+)
+
+/** 图表趋势点：范围内每天一个点，无记录天 amountMl 为 null，用于曲线断开而不画成 0。 */
+data class WaterDailyPoint(
+    val date: Long,
+    val amountMl: Int?,
+)
