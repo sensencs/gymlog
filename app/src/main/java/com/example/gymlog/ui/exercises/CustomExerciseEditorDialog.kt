@@ -6,12 +6,16 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -30,22 +34,26 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.gymlog.R
 import com.example.gymlog.data.local.ExerciseEntity
+import com.example.gymlog.domain.model.ExerciseMuscleGroup
+import com.example.gymlog.domain.model.resolvedMuscleGroup
 import com.example.gymlog.ui.components.ExerciseThumbnail
 
 /** 新建/编辑自定义动作：名称、分类、器械、肌群和本地图片/GIF。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CustomExerciseEditorDialog(
     initialExercise: ExerciseEntity?,
     onDismiss: () -> Unit,
-    onConfirm: (name: String, bodyPart: String?, equipment: String?, target: String?, imageUri: Uri?) -> Unit,
+    onConfirm: (name: String, muscleGroup: ExerciseMuscleGroup, equipment: String?, target: String?, imageUri: Uri?) -> Unit,
 ) {
     val editing = initialExercise != null
     var name by rememberSaveable(initialExercise?.id) {
         mutableStateOf(initialExercise?.name.orEmpty())
     }
-    var bodyPart by rememberSaveable(initialExercise?.id) {
-        mutableStateOf(initialExercise?.bodyPart.orEmpty())
+    var selectedMuscleGroupName by rememberSaveable(initialExercise?.id) {
+        mutableStateOf(initialExercise?.resolvedMuscleGroup()?.name)
     }
+    val selectedMuscleGroup = ExerciseMuscleGroup.fromStored(selectedMuscleGroupName)
     var equipment by rememberSaveable(initialExercise?.id) {
         mutableStateOf(initialExercise?.equipment.orEmpty())
     }
@@ -79,18 +87,28 @@ fun CustomExerciseEditorDialog(
                     value = name,
                     onValueChange = { name = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.exercise_name_label)) },
+                    label = { Text(stringResource(R.string.custom_exercise_name_label)) },
                     placeholder = { Text(stringResource(R.string.exercise_name_placeholder)) },
                     singleLine = true,
                 )
-                OutlinedTextField(
-                    value = bodyPart,
-                    onValueChange = { bodyPart = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.exercise_category_label)) },
-                    placeholder = { Text(stringResource(R.string.exercise_category_placeholder)) },
-                    singleLine = true,
+                Text(
+                    text = stringResource(R.string.custom_exercise_muscle_group_label),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    ExerciseMuscleGroup.entries.forEach { group ->
+                        FilterChip(
+                            selected = selectedMuscleGroup == group,
+                            onClick = { selectedMuscleGroupName = group.name },
+                            label = { Text(group.displayName) },
+                        )
+                    }
+                }
                 OutlinedTextField(
                     value = equipment,
                     onValueChange = { equipment = it },
@@ -138,15 +156,17 @@ fun CustomExerciseEditorDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    onConfirm(
-                        name.trim(),
-                        bodyPart.trim().takeIf { it.isNotEmpty() },
-                        equipment.trim().takeIf { it.isNotEmpty() },
-                        target.trim().takeIf { it.isNotEmpty() },
-                        pickedImage,
-                    )
+                    selectedMuscleGroup?.let { group ->
+                        onConfirm(
+                            name.trim(),
+                            group,
+                            equipment.trim().takeIf { it.isNotEmpty() },
+                            target.trim().takeIf { it.isNotEmpty() },
+                            pickedImage,
+                        )
+                    }
                 },
-                enabled = name.isNotBlank(),
+                enabled = name.isNotBlank() && selectedMuscleGroup != null,
             ) {
                 Text(stringResource(if (editing) R.string.save else R.string.add))
             }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,6 +51,8 @@ import com.example.gymlog.R
 import com.example.gymlog.data.ExerciseLabels
 import com.example.gymlog.data.local.ExerciseEntity
 import com.example.gymlog.data.local.shownName
+import com.example.gymlog.domain.model.ExerciseMuscleGroup
+import com.example.gymlog.domain.model.resolvedMuscleGroup
 import com.example.gymlog.ui.components.ExerciseGifPreviewDialog
 import com.example.gymlog.ui.components.ExerciseThumbnail
 
@@ -112,9 +116,48 @@ fun ExerciseLibraryScreen(
                 shape = RoundedCornerShape(16.dp),
             )
 
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item(key = "exercise-muscle-all") {
+                    FilterChip(
+                        selected = uiState.selectedMuscleGroup == null,
+                        onClick = { viewModel.selectMuscleGroup(null) },
+                        label = {
+                            Text(
+                                stringResource(
+                                    R.string.exercise_muscle_all_chip,
+                                    uiState.totalCount,
+                                ),
+                            )
+                        },
+                    )
+                }
+                items(
+                    items = ExerciseMuscleGroup.entries,
+                    key = { group -> "exercise-muscle-${group.name}" },
+                ) { group ->
+                    FilterChip(
+                        selected = uiState.selectedMuscleGroup == group,
+                        onClick = { viewModel.selectMuscleGroup(group) },
+                        label = {
+                            Text(
+                                stringResource(
+                                    R.string.exercise_muscle_chip,
+                                    group.displayName,
+                                    uiState.muscleGroupCounts[group] ?: 0,
+                                ),
+                            )
+                        },
+                    )
+                }
+            }
+
             val countText = when {
                 uiState.isLoading -> stringResource(R.string.loading_exercises)
-                uiState.query.isBlank() ->
+                uiState.query.isBlank() && uiState.selectedMuscleGroup == null ->
                     stringResource(R.string.exercise_count_all, uiState.totalCount)
                 else -> stringResource(
                     R.string.exercise_count_filtered,
@@ -182,8 +225,10 @@ fun ExerciseLibraryScreen(
                     ) {
                         Text(
                             text = stringResource(
-                                if (uiState.query.isBlank()) {
+                                if (uiState.query.isBlank() && uiState.selectedMuscleGroup == null) {
                                     R.string.exercises_empty
+                                } else if (uiState.query.isBlank()) {
+                                    R.string.exercises_no_group_matches
                                 } else {
                                     R.string.exercises_no_matches
                                 },
@@ -221,15 +266,15 @@ fun ExerciseLibraryScreen(
                 showEditor = false
                 editingExercise = null
             },
-            onConfirm = { name, bodyPart, equipment, target, imageUri ->
+            onConfirm = { name, muscleGroup, equipment, target, imageUri ->
                 val editing = editingExercise
                 if (editing == null) {
-                    viewModel.addCustomExercise(name, bodyPart, equipment, target, imageUri)
+                    viewModel.addCustomExercise(name, muscleGroup, equipment, target, imageUri)
                 } else {
                     viewModel.updateCustomExercise(
                         exercise = editing,
                         name = name,
-                        bodyPart = bodyPart,
+                        muscleGroup = muscleGroup,
                         equipment = equipment,
                         target = target,
                         newImageUri = imageUri,
@@ -298,7 +343,7 @@ private fun ExerciseRow(
             }
 
             val meta = listOfNotNull(
-                exercise.bodyPart?.let { ExerciseLabels.bodyPart(it) }?.takeIf { it.isNotBlank() },
+                exercise.resolvedMuscleGroup().displayName,
                 exercise.target?.let { ExerciseLabels.target(it) }?.takeIf { it.isNotBlank() },
                 exercise.equipment?.let { ExerciseLabels.equipment(it) }?.takeIf { it.isNotBlank() },
                 stringResource(R.string.custom_exercise).takeIf { exercise.isCustom },

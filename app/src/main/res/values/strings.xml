@@ -411,6 +411,11 @@
     <string name="clear_picked_exercise_image">取消新选择的图片</string>
     <string name="edit_exercise_description">编辑自定义动作 %1$s</string>
     <string name="edit_exercise_title">编辑自定义动作</string>
+    <string name="custom_exercise_name_label">动作名称（中文必填）</string>
+    <string name="custom_exercise_muscle_group_label">肌肉分类（必选）</string>
+    <string name="exercise_muscle_all_chip">全部 %1$d</string>
+    <string name="exercise_muscle_chip">%1$s %2$d</string>
+    <string name="exercises_no_group_matches">当前分类下没有找到匹配的动作，试试其他分类或关键词</string>
     <string name="manage_exercise_library">动作库管理</string>
     <string name="settings_exercise_library_title">动作库</string>
     <string name="settings_exercise_library_hint">查看全部动作、搜索中文名，或新增/编辑/删除自定义动作；系统预置动作不可删除。</string>

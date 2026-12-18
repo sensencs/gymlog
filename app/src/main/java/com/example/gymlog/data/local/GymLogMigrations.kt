@@ -2,6 +2,7 @@ package com.example.gymlog.data.local
 
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.example.gymlog.domain.model.resolveExerciseMuscleGroup
 
 /**
  * v8 -> v9：只新增独立模块表，不触碰 workout_sets 或已有数据。
@@ -385,5 +386,32 @@ val MIGRATION_24_25: Migration = object : Migration(24, 25) {
             )
             """.trimIndent(),
         )
+    }
+}
+
+/**
+ * v25 -> v26：动作表新增标准肌肉分类列，并用与仓库/种子导入相同的纯映射回填旧动作。
+ * 只 ADD COLUMN + UPDATE 新列，不重建动作表、不清空任何动作或训练记录。
+ */
+val MIGRATION_25_26: Migration = object : Migration(25, 26) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `exercises` ADD COLUMN `muscleGroup` TEXT")
+        val pending = ArrayList<Pair<Long, String>>()
+        db.query("SELECT `id`, `bodyPart`, `target` FROM `exercises`").use { cursor ->
+            val idIndex = cursor.getColumnIndexOrThrow("id")
+            val bodyPartIndex = cursor.getColumnIndexOrThrow("bodyPart")
+            val targetIndex = cursor.getColumnIndexOrThrow("target")
+            while (cursor.moveToNext()) {
+                val bodyPart = if (cursor.isNull(bodyPartIndex)) null else cursor.getString(bodyPartIndex)
+                val target = if (cursor.isNull(targetIndex)) null else cursor.getString(targetIndex)
+                pending += cursor.getLong(idIndex) to resolveExerciseMuscleGroup(bodyPart, target).name
+            }
+        }
+        pending.forEach { (id, group) ->
+            db.execSQL(
+                "UPDATE `exercises` SET `muscleGroup` = ? WHERE `id` = ?",
+                arrayOf(group, id),
+            )
+        }
     }
 }

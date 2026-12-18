@@ -52,6 +52,7 @@ import com.example.gymlog.data.local.shownName
 import com.example.gymlog.data.local.ExerciseRecordType
 import com.example.gymlog.data.matchesExerciseTokens
 import com.example.gymlog.data.tokenizeExerciseQuery
+import com.example.gymlog.domain.model.resolvedMuscleGroup
 import com.example.gymlog.ui.components.ExerciseGifPreviewDialog
 import com.example.gymlog.ui.components.ExerciseThumbnail
 import com.example.gymlog.ui.components.ExerciseAnimatedMedia
@@ -265,7 +266,7 @@ private fun ExercisePickerRow(
 }
 
 private fun exerciseMeta(exercise: ExerciseEntity): String = listOfNotNull(
-    exercise.bodyPart?.let { ExerciseLabels.bodyPart(it) }?.takeIf { it.isNotBlank() },
+    exercise.resolvedMuscleGroup().displayName,
     exercise.target?.let { ExerciseLabels.target(it) }?.takeIf { it.isNotBlank() },
     exercise.equipment?.let { ExerciseLabels.equipment(it) }?.takeIf { it.isNotBlank() },
 ).joinToString(" · ")

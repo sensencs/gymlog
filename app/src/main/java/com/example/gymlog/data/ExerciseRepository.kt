@@ -6,9 +6,14 @@ import android.util.JsonReader
 import com.example.gymlog.data.local.ExerciseAliasDao
 import com.example.gymlog.data.local.ExerciseDao
 import com.example.gymlog.data.local.ExerciseEntity
+import com.example.gymlog.domain.model.ExerciseMuscleGroup
+import com.example.gymlog.domain.model.countExercisesByMuscleGroup
+import com.example.gymlog.domain.model.filterExercisesByMuscleGroup
+import com.example.gymlog.domain.model.resolveExerciseMuscleGroup
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -22,6 +27,14 @@ class ExerciseRepository(
         combine(dao.observeAll(), aliasDao.observeAll()) { rows, aliases ->
             enrichExercisesWithAliases(rows, aliases)
         }
+
+    /** 按标准肌肉分类查询；复用现有动作库 Flow 与中文别名，不复制 DAO 查询。 */
+    fun observeByMuscleGroup(group: ExerciseMuscleGroup?): Flow<List<ExerciseEntity>> =
+        exercises.map { filterExercisesByMuscleGroup(it, group) }
+
+    /** 按标准分类统计动作数（全部分类均返回，未出现分类为 0）。 */
+    fun observeMuscleGroupCounts(): Flow<Map<ExerciseMuscleGroup, Int>> =
+        exercises.map(::countExercisesByMuscleGroup)
 
     /**
      * 首次安装时把 assets/exercises.json 导入 Room。
@@ -51,7 +64,7 @@ class ExerciseRepository(
 
     suspend fun addCustomExercise(
         name: String,
-        bodyPart: String? = null,
+        muscleGroup: ExerciseMuscleGroup,
         equipment: String? = null,
         target: String? = null,
         imageUri: Uri? = null,
@@ -61,10 +74,11 @@ class ExerciseRepository(
         val id = dao.insert(
             ExerciseEntity(
                 name = trimmedName,
-                bodyPart = bodyPart?.trim()?.takeIf { it.isNotEmpty() },
+                bodyPart = muscleGroup.displayName,
                 equipment = equipment?.trim()?.takeIf { it.isNotEmpty() },
                 target = target?.trim()?.takeIf { it.isNotEmpty() },
                 isCustom = true,
+                muscleGroup = muscleGroup.name,
             ),
         )
         if (imageUri != null) {
@@ -81,7 +95,7 @@ class ExerciseRepository(
     suspend fun updateCustomExercise(
         id: Long,
         name: String,
-        bodyPart: String?,
+        muscleGroup: ExerciseMuscleGroup,
         equipment: String?,
         target: String?,
         newImageUri: Uri? = null,
@@ -93,9 +107,10 @@ class ExerciseRepository(
         dao.update(
             existing.copy(
                 name = trimmedName,
-                bodyPart = bodyPart?.trim()?.takeIf { it.isNotEmpty() },
+                bodyPart = muscleGroup.displayName,
                 equipment = equipment?.trim()?.takeIf { it.isNotEmpty() },
                 target = target?.trim()?.takeIf { it.isNotEmpty() },
+                muscleGroup = muscleGroup.name,
             ),
         )
         if (newImageUri != null) {
@@ -118,6 +133,16 @@ class ExerciseRepository(
 
     suspend fun getAllEnriched(): List<ExerciseEntity> = withContext(Dispatchers.IO) {
         enrichExercisesWithAliases(dao.getAll(), aliasDao.getAll())
+    }
+
+    /** 分类 + 关键词搜索；复用现有中文/别名 token 搜索规则。 */
+    suspend fun searchByMuscleGroupAndKeyword(
+        muscleGroup: ExerciseMuscleGroup?,
+        keyword: String,
+    ): List<ExerciseEntity> = withContext(Dispatchers.IO) {
+        val inGroup = filterExercisesByMuscleGroup(getAllEnriched(), muscleGroup)
+        val tokens = tokenizeExerciseQuery(keyword)
+        if (tokens.isEmpty()) inGroup else inGroup.filter { it.matchesExerciseTokens(tokens) }
     }
 
     /**
@@ -152,6 +177,7 @@ class ExerciseRepository(
                     bodyPart = bodyPart,
                     equipment = equipment,
                     target = target,
+                    muscleGroup = resolveExerciseMuscleGroup(bodyPart, target).name,
                 )
             }
         }

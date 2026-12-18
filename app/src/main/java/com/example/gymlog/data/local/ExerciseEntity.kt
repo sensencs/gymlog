@@ -18,6 +18,8 @@ data class ExerciseEntity(
     val equipment: String? = null,
     val target: String? = null,
     val isCustom: Boolean = false,
+    /** 标准中文肌肉分类枚举名（ExerciseMuscleGroup.name）；可空兼容旧数据，由迁移/Repository 回填。 */
+    val muscleGroup: String? = null,
 ) {
     /** 仅由 Repository 从 exercise_alias / 中文翻译表填充，不落库。 */
     @Ignore

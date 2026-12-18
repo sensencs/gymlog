@@ -1,6 +1,7 @@
 package com.example.gymlog.data
 
 import com.example.gymlog.data.local.ExerciseEntity
+import com.example.gymlog.domain.model.resolvedMuscleGroup
 
 private val whitespace = Regex("\\s+")
 
@@ -27,6 +28,8 @@ fun ExerciseEntity.matchesExerciseTokens(tokens: List<String>): Boolean {
         append(displayName.orEmpty())
         append(' ')
         append(searchAliases)
+        append(' ')
+        append(resolvedMuscleGroup().displayName)
     }.lowercase()
     return tokens.all { token -> token in searchable }
 }
