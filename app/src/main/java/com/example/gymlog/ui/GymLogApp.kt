@@ -189,7 +189,6 @@ fun GymLogApp() {
                         .statusBarsPadding()
                         .navigationBarsPadding(),
                     onBack = { aiAnalysisVisible = false },
-                    onOpenLegacyTools = { aiLegacyToolsVisible = true },
                 )
             }
         } else if (settingsVisible) {

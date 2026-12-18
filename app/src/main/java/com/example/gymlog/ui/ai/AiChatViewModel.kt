@@ -14,9 +14,15 @@ import com.example.gymlog.domain.model.ChatUiMessage
 import com.example.gymlog.domain.usecase.AiConfigValidator
 import com.example.gymlog.domain.usecase.AiDateRangeValidator
 import com.example.gymlog.domain.usecase.ApplyAiPlanUseCase
+import com.example.gymlog.domain.usecase.BuildAiChatContextUseCase
 import com.example.gymlog.domain.usecase.BuildAiAnalysisReportUseCase
 import com.example.gymlog.domain.usecase.BuildAiSendPromptUseCase
 import com.example.gymlog.domain.usecase.ExtractAiPlanResponseUseCase
+import com.example.gymlog.domain.usecase.GetDietMacroSummaryUseCase
+import com.example.gymlog.domain.usecase.ObserveAerobicStatsUseCase
+import com.example.gymlog.domain.usecase.ObserveDietNutritionTrendUseCase
+import com.example.gymlog.domain.usecase.ObserveLatestWeightUseCase
+import com.example.gymlog.domain.usecase.ObserveWeightCurveUseCase
 import com.example.gymlog.domain.usecase.ResolveAiAnalysisRangeUseCase
 import com.example.gymlog.domain.usecase.SendAiChatUseCase
 import java.time.LocalDate
@@ -26,17 +32,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class AiChatUiState(
     val startDate: LocalDate = LocalDate.now().minusWeeks(8),
     val endDate: LocalDate = LocalDate.now(),
-    val draftStartDate: LocalDate = startDate,
-    val draftEndDate: LocalDate = endDate,
     val dateRangeError: String? = null,
-    val isContextLoading: Boolean = true,
-    val contextText: String = "",
-    val contextError: String? = null,
     val messages: List<ChatUiMessage> = emptyList(),
     val inputText: String = "",
     val isSending: Boolean = false,
@@ -46,6 +48,8 @@ data class AiChatUiState(
     val previewLoading: Boolean = false,
     val previewError: String? = null,
     val previewMode: AiPlanApplyMode = AiPlanApplyMode.APPEND,
+    val previewStartDate: LocalDate? = null,
+    val previewEndDate: LocalDate? = null,
     val isApplying: Boolean = false,
     val applyError: String? = null,
     val applyMessage: String? = null,
@@ -54,6 +58,9 @@ data class AiChatUiState(
 class AiChatViewModel(application: Application) : AndroidViewModel(application) {
     private val trainingPlanRepository = GymLogRepositories.trainingPlan(application)
     private val aiConfigRepository = GymLogRepositories.aiConfig(application)
+    private val dietRepository = GymLogRepositories.diet(application)
+    private val weightRepository = GymLogRepositories.weight(application)
+    private val aerobicRepository = GymLogRepositories.aerobic(application)
     private val reportUseCase = BuildAiAnalysisReportUseCase(
         workoutRepository = GymLogRepositories.workout(application),
         trainingPlanRepository = trainingPlanRepository,
@@ -62,6 +69,15 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
     )
     private val resolveRangeUseCase = ResolveAiAnalysisRangeUseCase(trainingPlanRepository)
     private val buildPromptUseCase = BuildAiSendPromptUseCase()
+    private val buildChatContextUseCase = BuildAiChatContextUseCase(
+        trainingReport = reportUseCase,
+        getDietMacroSummary = GetDietMacroSummaryUseCase(dietRepository),
+        observeDietTrend = ObserveDietNutritionTrendUseCase(dietRepository),
+        observeWeightCurve = ObserveWeightCurveUseCase(weightRepository),
+        observeLatestWeight = ObserveLatestWeightUseCase(weightRepository),
+        observeAerobicStats = ObserveAerobicStatsUseCase(aerobicRepository),
+        buildPrompt = buildPromptUseCase,
+    )
     private val sendChatUseCase = SendAiChatUseCase(GymLogRepositories.aiChat())
     private val extractAiResponseUseCase = ExtractAiPlanResponseUseCase(trainingPlanRepository)
     private val applyUseCase = ApplyAiPlanUseCase(trainingPlanRepository)
@@ -69,17 +85,14 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
     val uiState: StateFlow<AiChatUiState> = _state.asStateFlow()
     private var initialized = false
     private var nextMessageId = 1L
-    private var contextJob: Job? = null
     private var sendJob: Job? = null
     private var previewJob: Job? = null
 
-    /** 首次进入才初始化；不发起任何 AI 请求，只本地整理系统上下文。 */
+    /** 首次进入只解析默认日期范围；不预读数据、不发起任何 AI 请求。 */
     fun load() {
         if (initialized) return
         initialized = true
         _state.value = _state.value.copy(
-            isContextLoading = true,
-            contextError = null,
             dateRangeError = null,
             messages = emptyList(),
             inputText = "",
@@ -89,6 +102,8 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
             preview = null,
             previewLoading = false,
             previewError = null,
+            previewStartDate = null,
+            previewEndDate = null,
             applyError = null,
             applyMessage = null,
         )
@@ -100,105 +115,50 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
             _state.value = _state.value.copy(
                 startDate = range.startDate,
                 endDate = range.endDate,
-                draftStartDate = range.startDate,
-                draftEndDate = range.endDate,
                 dateRangeError = null,
             )
-            loadContextInternal()
         }
     }
 
-    /** DatePicker 返回后只更新待应用的草稿范围，不立即刷新上下文，也不发 AI 请求。 */
-    fun setDraftStartDate(date: LocalDate) {
+    /** 日期选择即生效；不预读数据、不发请求，发送时按当前范围内部读取。 */
+    fun setStartDate(date: LocalDate) {
         val current = _state.value
-        if (date == current.draftStartDate) return
+        if (date == current.startDate) return
         _state.value = current.copy(
-            draftStartDate = date,
-            dateRangeError = AiDateRangeValidator.validate(date, current.draftEndDate),
+            startDate = date,
+            dateRangeError = AiDateRangeValidator.validate(date, current.endDate),
+            chatError = null,
         )
     }
 
-    fun setDraftEndDate(date: LocalDate) {
+    fun setEndDate(date: LocalDate) {
         val current = _state.value
-        if (date == current.draftEndDate) return
+        if (date == current.endDate) return
         _state.value = current.copy(
-            draftEndDate = date,
-            dateRangeError = AiDateRangeValidator.validate(current.draftStartDate, date),
+            endDate = date,
+            dateRangeError = AiDateRangeValidator.validate(current.startDate, date),
+            chatError = null,
         )
-    }
-
-    /** 用户点击“应用日期范围”：校验后更新已应用范围并重新生成系统上下文（纯本地）。 */
-    fun applyDateRange() {
-        val current = _state.value
-        val start = current.draftStartDate
-        val end = current.draftEndDate
-        val error = AiDateRangeValidator.validate(start, end)
-        if (error != null) {
-            _state.value = current.copy(dateRangeError = error)
-            return
-        }
-        _state.value = current.copy(
-            startDate = start,
-            endDate = end,
-            dateRangeError = null,
-            previewMessageId = null,
-            preview = null,
-            previewError = null,
-            applyError = null,
-            applyMessage = null,
-        )
-        loadContextInternal()
-    }
-
-    /** 用户点击“载入训练数据”：只本地重新生成系统上下文，不发起 AI 请求。 */
-    fun loadContext() {
-        loadContextInternal()
-    }
-
-    private fun loadContextInternal() {
-        val snapshot = _state.value
-        contextJob?.cancel()
-        _state.value = snapshot.copy(isContextLoading = true, contextError = null)
-        contextJob = viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val report = reportUseCase(snapshot.startDate, snapshot.endDate)
-                val prompt = buildPromptUseCase(report)
-                _state.value = _state.value.copy(
-                    isContextLoading = false,
-                    contextText = prompt,
-                    contextError = null,
-                )
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (error: Exception) {
-                _state.value = _state.value.copy(
-                    isContextLoading = false,
-                    contextText = "",
-                    contextError = error.message ?: "载入训练数据失败",
-                )
-            }
-        }
     }
 
     fun updateInputText(value: String) {
         _state.value = _state.value.copy(inputText = value, chatError = null)
     }
 
-    /** 只有用户点击发送/键盘发送才调用，且只有这里会发起一次网络请求。 */
+    /**
+     * 只有用户点击发送/键盘发送才调用：
+     * 先按当前所选日期范围内部读取训练/饮食/体重/有氧数据并构建上下文，再发起一次网络请求。
+     */
     fun sendMessage() {
         val current = _state.value
         val text = current.inputText.trim()
         if (text.isEmpty() || current.isSending) return
-        if (current.isContextLoading) {
-            _state.value = current.copy(chatError = "训练数据上下文正在载入，请稍候")
-            return
-        }
-        if (current.contextText.isBlank()) {
-            _state.value = current.copy(chatError = current.contextError ?: "请先点击「载入训练数据」")
+        val rangeError = AiDateRangeValidator.validate(current.startDate, current.endDate)
+        if (rangeError != null) {
+            _state.value = current.copy(dateRangeError = rangeError, chatError = rangeError)
             return
         }
         val history = current.messages.map { AiChatMessage(it.role, it.content) }
-        val systemContext = current.contextText
         val startDate = current.startDate
         val endDate = current.endDate
         _state.value = current.copy(isSending = true, chatError = null, applyMessage = null, applyError = null)
@@ -219,10 +179,23 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
                     )
                     return@launch
                 }
+                val systemContext = try {
+                    buildChatContextUseCase(startDate, endDate)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (error: Exception) {
+                    _state.value = _state.value.copy(
+                        isSending = false,
+                        chatError = "读取所选日期数据失败：${error.message ?: "未知错误"}",
+                    )
+                    return@launch
+                }
                 val userMessage = ChatUiMessage(
                     id = nextMessageId++,
                     role = AiChatRole.USER,
                     content = text,
+                    rangeStart = startDate,
+                    rangeEnd = endDate,
                 )
                 _state.value = _state.value.copy(
                     messages = _state.value.messages + userMessage,
@@ -243,6 +216,8 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
                     content = reply,
                     planSyncAvailable = drafts.isNotEmpty(),
                     planParseWarning = drafts.isEmpty() && looksLikePlanAdjustment(reply),
+                    rangeStart = startDate,
+                    rangeEnd = endDate,
                 )
                 _state.value = _state.value.copy(
                     isSending = false,
@@ -271,10 +246,14 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
         val message = _state.value.messages.firstOrNull {
             it.id == messageId && it.role == AiChatRole.ASSISTANT
         } ?: return
-        loadPreviewFor(message)
+        loadPreviewFor(
+            message = message,
+            start = message.rangeStart ?: _state.value.startDate,
+            end = message.rangeEnd ?: _state.value.endDate,
+        )
     }
 
-    private fun loadPreviewFor(message: ChatUiMessage) {
+    private fun loadPreviewFor(message: ChatUiMessage, start: LocalDate, end: LocalDate) {
         val snapshot = _state.value
         previewJob?.cancel()
         _state.value = snapshot.copy(
@@ -282,11 +261,11 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
             preview = null,
             previewLoading = true,
             previewError = null,
+            previewStartDate = start,
+            previewEndDate = end,
             applyError = null,
             applyMessage = null,
         )
-        val start = snapshot.startDate
-        val end = snapshot.endDate
         val mode = snapshot.previewMode
         previewJob = viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -303,7 +282,7 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
                     preview = null,
                     previewLoading = false,
                     previewError = error.message
-                        ?: "AI 回复中的计划数据无法解析，请让 AI 重新输出或使用兜底入口",
+                        ?: "AI 回复中的计划数据无法解析，请让 AI 按 CSV 格式重新输出",
                 )
             }
         }
@@ -315,7 +294,11 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
         _state.value = current.copy(previewMode = mode)
         val messageId = current.previewMessageId ?: return
         val message = current.messages.firstOrNull { it.id == messageId } ?: return
-        loadPreviewFor(message)
+        loadPreviewFor(
+            message = message,
+            start = current.previewStartDate ?: message.rangeStart ?: current.startDate,
+            end = current.previewEndDate ?: message.rangeEnd ?: current.endDate,
+        )
     }
 
     fun dismissPlanPreview() {
@@ -325,6 +308,8 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
             preview = null,
             previewLoading = false,
             previewError = null,
+            previewStartDate = null,
+            previewEndDate = null,
             applyError = null,
         )
     }
@@ -333,12 +318,14 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
         val current = _state.value
         val preview = current.preview ?: return
         if (current.isApplying) return
+        val applyStart = current.previewStartDate ?: current.startDate
+        val applyEnd = current.previewEndDate ?: current.endDate
         _state.value = current.copy(isApplying = true, applyError = null, applyMessage = null)
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val result = applyUseCase(
-                    current.startDate,
-                    current.endDate,
+                    applyStart,
+                    applyEnd,
                     preview.entries,
                     current.previewMode,
                 )
@@ -348,9 +335,10 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
                     preview = null,
                     previewLoading = false,
                     previewError = null,
+                    previewStartDate = null,
+                    previewEndDate = null,
                     applyMessage = "已同步到日历计划：新增 ${result.addedCount} 条，修改 ${result.modifiedCount} 条，删除 ${result.removedCount} 条；实际训练记录未受影响。",
                 )
-                loadContextInternal()
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Exception) {

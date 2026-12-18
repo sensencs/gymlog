@@ -408,19 +408,19 @@ internal fun AiDateRangeCard(
                     }
                 }
             }
+            error?.let { message ->
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
             if (onApply != null) {
                 Text(
                     text = stringResource(R.string.ai_date_range_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                error?.let { message ->
-                    Text(
-                        text = message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
                 Button(
                     onClick = onApply,
                     modifier = Modifier.fillMaxWidth(),

@@ -5,7 +5,7 @@
 ## 当前进度
 
 - 包名：`com.example.gymlog`
-- 版本：`0.30.0`（versionCode 42），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
+- 版本：`0.31.0`（versionCode 43），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
 - 底部导航：**主页**、**日历**、**统计** 三个 Tab，使用 `HorizontalPager` 支持主页面左右滑动切换且与底部选中状态双向同步；设置从主页右上角齿轮进入独立全屏页面（带返回）；动作库页面保留，可从设置「动作库管理」或添加/更换动作选择器底部「动作库管理」进入
 - 二级页面（设置、用户信息、AI 对话/兜底工具、饮食、动作库、训练计划导入、今日详情、日历某天详情等）由 `SwipeBackContainer` 支持横向滑动/边缘滑动调用同一返回回调，并在容器内注册 `BackHandler` 使系统返回手势/返回键也走同一个 `onBack`（页面内部更具体的 `BackHandler` 优先）；主 Tab 内横滑只切 Tab，不使用返回手势容器；根 Tab 页面注册根 `BackHandler`：非首页返回首页、首页忽略（不 `finish()` Activity、不退出 App），避免边缘右滑或系统返回手势误杀任务栈；代码中没有误调用 `Activity.finish()`
 - **主页**（默认首页）：
@@ -74,13 +74,14 @@
 - **折叠式设置页**：用户信息、AI 对话/分析、AI 接口配置、主题模式、主页图片、动作库、倒计时与提醒、训练计划、数据导入导出等 9 个模块每次进入设置页都默认全部收起（`expandedKey` 使用普通 `remember`，初始 null，不恢复上次展开状态），仅显示标题 + 简短摘要；用户信息摘要显示「未填写 / 已填写」，点击标题在模块内展开名字/年龄/身高/体重输入框和保存按钮（仍保留「打开完整用户信息编辑页」入口），保存成功后自动收起并刷新摘要；其他模块点击标题展开、再次点击收起（同一时间最多展开一个模块），原有按钮/输入框/开关/导入导出功能全部保留；不改变或影响任何已保存数据
 - **主题模式**：设置页「主题模式」模块三选一：日间模式 / 夜间模式 / 跟随系统（默认跟随系统）；`ThemeViewModel` 状态驱动 `GymLogTheme(themeMode)`，切换立即全局生效并写入 SharedPreferences，重启保留；跟随系统使用 `isSystemInDarkTheme()` 自动切换；`GymLogTheme` 同步设置系统状态栏/导航栏图标明暗；所有页面、卡片、文字、按钮与高亮统一使用 `MaterialTheme.colorScheme`（日历绿色容量标签/对勾/圆点使用 primary/onPrimary，计划标记使用 tertiary/onTertiary，提示遮罩使用 scrim/surface），主题相关高亮/标记/遮罩不再硬编码固定颜色
 - **用户信息**：设置页顶部入口，显示摘要（未填显示「点击填写」）；点击进入全屏编辑页，可编辑名字、年龄、身高 cm、体重 kg（身高体重支持小数）；输入校验在 `UserProfileValidator`，非法值显示字段级错误不保存不崩溃；数据保存到 Room `user_profile` 单行表，重启保留
-- **AI 对话 / 分析（App 内直接对话，纯手动）**：设置页 AI 入口进入聊天页，包含用户/AI 消息气泡、底部输入框与发送按钮、日期范围选择；首次进入或点击「载入训练数据」时在本地整理系统上下文（用户信息、训练计划、实际记录、完成率、容量统计与计划输出要求），不发起网络请求
-  - 日期范围改为草稿+应用：点起止日期弹出带标题和「确定」按钮的 DatePicker；选择后只更新草稿，日期选择区显式提供「应用日期范围」按钮；起止颠倒或超出 2000–2100 时显示 `AiDateRangeValidator` 错误提示不崩溃；应用成功后重新生成系统上下文，上下文卡显示「已应用范围：yyyy-MM-dd ~ yyyy-MM-dd」并提供「重新载入该范围训练数据」按钮；应用/重新载入均为纯本地操作，仍只有用户点击发送才发 AI 请求
+- **AI 对话 / 分析（选日期 → 发送时内部读取数据）**：设置页 AI 入口进入聊天页，包含用户/AI 消息气泡、底部输入框与发送按钮、日期范围选择；点起止日期弹出 DatePicker 后立即生效，不再需要「应用日期范围」或手动「载入训练数据」；非法范围（起止颠倒或超出 2000–2100）由 `AiDateRangeValidator` 提示并阻止发送
+  - 只有用户点击「发送」时 `AiChatViewModel.sendMessage()` 才在发送任务内部调用 `BuildAiChatContextUseCase`：复用 `BuildAiAnalysisReportUseCase` 生成用户信息/训练计划/实际训练/完成率/容量，复用 `GetDietMacroSummaryUseCase` + `ObserveDietNutritionTrendUseCase` 生成饮食汇总与每日趋势，复用 `ObserveWeightCurveUseCase` + `ObserveLatestWeightUseCase` 生成体重统计，复用 `ObserveAerobicStatsUseCase` 生成有氧统计；所有读取走既有 Repository/统计聚合，无重复查询、不直接访问 DAO；上下文由纯格式化器 `AiChatContextFormatter` 拼装
   - 设置页「AI 接口配置（OpenAI 兼容）」配置 Base URL、API Key、模型，保存到 Room `ai_config` 单行表（DB v13，`MIGRATION_12_13` 只新建该表）；API Key 输入框掩码显示，仅保存在本机
-  - 只有用户点击「发送」才由 `AiChatViewModel.sendMessage()` 调用 `SendAiChatUseCase` → `OpenAiCompatibleChatRepository`，以 POST JSON 请求 `Base URL + /chat/completions`（`Authorization: Bearer` 若配置 API Key）；没有后台自动请求；请求期间显示「AI 正在回复…」并可点击「取消」，取消会 disconnect 当前连接；失败显示友好错误不崩溃
+  - 上下文构建完成后复用 `SendAiChatUseCase` → `OpenAiCompatibleChatRepository`，以 POST JSON 请求 `Base URL + /chat/completions`（`Authorization: Bearer` 若配置 API Key）；没有后台自动请求；请求期间显示正在读取/等待回复并可点击「取消」，取消会 disconnect 当前连接；数据读取失败或请求失败显示友好错误不崩溃
   - AI 回复到达后本地调用 `AiPlanResponseExtractor` 检测可解析计划：消息下方显示「同步到日历」按钮；点击弹出预览弹窗，展示新增/修改/删除的日期、动作、重量、组数，选择「追加」或「覆盖该时间段计划」，确认后由 `ApplyAiPlanUseCase` 只写入 `plan_entries`，日历通过 Room Flow 自动刷新；不会删除实际训练记录；解析失败显示友好提示
-  - AI 回复的检测/预览/确认仍使用 `AiPlanResponseExtractor`、AI 提示词中的 `date,week,weekday,exercise,sets,reps,weight_kg,notes` 计划调整数据要求；原复制/粘贴流程保留为聊天页右上角「复制/粘贴兜底」中的旧页面，不作为主流程
-- 以下为旧复制/粘贴兜底工具（聊天页右上角进入）：
+  - AI 回复的检测/预览/确认仍使用现有 `AiPlanResponseExtractor`、`ExtractAiPlanResponseUseCase`、`ApplyAiPlanUseCase` 与计划预览弹窗，继续沿用 `date,week,weekday,exercise,sets,reps,weight_kg,notes` 计划调整数据约定；每条 AI 回复记录发送时日期范围，预览/应用按该范围执行，避免改日期后同步错位
+  - 旧复制/粘贴兜底入口（聊天页右上角按钮）已隐藏，`AiAnalysisScreen`/旧报告、提示词和剪贴板逻辑保留，不改动、不清理已有数据
+- 以下为旧复制/粘贴兜底工具（入口已隐藏，代码保留）：
 - `BuildAiAnalysisReportUseCase` 读取用户信息、时间段内计划条目/计划日程、实际训练记录，生成 Markdown 风格结构化文本：实际记录含日期、动作、组序号、组类型、重量×次数、完成状态、RPE、备注；另含计划/实际完成率与正式组容量统计、按动作容量；支持一键复制分析文本
 - **发送给 AI 分析（纯手动）**：`BuildAiSendPromptUseCase` 在报告后附加系统提示词，明确要求 AI 在建议末尾附上“计划调整数据”代码块（优先 CSV：`date,week,weekday,exercise,sets,reps,weight_kg,notes`，日期优先，无法确定日期时用相对分析范围起点的周数/星期；支持管道行/键值行兜底，并说明无需调整时不要输出虚假数据）；点击按钮只复制完整提示词到剪贴板，App 不会自动发起任何 AI/网络请求；原「复制分析文本」保留
 - **AI 返回内容同步**：页面提供「粘贴 AI 返回内容」输入框和「同步 AI 计划到日历」按钮；`AiPlanResponseExtractor` 优先提取 fenced code block、Markdown 表格、CSV 段，找不到再用带标签/日期/周数/宽自然语言行兜底，支持个别坏行跳过、周数/星期换算成日期；解析后仍先预览新增/修改/删除，选择「追加」或「覆盖该时间段计划」并确认后才通过 `ApplyAiPlanUseCase` 写入计划表，不删除实际训练记录；失败给友好提示；原「兜底：直接粘贴调整后的计划」入口完整保留

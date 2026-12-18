@@ -51,13 +51,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.gymlog.R
 import com.example.gymlog.domain.model.AiChatRole
 import com.example.gymlog.domain.model.ChatUiMessage
+import java.time.LocalDate
 
 private enum class ChatDateTarget { START, END }
 
 @Composable
 fun AiChatScreen(
     onBack: () -> Unit,
-    onOpenLegacyTools: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: AiChatViewModel = viewModel(key = "ai-chat"),
 ) {
@@ -97,9 +97,6 @@ fun AiChatScreen(
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
-            TextButton(onClick = onOpenLegacyTools) {
-                Text(stringResource(R.string.ai_legacy_tools_entry))
-            }
         }
         HorizontalDivider()
         LazyColumn(
@@ -110,18 +107,17 @@ fun AiChatScreen(
         ) {
             item(key = "chat-date") {
                 AiDateRangeCard(
-                    startDate = uiState.draftStartDate,
-                    endDate = uiState.draftEndDate,
+                    startDate = uiState.startDate,
+                    endDate = uiState.endDate,
                     onPickStart = { dateTarget = ChatDateTarget.START },
                     onPickEnd = { dateTarget = ChatDateTarget.END },
-                    onApply = viewModel::applyDateRange,
                     error = uiState.dateRangeError,
                 )
             }
             item(key = "chat-context") {
-                AiContextCard(
-                    uiState = uiState,
-                    onReload = viewModel::loadContext,
+                AiAutoContextCard(
+                    startDate = uiState.startDate,
+                    endDate = uiState.endDate,
                 )
             }
             if (uiState.messages.isEmpty()) {
@@ -253,7 +249,7 @@ fun AiChatScreen(
     }
 
     dateTarget?.let { target ->
-        val initial = if (target == ChatDateTarget.START) uiState.draftStartDate else uiState.draftEndDate
+        val initial = if (target == ChatDateTarget.START) uiState.startDate else uiState.endDate
         AiDatePickerDialog(
             initialDate = initial,
             title = stringResource(
@@ -262,9 +258,9 @@ fun AiChatScreen(
             onDismiss = { dateTarget = null },
             onConfirm = { date ->
                 if (target == ChatDateTarget.START) {
-                    viewModel.setDraftStartDate(date)
+                    viewModel.setStartDate(date)
                 } else {
-                    viewModel.setDraftEndDate(date)
+                    viewModel.setEndDate(date)
                 }
             },
         )
@@ -286,11 +282,10 @@ fun AiChatScreen(
 }
 
 @Composable
-private fun AiContextCard(
-    uiState: AiChatUiState,
-    onReload: () -> Unit,
+private fun AiAutoContextCard(
+    startDate: LocalDate,
+    endDate: LocalDate,
 ) {
-    var showContext by rememberSaveable { mutableStateOf(false) }
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
@@ -300,80 +295,25 @@ private fun AiContextCard(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.ai_chat_context_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = stringResource(
-                            R.string.ai_chat_applied_range,
-                            uiState.startDate.toString(),
-                            uiState.endDate.toString(),
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                TextButton(
-                    onClick = onReload,
-                    enabled = !uiState.isContextLoading,
-                ) {
-                    Text(stringResource(R.string.ai_chat_reload_context))
-                }
-            }
-            when {
-                uiState.isContextLoading -> {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    Text(
-                        text = stringResource(R.string.ai_chat_context_loading),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                uiState.contextError != null -> {
-                    Text(
-                        text = stringResource(R.string.ai_chat_context_failed, uiState.contextError),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-                uiState.contextText.isNotBlank() -> {
-                    Text(
-                        text = stringResource(R.string.ai_chat_context_loaded),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    TextButton(onClick = { showContext = !showContext }) {
-                        Text(
-                            stringResource(
-                                if (showContext) R.string.ai_chat_hide_context else R.string.ai_chat_view_context,
-                            ),
-                        )
-                    }
-                    if (showContext) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            SelectionContainer {
-                                Text(
-                                    text = uiState.contextText,
-                                    modifier = Modifier.padding(8.dp),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontFamily = FontFamily.Monospace,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            Text(
+                text = stringResource(R.string.ai_chat_auto_context_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = stringResource(
+                    R.string.ai_chat_auto_context_range,
+                    startDate.toString(),
+                    endDate.toString(),
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                text = stringResource(R.string.ai_chat_auto_context_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
