@@ -64,4 +64,4 @@
 - 默认：**只做本地 commit，不自动 `git push`**；只有用户明确说“push/推送到 GitHub”时才执行 push，并在完成后报告分支/推送范围。
 - 不提交构建产物、临时日志/截图/本地签名文件；不覆盖用户已有改动；提交前 `git status` 确认仅包含本任务文件。
 - Commit message 写清范围与验证；文档变更也要提交。保持 `README.md`、`ARCHITECTURE.md`、`DATABASE.md`、`CHANGELOG.md`、`AI_HANDOFF.md`、`AGENTS.md` 与代码一致。
-- 当前版本/数据库版本作为文档基线：`0.46.0` / versionCode `59` / DB v26；每次功能变更同步更新本句所在文档或相应版本记录。
+- 当前版本/数据库版本作为文档基线：`1.0.0` / versionCode `60` / DB v26；每次功能变更同步更新本句所在文档或相应版本记录。

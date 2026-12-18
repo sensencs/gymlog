@@ -1,7 +1,7 @@
 # AI_HANDOFF — CatGym / gymlog 跨 AI 交接快照
 
-> 快照日期：2026-12-19。版本 `0.46.0` / versionCode `59` / DB v26。
-> 功能基线：`8000716`（`origin/main` 已推送）。本文档沉淀完成后的本地文档提交以 `git log -1` 为准。
+> 快照日期：2026-12-19。版本 `1.0.0` / versionCode `60` / DB v26。
+> 功能基线：`8000716`（已推送）。公开前的文档/版本收尾提交即 `v1.0.0` tag 指向，具体 hash 以 `git log -1` / `git describe --tags` 为准。
 > 规则：文中“待确认”表示未从代码/验证中完全确认，不要当作已实现承诺。
 
 ## 1. 项目定位与技术栈
@@ -124,17 +124,17 @@
 2. **分层遗留**：部分 ViewModel/UseCase 直接依赖 `data` 具体 Repository（如训练/计划/动作/AI 相关），并非全部走 `domain/repository` 接口；`StatsViewModel`、`CalendarViewModel` 等类较大，后续可继续拆纯 mapper/UseCase。新代码不要把遗留写法当模板。
 3. **动作库资产体积/首次启动**：`assets/exercises.json` 约 17.4MB，首次按 `SEED_VERSION=1` 解析导入 1324 行；APK 约 18MB（debug 未混淆）。不要清空用户 `exercises` 表/重灌种子。
 4. **动作媒体与许可仍需复核（待确认）**：当前 `ExerciseMediaRepository` 通过远程镜像按需加载预置缩略图/GIF（不打包媒体文件，离线只回退占位）；媒体版权 Gym visual、可能有独立许可，`NOTICE` 与上游条款需在公开分发前复核。远程可达性依赖网络/镜像。
-5. **AI 安全/兼容性**：`ai_config.apiKey` 以明文存 Room；未接系统安全存储/加密；仅支持 OpenAI 兼容 `/chat/completions` 非流式，供应商差异适配/超时策略待确认；release 签名/混淆/发布配置未完成（当前只验证 debug APK）。
+5. **AI 安全/兼容性**：`ai_config.apiKey` 以明文存 Room；未接系统安全存储/加密；仅支持 OpenAI 兼容 `/chat/completions` 非流式，供应商差异适配/超时策略待确认；GitHub Release 提供 debug APK，release 签名/混淆/上架配置未完成。
 6. **饮水历史目标缺失**：只存当前饮水目标（SharedPreferences），历史日期不存目标快照；饮水达标/成就与当月达标按当前目标回算历史。若产品要求“按当天目标”，需新增目标历史表/字段 + Migration + 老数据兼容方案（待确认）。`AchievementViewModel` 触发源未包含 SharedPreferences 目标变化（进入成就墙有显式 refresh）；单独改目标可能需再触发数据变化/刷新。
 7. **月挑战模板演进兼容**：`monthly_challenge` 只存 `templateId` 与快照展示字段，不存 metric/ruleType；Evaluator 依赖当前 `MonthlyChallengeCatalog.byTemplateId`。修改/删除模板 id 会导致历史月挑战无法按旧口径评估（待确认兼容策略）。
 8. **自定义动作命名/旧数据**：编辑器标签“中文必填”和 UI/Repository 实际只校验非空（未强制 Han 字符）；旧自定义动作若只有名称、`bodyPart/target` 无法映射会归“其他”，需要用户编辑；自定义本地 GIF 在 `ExerciseMediaRepository` 被映射为 `imageUrls`、`gifUrls` 为空，实际动图播放效果待真机确认（无本地媒体时占位/“暂无动图”已实现）。图片复制仅检查非空，未限制大小/格式/清理策略，待确认。
 9. **文档历史残留**：`docs/ARCHITECTURE.md` 是 v9 时期记录（已标历史）；根目录文档才是当前基线。`docs/datasets/README.md` 已补充当前远程媒体行为的说明，授权本身仍需复核（见第 4 条）。README 旧长进度清单已收敛为当前概览 + CHANGELOG。
-10. **发布/部署待确认**：只验证 debug 构建；APK 路径 `app/build/outputs/apk/debug/app-debug.apk`；release 签名/混淆/上架流程未配置。没有云备份，卸载会丢本地数据（CSV 导出是唯一备份方式）。
+10. **发布/部署待确认**：GitHub Release 附件为 debug APK（`app/build/outputs/apk/debug/app-debug.apk`）；release 签名/混淆/上架流程未配置。没有云备份，卸载会丢本地数据（CSV 导出是唯一备份方式）。
 
 ## 7. 给外部 AI 的 10 行内交接说明
 
 1. 先读 README、ARCHITECTURE、DATABASE、AI_HANDOFF、AGENTS 与最近 CHANGELOG，再查看 `git status`/版本/DB v26。
-2. 当前为 `0.46.0`（59），功能基线 commit `8000716` 已推送；默认只本地 commit，不自动 push。
+2. 当前为 `1.0.0`（60），功能基线 commit `8000716` 已推送；发布 tag `v1.0.0`；默认只本地 commit，不自动 push。
 3. 架构：Compose UI 只读 ViewModel UiState，规则在 UseCase/ViewModel/纯领域函数，数据经 Repository；不要直接查 DAO/SQL。
 4. 不要破坏：DEFAULT-only 正式容量（热身/递减不计）、组打勾整行高亮、完成态由组推导、倒计时先弹卡片再最小化、AI 仅手动发送且只改计划表。
 5. 保持饮食完整文案、kcal/g 拆图、日均按有记录天数；饮水每日唯一累计且不为负；不动无关模块。

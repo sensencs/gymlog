@@ -1,6 +1,6 @@
 # 架构说明（ARCHITECTURE）
 
-> 适用版本：`0.46.0`（versionCode 59，DB v26）。
+> 适用版本：`1.0.0`（versionCode 60，DB v26）。
 > 本文描述当前代码的实际分层与工程边界；[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 是 v9 时期的历史快照，仅保留作背景，不再作为当前约束来源。
 
 ## 1. 总体结构

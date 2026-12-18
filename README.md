@@ -3,7 +3,7 @@
 本地优先的 Android 健身记录应用：按组记录训练、查看日历/统计、管理动作库与自定义动作，并覆盖饮食、饮水、体重、有氧、训练计划导入、CSV 导出和手动 AI 分析。
 
 - 包名 / applicationId：`com.example.gymlog`
-- 当前版本：`0.46.0`（versionCode `59`）
+- 当前版本：`1.0.0`（versionCode `60`）
 - 仓库：<https://github.com/sensencs/gymlog>
 - 当前验证基线：`assembleDebug` + `testDebugUnitTest` 通过，214 个 JVM 单元测试；详细结论见 [AI_HANDOFF.md](AI_HANDOFF.md)
 
@@ -17,6 +17,16 @@
 | [CHANGELOG.md](CHANGELOG.md) | 按日期/版本归纳的重要功能与修复 |
 | [AGENTS.md](AGENTS.md) | 后续 AI/开发者的固定工作规则 |
 | [AI_HANDOFF.md](AI_HANDOFF.md) | 跨 AI 可读的项目快照、业务红线、已知问题 |
+| [OUR_CHAT_SUMMARY.md](OUR_CHAT_SUMMARY.md) | CatGym 需求演进与外部 AI 协作总结 |
+| [LICENSE](LICENSE) | 项目源代码 MIT 许可证 |
+
+## 如何用 AI / 新会话继续开发
+
+1. **先读文档**：按 [AI_HANDOFF.md](AI_HANDOFF.md) → [ARCHITECTURE.md](ARCHITECTURE.md) → [DATABASE.md](DATABASE.md) → [AGENTS.md](AGENTS.md) 的顺序了解项目快照、分层与红线；需求背景可读 [OUR_CHAT_SUMMARY.md](OUR_CHAT_SUMMARY.md) 与 [CHANGELOG.md](CHANGELOG.md)。
+2. **先看现状**：执行 `git status --short --branch` 与 `git log -10 --oneline`，确认当前版本、DB 版本和是否有未提交改动，再开始任务。
+3. **遵守约束**：严格按 [AGENTS.md](AGENTS.md) 工作——先列改动文件与职责，再按数据层/迁移 → 业务层 → UI → 单测推进；不破坏已上线业务规则，不顺手改无关模块，不编造不确定信息（写“待确认”）。
+4. **验证与交付**：跑 `assembleDebug` + `testDebugUnitTest`；按要求做真机检查；更新相关文档；默认只做本地 commit，**不要自动 push**，只有用户明确要求时才推送。
+5. **交接给下一个 AI**：更新 [AI_HANDOFF.md](AI_HANDOFF.md) 的版本/功能现状/已知问题（必要时更新 CHANGELOG、DATABASE、ARCHITECTURE），保证新会话不依赖聊天记录也能继续。
 
 ## 功能概览
 
@@ -88,16 +98,26 @@ docs/                     数据集许可/NOTICE 与历史设计快照
 
 `docs/ARCHITECTURE.md` 是 v9 时期的历史设计记录；当前架构以根目录文档为准。
 
-## 数据与素材来源
+## 第三方数据与素材署名
 
-- 预置动作库：`hasaneyldrm/exercises-dataset`（MIT；commit `7455efae…`，1324 条），原样保存在 `app/src/main/assets/exercises.json`；应用只读取 `name`、`body_part`、`equipment`、`target` 等核心字段并导入 Room。
-- 动作媒体：预置动作的缩略图/GIF 通过 `exercise_media.json` 中的相对路径按需从远程镜像加载，不打包进 APK；媒体版权与许可见 [docs/datasets/exercises-dataset.NOTICE.md](docs/datasets/exercises-dataset.NOTICE.md)。自定义动作图片由用户从系统相册选择并复制到 App 私有目录。
-- 中文动作名：中文翻译版数据集别名 + `Foveluy/Xunji-movements` 训记标准名（本地 assets）。
-- 本地食物库：`assets/china_food_composition/` 的《中国食物成分表》分类 JSON（来源与处理见其中的 `SOURCE.md`）；应用仅使用四类营养值完整的记录。
-- 肌群热图 SVG：`@musclemap/assets`（MIT），许可见 `app/src/main/assets/MuscleMap_LICENSE.txt`。
+> 项目**源代码**按根目录 [LICENSE](LICENSE) 的 MIT License 发布；第三方数据/媒体不自动适用该 MIT 许可，保留各自条款/待确认项。
+
+| 素材/数据 | 来源与版本 | 许可/说明 |
+|---|---|---|
+| 预置动作数据（1324 条） | [hasaneyldrm/exercises-dataset](https://github.com/hasaneyldrm/exercises-dataset)（`data/exercises.json`，commit `7455efae41b330c265e7cd4b78dfa848e7ce5ebd`） | 数据部分 MIT；保存在 `assets/exercises.json`；完整许可见 [docs/datasets](docs/datasets/README.md) |
+| 动作中文翻译名 | [中文翻译版 exercises-dataset](https://gitee.com/will-eventually-become-a-cat/exercises-dataset)（历史 README 记录 commit `9345ecb…`，完整 hash 待确认） | 本地 `assets/exercise_zh.json`；上游许可/翻译授权**待确认**，公开再分发前请复核 |
+| 训记标准中文名 | [Foveluy/Xunji-movements](https://github.com/Foveluy/Xunji-movements)（commit `61064231da4bf9fcb37d2e23b29737271c0ab921`） | 本地 `assets/xunji_movements_zh.txt`、`xunji_alias_map.json`；上游许可**待确认** |
+| 预置动作媒体（缩略图/GIF） | Gym visual — <https://gymvisual.com/>（经 hasaneyldrm/exercises-dataset 的 `exercise_media.json` 路径引用） | 版权归 Gym visual；不打包在 APK 内，运行时按需远程加载；具体条款见 [NOTICE](docs/datasets/exercises-dataset.NOTICE.md)；公开再分发前请复核授权 |
+| 饮水水杯轮廓 | Atlas Icons — <https://proicons.com/icons/88765/water-glass/> | MIT；源 SVG 转为 `res/drawable/ic_water_glass.xml`；动态水位/波纹由 Compose Canvas 绘制（`WaterGlassCup.kt`） |
+| 肌群热图 SVG | [MuscleMap / @musclemap/assets](https://www.npmjs.com/package/@musclemap/assets) `1.1.0`（MuscleMap contributors） | MIT，Copyright (c) 2026 Jsplice / MuscleMap contributors；许可见 `assets/MuscleMap_LICENSE.txt` |
+| 本地食物成分数据 | [Sanotsu/china-food-composition-data](https://github.com/Sanotsu/china-food-composition-data)（commit `d15675c27582748307023b7ee7aca2a63fc52756`） | `assets/china_food_composition/`，处理规则见其 `SOURCE.md`；上游许可/再分发授权**待确认** |
+| 应用图标 / 主页默认猫咪图 | 项目内资源（历史开发上传素材） | 具体原作者/授权信息**待确认**；对外商用或二次分发前请核实 |
+
+第三方开源库（Jetpack Compose、Room、Coil 等）按各自许可证使用，版本见 `gradle/libs.versions.toml` 与 `app/build.gradle.kts`。
 
 ## 开发约定
 
 - 业务规则、Room Migration、禁止事项与提交流程见 [AGENTS.md](AGENTS.md) 和 [ARCHITECTURE.md](ARCHITECTURE.md)。
 - 默认只做**本地 commit**，不要自动 `git push`；只有用户明确要求时才推送。
 - 不确定的实现/数据口径在文档中写“待确认”，不要猜测。
+- 源码许可见 [LICENSE](LICENSE)；提交第三方素材前请确认来源与授权并在 README/`docs/` 更新署名。

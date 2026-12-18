@@ -1,8 +1,13 @@
 # CHANGELOG
 
-本文件按**日期 + 版本**归纳已完成的重要功能与修复；版本号来自 `app/build.gradle.kts` 的 git 历史。完整逐提交记录以 `git log` 为准；数据库结构变化以 [DATABASE.md](DATABASE.md) 为准。当前版本：`0.46.0`（versionCode 59）。
+本文件按**日期 + 版本**归纳已完成的重要功能与修复；版本号来自 `app/build.gradle.kts` 的 git 历史。完整逐提交记录以 `git log` 为准；数据库结构变化以 [DATABASE.md](DATABASE.md) 为准。当前版本：`1.0.0`（versionCode 60）。
 
 ## 2026-12-19
+
+### 1.0.0 — 公开发布收尾
+- 根目录补齐/校对 README、ARCHITECTURE、DATABASE、CHANGELOG、AGENTS、AI_HANDOFF、OUR_CHAT_SUMMARY、LICENSE（MIT）。
+- README 增加“如何用 AI / 新会话继续开发”与第三方数据/素材署名清单（动作数据、中文名/训记名、Gym visual 媒体、Atlas Icons 水杯、MuscleMap 肌群图、食物成分数据）；应用版本统一为 `1.0.0` / versionCode `60`。
+- 发布前扫描已跟踪文件：未发现真实 API Key/Token、keystore、数据库备份或本地绝对路径；`local.properties` 保持在 `.gitignore` 且未跟踪。功能代码无改动。
 
 ### 0.46.0 — 动作库与选择器分类筛选
 - 动作库、训练添加/替换动作、计划替换选择器统一增加 12 类筛选：全部、10 个标准肌肉分类、自定义，显示计数并支持与中文/英文搜索组合。
