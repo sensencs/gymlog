@@ -317,3 +317,42 @@ val MIGRATION_21_22: Migration = object : Migration(21, 22) {
         )
     }
 }
+
+/** v22 -> v23：新增成就解锁与月度挑战快照两张表；只建新表/唯一索引，旧表数据保持不变。 */
+val MIGRATION_22_23: Migration = object : Migration(22, 23) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `unlocked_achievement` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `achievementId` TEXT NOT NULL,
+                `level` INTEGER NOT NULL,
+                `unlockedAt` INTEGER NOT NULL,
+                `snapshotValue` REAL NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_unlocked_achievement_achievementId` ON `unlocked_achievement` (`achievementId`)",
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `monthly_challenge` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `monthKey` TEXT NOT NULL,
+                `templateId` TEXT NOT NULL,
+                `title` TEXT NOT NULL,
+                `description` TEXT NOT NULL,
+                `targetValue` REAL NOT NULL,
+                `unit` TEXT NOT NULL,
+                `emoji` TEXT NOT NULL,
+                `completed` INTEGER NOT NULL,
+                `completedAt` INTEGER
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_monthly_challenge_monthKey` ON `monthly_challenge` (`monthKey`)",
+        )
+    }
+}

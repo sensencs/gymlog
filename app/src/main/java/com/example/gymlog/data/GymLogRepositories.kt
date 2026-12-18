@@ -17,6 +17,8 @@ import com.example.gymlog.domain.repository.AerobicRepository
 import com.example.gymlog.domain.repository.AerobicTypeRepository
 import com.example.gymlog.domain.repository.StatsCategoryRepository
 import com.example.gymlog.domain.repository.WaterRepository
+import com.example.gymlog.domain.repository.AchievementRepository
+import com.example.gymlog.domain.repository.MonthlyChallengeRepository
 
 /**
  * 应用内 Repository 组合入口。ViewModel 通过这里获取仓库，不直接接触 Room/DAO。
@@ -64,6 +66,12 @@ object GymLogRepositories {
 
     fun water(context: Context): WaterRepository =
         RoomWaterRepository(database(context).waterRecordDao())
+
+    fun achievements(context: Context): AchievementRepository =
+        RoomAchievementRepository(database(context).unlockedAchievementDao())
+
+    fun monthlyChallenges(context: Context): MonthlyChallengeRepository =
+        RoomMonthlyChallengeRepository(database(context).monthlyChallengeDao())
 
     fun foodNutrition(context: Context): FoodNutritionRepository =
         LocalFoodNutritionRepository(context.applicationContext)
