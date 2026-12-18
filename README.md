@@ -5,7 +5,7 @@
 ## 当前进度
 
 - 包名：`com.example.gymlog`
-- 版本：`0.36.0`（versionCode 49），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
+- 版本：`0.37.0`（versionCode 50），launcher 图标为上传的猫咪举铁图（含 mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 各密度 PNG 与自适应图标）
 - 底部导航：**主页**、**日历**、**统计** 三个 Tab，使用 `HorizontalPager` 支持主页面左右滑动切换且与底部选中状态双向同步；设置从主页右上角齿轮进入独立全屏页面（带返回）；动作库页面保留，可从设置「动作库管理」或添加/更换动作选择器底部「动作库管理」进入
 - 二级页面（设置、用户信息、AI 对话/兜底工具、饮食、动作库、训练计划导入、今日详情、日历某天详情等）由 `SwipeBackContainer` 支持横向滑动/边缘滑动调用同一返回回调，并在容器内注册 `BackHandler` 使系统返回手势/返回键也走同一个 `onBack`（页面内部更具体的 `BackHandler` 优先）；主 Tab 内横滑只切 Tab，不使用返回手势容器；根 Tab 页面注册根 `BackHandler`：非首页返回首页、首页忽略（不 `finish()` Activity、不退出 App），避免边缘右滑或系统返回手势误杀任务栈；代码中没有误调用 `Activity.finish()`
 - **主页**（默认首页）：
@@ -60,6 +60,7 @@
 - **饮食曲线单位与 tooltip**：`CurveChart` 通用组件支持可选左/右轴（`CurveAxis(label, unit, includeZero, tickCount)`）；卡路里图使用左轴 kcal，总曲线图统一左轴 g，刻度带单位；图例与标签明确带单位，点击分类名或曲线时曲线加粗/其余变淡且轴标题/刻度高亮；两个图表均支持点击或长按数据点显示日期 + 带单位数值 tooltip（统一由 `CurveChart` 绘制与命中）
 - **饮食空数据与真实日均**：`DietDailyTotal.hasRecords` 标记由 `fillMissingDietDays` 补齐的无记录天；`StatsViewModel` 过滤无记录天后再交给 `StatsDietUiState.trend`，不再把 0 与后续点连线；`calculateDietDailyAverages` 按有记录天数计算卡路里/蛋白质/脂肪/碳水日均（无记录为 0）；两个趋势图都只使用有记录天，空数据不绘制贴底 0 线
 - **饮食曲线双指缩放与拖动**：通用 `CurveChart` 增加 `zoomEnabled` 与内部 `CurveViewport`（`CurveChartViewport.kt`）：双指捏合缩放 X 轴时间范围（最小显示跨度限制、最大为全范围），放大后单指水平拖动 pan 并限制边界不越界留白；缩放/pan 只消费图表区域横向手势与双指手势，单指纵向拖动仍交给外层 LazyColumn 滚动；双击图表或缩放后出现的「重置缩放」按钮恢复全范围；缩放后重新计算可见区间的 Y 轴 bounds/刻度/单位（卡路里图左 kcal，总曲线图统一左 g），图例、分类/曲线高亮、点击/长按 tooltip 均使用当前 viewport 映射；空数据、单点或仅 2 点安全禁用缩放；饮食总览与总曲线启用缩放，其他页面默认不启用
+- **饮食本地中文食物库（0.37.0）**：从 GitHub `Sanotsu/china-food-composition-data` 的固定 commit `d15675c27582748307023b7ee7aca2a63fc52756` 拉取推荐版 `json_data_v3_20260825_qwen38max_kimi_k3_fixed_en` 下 61 个原始分类 JSON（1677 条，约 1.32MB），原样存入 `app/src/main/assets/china_food_composition/` 并附 `SOURCE.md`；`LocalFoodNutritionRepository` 用 `AssetManager` 本地解析 `foodCode/foodName/energyKCal/protein/fat/CHO`（每 100g；`Tr` 按痕量 0，`—`/空值/`un` 等缺失条目不进入自动估算库，不强行补 0），额外支持 `englishName` 检索；`SearchFoodCompositionUseCase` 在领域层做中文名/基础名/前缀/包含/子序列/错字相似度排序（如“鸡胸肉”召回“鸡胸脯肉（代表值）”、“西蓝花”召回“西兰花”）；`CalculateFoodPortionUseCase` 按克或份自动换算（1 份 = 100g，界面明确提示）；添加弹窗输入名称后展示候选，选中只需填份量并自动计算四项营养值，可逐项手动修正、保留修正并恢复自动计算；未找到/无合适候选提示“未找到，可手动输入营养值”，不自动生成 0；旧饮食记录表结构不变（DB v20），编辑旧记录仍以手动模式完整保留原字段；移除旧内置 `food_nutrition.json` 与旧 `EstimateFoodNutritionUseCase`
 - **主题背景修复（0.35.0）**：`GymLogTheme` 改为根级 `Surface(color = colorScheme.background)`，同步用 `ColorDrawable(colorScheme.background)` 设置窗口背景并修正状态栏/导航栏明暗图标；根 `GymLogApp` Box、Scaffold、NavigationBar、`SwipeBackContainer` 与设置页根容器显式使用 `colorScheme.background/surface`；`SettingSectionSurface` 使用 `surface` + `onSurface`，分割线用 `outlineVariant`，避免设置页夜间露出系统浅色窗口；夜间 `DarkColors.background=#0F1210`、`surface=#1A201C`（卡片略亮一档），日间保持浅色；新增 `values-night` 窗口背景与主题资源防止冷启动/切换闪白；审计其余页面硬编码白底（仅在深色悬浮窗/用户自选色块上保留必要的对比色）
 - **统计分类统一管理**：`StatsTrainingMode` 与 `StatsCategorySetting` 归入 domain；`stats_category_setting` 表（DB v20）保存分类排序和显示隐藏，`RoomStatsCategoryRepository` 统一归并/持久化；统计页顶部 `StatsCategoryTabs` 点击切换，**长按约 3 秒**进入排序模式并横向拖动重排（松手持久化），排序模式可点 × 仅隐藏分类入口；设置页新增「统计数据」入口 → `StatsCategorySettingsScreen`，列出全部统计分类及显示/隐藏开关；隐藏/删除仅影响统计页入口，不删除任何训练、饮食、体重、有氧数据
   - **统计页体重视图**：复用相同周期/日期范围选择；`ObserveWeightCurveUseCase` 提供区间每日平均体重，`ObserveLatestWeightUseCase` 提供当前最新体重；卡片显示当前体重、最新日期、区间起始、区间变化（末值-首值 kg）与 `CurveChart` 体重曲线，单点/无数据安全显示

@@ -17,3 +17,6 @@ internal fun mealTitle(mealType: MealType): String = when (mealType) {
 
 internal fun formatProteinGrams(value: Double): String =
     java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString()
+
+internal fun formatFoodNumber(value: Double): String =
+    java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString()

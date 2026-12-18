@@ -6,13 +6,18 @@ import androidx.lifecycle.viewModelScope
 import com.example.gymlog.data.GymLogRepositories
 import com.example.gymlog.domain.model.DietMealSection
 import com.example.gymlog.domain.model.DietRecord
+import com.example.gymlog.domain.model.FoodNutritionEntry
+import com.example.gymlog.domain.model.FoodPortionUnit
 import com.example.gymlog.domain.model.MealType
-import com.example.gymlog.domain.usecase.EstimateFoodNutritionUseCase
+import com.example.gymlog.domain.usecase.CalculateFoodPortionUseCase
 import com.example.gymlog.domain.usecase.ObserveDietDayUseCase
+import com.example.gymlog.domain.usecase.SearchFoodCompositionUseCase
 import java.math.BigDecimal
 import java.time.LocalDate
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -21,19 +26,30 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** 添加/编辑食物表单状态全部在 ViewModel UiState 中，Composable 只读写字段和发事件。 */
+/**
+ * 添加/编辑食物表单状态全部在 ViewModel UiState 中。
+ * 本地库搜索、每 100g 营养值换算、份量单位转换均在 ViewModel/UseCase 完成，Composable 只渲染和回传事件。
+ */
 data class DietFoodFormState(
     val mealType: MealType,
     val editingId: Long? = null,
     val foodName: String = "",
+    /** 从本地食物库选中的食物（每 100g 数据）；null 表示尚未选中，未自动生成的营养值不作为结果。 */
+    val selectedFood: FoodNutritionEntry? = null,
+    val searchCandidates: List<FoodNutritionEntry> = emptyList(),
+    val isSearching: Boolean = false,
+    val searchPerformed: Boolean = false,
+    /** 手动输入模式：未选中候选时允许填写份量说明与营养值；旧记录编辑默认进入此模式。 */
+    val isManualEntry: Boolean = false,
+    val portionAmountText: String = "100",
+    val portionUnit: FoodPortionUnit = FoodPortionUnit.GRAMS,
+    /** 手动模式/旧记录保留的原始份量说明，例如 “100g”“1碗”。 */
     val amount: String = "",
     val caloriesText: String = "",
     val proteinText: String = "",
     val fatText: String = "",
     val carbsText: String = "",
     val note: String = "",
-    /** 自动估算命中的本地食物名；null 表示尚未估算或未命中。 */
-    val matchedFoodName: String? = null,
     val caloriesAuto: Boolean = true,
     val proteinAuto: Boolean = true,
     val fatAuto: Boolean = true,
@@ -57,13 +73,15 @@ data class DietUiState(
 class DietViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = GymLogRepositories.diet(application)
     private val observeDayUseCase = ObserveDietDayUseCase(repository)
-    private val estimateNutrition = EstimateFoodNutritionUseCase(
+    private val searchFoodComposition = SearchFoodCompositionUseCase(
         GymLogRepositories.foodNutrition(application),
     )
+    private val calculateFoodPortion = CalculateFoodPortionUseCase()
     private val selectedDate = MutableStateFlow(LocalDate.now())
     private val formError = MutableStateFlow<String?>(null)
     private val persistenceError = MutableStateFlow<String?>(null)
     private val foodForm = MutableStateFlow<DietFoodFormState?>(null)
+    private var foodSearchJob: Job? = null
 
     private val daySummary = selectedDate.flatMapLatest { date ->
         observeDayUseCase(date.toEpochDay())
@@ -95,6 +113,7 @@ class DietViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     fun selectDate(date: LocalDate) {
+        cancelFoodSearch()
         selectedDate.value = date
         formError.value = null
         foodForm.value = null
@@ -121,15 +140,19 @@ class DietViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openFoodForm(mealType: MealType, existing: DietRecord? = null) {
+        cancelFoodSearch()
         formError.value = null
         persistenceError.value = null
         foodForm.value = if (existing == null) {
             DietFoodFormState(mealType = mealType)
         } else {
+            // 旧记录不迁移、不改写数据库：原样保留名称/份量/营养值，手动修正后仍可保存。
             DietFoodFormState(
                 mealType = existing.mealType,
                 editingId = existing.id,
                 foodName = existing.foodName,
+                selectedFood = null,
+                isManualEntry = true,
                 amount = existing.amount,
                 caloriesText = existing.calories?.toString().orEmpty(),
                 proteinText = existing.proteinGrams?.let(::formatInputNumber).orEmpty(),
@@ -145,20 +168,176 @@ class DietViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun dismissFoodForm() {
+        cancelFoodSearch()
         foodForm.value = null
         formError.value = null
     }
 
     fun updateFoodName(value: String) {
-        updateForm { it.copy(foodName = value) }
+        val form = foodForm.value ?: return
+        val name = value.take(MAX_FOOD_NAME_LENGTH)
+        val selectionCleared = form.selectedFood != null && name != form.selectedFood.name
+        val updated = if (selectionCleared) {
+            // 改回手动搜索其他食物时，丢弃上一食物自动生成/修正的营养值，避免张冠李戴。
+            form.copy(
+                foodName = name,
+                selectedFood = null,
+                searchCandidates = emptyList(),
+                isSearching = false,
+                searchPerformed = false,
+                caloriesText = "",
+                proteinText = "",
+                fatText = "",
+                carbsText = "",
+                caloriesAuto = true,
+                proteinAuto = true,
+                fatAuto = true,
+                carbsAuto = true,
+            )
+        } else {
+            form.copy(
+                foodName = name,
+                searchCandidates = if (form.selectedFood == null) emptyList() else form.searchCandidates,
+                isSearching = false,
+                searchPerformed = false,
+            )
+        }
+        foodForm.value = updated
         clearFormError()
-        autoEstimate()
+        if (updated.selectedFood == null) scheduleFoodSearch(name.trim())
     }
 
-    fun updateAmount(value: String) {
-        updateForm { it.copy(amount = value) }
+    /** 输入停顿期间防抖：取消旧搜索，结果只在仍对应同一查询时回写 UiState。 */
+    private fun scheduleFoodSearch(query: String) {
+        cancelFoodSearch()
+        val current = foodForm.value ?: return
+        if (query.isEmpty()) {
+            foodForm.value = current.copy(
+                searchCandidates = emptyList(),
+                isSearching = false,
+                searchPerformed = false,
+            )
+            return
+        }
+        foodForm.value = current.copy(
+            searchCandidates = emptyList(),
+            isSearching = true,
+            searchPerformed = false,
+        )
+        foodSearchJob = viewModelScope.launch {
+            val results = try {
+                searchFoodComposition(query)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                emptyList()
+            }
+            val latest = foodForm.value ?: return@launch
+            if (latest.selectedFood != null || latest.foodName.trim() != query) return@launch
+            foodForm.value = latest.copy(
+                searchCandidates = results,
+                isSearching = false,
+                searchPerformed = true,
+                isManualEntry = latest.isManualEntry || results.isEmpty(),
+            )
+        }
+    }
+
+    private fun cancelFoodSearch() {
+        foodSearchJob?.cancel()
+        foodSearchJob = null
+    }
+
+    /** 点击候选：只带入每 100g 数据并给默认 100g，随后等待用户填份量自动计算。 */
+    fun selectFoodCandidate(food: FoodNutritionEntry) {
+        cancelFoodSearch()
+        updateForm { form ->
+            calculateNutrition(
+                form.copy(
+                    selectedFood = food,
+                    foodName = food.name,
+                    searchCandidates = emptyList(),
+                    isSearching = false,
+                    searchPerformed = false,
+                    isManualEntry = false,
+                    portionAmountText = "100",
+                    portionUnit = FoodPortionUnit.GRAMS,
+                    amount = "",
+                    caloriesText = "",
+                    proteinText = "",
+                    fatText = "",
+                    carbsText = "",
+                    caloriesAuto = true,
+                    proteinAuto = true,
+                    fatAuto = true,
+                    carbsAuto = true,
+                ),
+            )
+        }
         clearFormError()
-        autoEstimate()
+    }
+
+    /** 未找到/不合适时进入手动模式；不自动填 0。 */
+    fun startManualEntry() {
+        cancelFoodSearch()
+        updateForm { form ->
+            form.copy(
+                selectedFood = null,
+                isManualEntry = true,
+                searchCandidates = emptyList(),
+                isSearching = false,
+                searchPerformed = false,
+                caloriesAuto = false,
+                proteinAuto = false,
+                fatAuto = false,
+                carbsAuto = false,
+            )
+        }
+        clearFormError()
+    }
+
+    fun updatePortionAmount(value: String) {
+        val cleaned = cleanDecimalInput(value).take(MAX_PORTION_TEXT_LENGTH)
+        updateForm { form -> calculateNutrition(form.copy(portionAmountText = cleaned)) }
+        clearFormError()
+    }
+
+    /** 切换克/份时保持实际克数不变（1 份 = 100g）；无法解析时给出对应默认值。 */
+    fun updatePortionUnit(unit: FoodPortionUnit) {
+        val form = foodForm.value ?: return
+        if (form.portionUnit == unit) return
+        val value = parsePositiveAmount(form.portionAmountText)
+        val newText = if (value == null) {
+            if (unit == FoodPortionUnit.GRAMS) "100" else "1"
+        } else {
+            formatInputNumber(value * form.portionUnit.gramsPerUnit / unit.gramsPerUnit)
+        }
+        updateForm { current ->
+            calculateNutrition(
+                current.copy(portionUnit = unit, portionAmountText = newText),
+            )
+        }
+        clearFormError()
+    }
+
+    /** 恢复自动计算：仅作用于当前选中的本地食物。 */
+    fun resetAutoNutrition() {
+        updateForm { form ->
+            calculateNutrition(
+                form.copy(
+                    caloriesAuto = true,
+                    proteinAuto = true,
+                    fatAuto = true,
+                    carbsAuto = true,
+                ),
+            )
+        }
+    }
+
+    /** 手动模式/旧记录可编辑原始份量说明；选中本地食物时使用结构化克/份份量。 */
+    fun updateAmount(value: String) {
+        updateForm { it.copy(amount = value.take(MAX_AMOUNT_TEXT_LENGTH)) }
+        clearFormError()
     }
 
     fun updateCalories(value: String) {
@@ -172,8 +351,7 @@ class DietViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateProtein(value: String) {
-        val cleaned = cleanDecimalInput(value)
-        updateForm { it.copy(proteinText = cleaned, proteinAuto = false) }
+        updateForm { it.copy(proteinText = cleanDecimalInput(value), proteinAuto = false) }
         clearFormError()
     }
 
@@ -196,31 +374,32 @@ class DietViewModel(application: Application) : AndroidViewModel(application) {
         foodForm.value = foodForm.value?.let(transform)
     }
 
-    private fun autoEstimate() {
-        val form = foodForm.value ?: return
-        if (form.foodName.isBlank()) return
-        val estimate = estimateNutrition(form.foodName, form.amount)
-        foodForm.value = if (estimate == null) {
-            form.copy(
-                matchedFoodName = null,
-                caloriesText = if (form.caloriesAuto) "" else form.caloriesText,
-                proteinText = if (form.proteinAuto) "" else form.proteinText,
-                fatText = if (form.fatAuto) "" else form.fatText,
-                carbsText = if (form.carbsAuto) "" else form.carbsText,
-            )
-        } else {
-            form.copy(
-                matchedFoodName = estimate.matchedFoodName,
-                caloriesText = estimate.caloriesKcal.toString(),
-                proteinText = formatInputNumber(estimate.proteinGrams),
-                fatText = formatInputNumber(estimate.fatGrams),
-                carbsText = formatInputNumber(estimate.carbsGrams),
-                caloriesAuto = true,
-                proteinAuto = true,
-                fatAuto = true,
-                carbsAuto = true,
-            )
-        }
+    /**
+     * 仅重算仍处于自动模式的字段；用户手动修正过的字段保留。
+     * 份量无效或为 0 时自动字段留空，绝不生成 0 值假数据。
+     */
+    private fun calculateNutrition(form: DietFoodFormState): DietFoodFormState {
+        val food = form.selectedFood ?: return form
+        val amount = parsePositiveAmount(form.portionAmountText)
+        val portion = amount?.let { calculateFoodPortion(food, it, form.portionUnit) }
+        return form.copy(
+            caloriesText = if (form.caloriesAuto) portion?.caloriesKcal?.toString().orEmpty() else form.caloriesText,
+            proteinText = if (form.proteinAuto) {
+                portion?.proteinGrams?.let(::formatInputNumber).orEmpty()
+            } else {
+                form.proteinText
+            },
+            fatText = if (form.fatAuto) {
+                portion?.fatGrams?.let(::formatInputNumber).orEmpty()
+            } else {
+                form.fatText
+            },
+            carbsText = if (form.carbsAuto) {
+                portion?.carbsGrams?.let(::formatInputNumber).orEmpty()
+            } else {
+                form.carbsText
+            },
+        )
     }
 
     /** 保存表单（新增或编辑）；失败时 formError 更新并保留表单。 */
@@ -230,6 +409,21 @@ class DietViewModel(application: Application) : AndroidViewModel(application) {
         if (name.isEmpty()) {
             formError.value = "请输入食物名称"
             return false
+        }
+        val selectedFood = form.selectedFood
+        if (selectedFood == null && !form.isManualEntry) {
+            formError.value = "请选择本地食物候选，或点击手动输入营养值"
+            return false
+        }
+        val portionAmount = if (selectedFood != null) {
+            val parsed = parsePositiveAmount(form.portionAmountText)
+            if (parsed == null || calculateFoodPortion(selectedFood, parsed, form.portionUnit) == null) {
+                formError.value = "请输入大于 0 的份量（克或份）"
+                return false
+            }
+            parsed
+        } else {
+            null
         }
         val calories = if (form.caloriesText.isBlank()) {
             null
@@ -249,18 +443,28 @@ class DietViewModel(application: Application) : AndroidViewModel(application) {
         if (carbs != null && carbs.isNaN()) return false
         formError.value = null
         persistenceError.value = null
+        val savedAmount = if (selectedFood != null && portionAmount != null) {
+            val amountText = formatInputNumber(portionAmount)
+            when (form.portionUnit) {
+                FoodPortionUnit.GRAMS -> "${amountText}g"
+                FoodPortionUnit.SERVINGS -> "${amountText}份（100g/份）"
+            }
+        } else {
+            form.amount.trim()
+        }
         val record = DietRecord(
             id = form.editingId ?: 0L,
             date = selectedDate.value.toEpochDay(),
             mealType = form.mealType,
             foodName = name,
-            amount = form.amount.trim(),
+            amount = savedAmount,
             calories = calories,
             note = form.note.trim().takeIf { it.isNotEmpty() },
             proteinGrams = protein,
             fatGrams = fat,
             carbsGrams = carbs,
         )
+        cancelFoodSearch()
         foodForm.value = null
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
@@ -290,10 +494,19 @@ class DietViewModel(application: Application) : AndroidViewModel(application) {
                 }
         }
     }
+
+    private companion object {
+        const val MAX_FOOD_NAME_LENGTH = 80
+        const val MAX_PORTION_TEXT_LENGTH = 10
+        const val MAX_AMOUNT_TEXT_LENGTH = 40
+    }
 }
+
+private fun parsePositiveAmount(text: String): Double? =
+    text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
 
 private fun formatInputNumber(value: Double): String =
     BigDecimal.valueOf(value).stripTrailingZeros().toPlainString()
 
 private fun cleanDecimalInput(value: String): String =
-    value.filter { it.isDigit() || it == '.' || it == ',' }.replace(',', '.').take(7)
+    value.filter { it.isDigit() || it == '.' || it == ',' }.replace(',', '.').take(10)
