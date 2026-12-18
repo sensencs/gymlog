@@ -16,6 +16,7 @@ import com.example.gymlog.domain.repository.WeightRepository
 import com.example.gymlog.domain.repository.AerobicRepository
 import com.example.gymlog.domain.repository.AerobicTypeRepository
 import com.example.gymlog.domain.repository.StatsCategoryRepository
+import com.example.gymlog.domain.repository.WaterRepository
 
 /**
  * 应用内 Repository 组合入口。ViewModel 通过这里获取仓库，不直接接触 Room/DAO。
@@ -60,6 +61,9 @@ object GymLogRepositories {
 
     fun diet(context: Context): DietRepository =
         RoomDietRepository(database(context).dietRecordDao())
+
+    fun water(context: Context): WaterRepository =
+        RoomWaterRepository(database(context).waterRecordDao())
 
     fun foodNutrition(context: Context): FoodNutritionRepository =
         LocalFoodNutritionRepository(context.applicationContext)

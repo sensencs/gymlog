@@ -90,6 +90,15 @@ fun DietScreen(
                     onToday = viewModel::goToday,
                 )
             }
+            item(key = "diet-water") {
+                WaterIntakeCard(
+                    water = uiState.water,
+                    onAdd = viewModel::addWater,
+                    onManualInputChange = viewModel::updateWaterManualInput,
+                    onSubmitManual = viewModel::submitWaterManualInput,
+                    onOpenGoalEditor = viewModel::openWaterGoalEditor,
+                )
+            }
             item(key = "diet-total") {
                 ElevatedCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(18.dp)) {
@@ -162,6 +171,15 @@ fun DietScreen(
             onNoteChange = viewModel::updateNote,
             onSave = { viewModel.saveFood() },
             onDismiss = viewModel::dismissFoodForm,
+        )
+    }
+    if (uiState.water.goalDialogVisible) {
+        WaterGoalDialog(
+            goalInput = uiState.water.goalInput,
+            error = uiState.water.goalError,
+            onValueChange = viewModel::updateWaterGoalInput,
+            onSave = viewModel::saveWaterGoal,
+            onDismiss = viewModel::dismissWaterGoalEditor,
         )
     }
 }

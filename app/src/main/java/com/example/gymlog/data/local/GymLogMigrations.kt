@@ -266,3 +266,22 @@ val MIGRATION_19_20: Migration = object : Migration(19, 20) {
         )
     }
 }
+
+/** v20 -> v21：新增饮水记录表；只建新表与日期索引，不改动饮食、训练等既有数据。 */
+val MIGRATION_20_21: Migration = object : Migration(20, 21) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `water_record` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `date` INTEGER NOT NULL,
+                `amountMl` INTEGER NOT NULL,
+                `timestamp` INTEGER
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_water_record_date` ON `water_record` (`date`)",
+        )
+    }
+}

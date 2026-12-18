@@ -13,12 +13,30 @@ object GymLogSettings {
     private const val KEY_CUSTOM_REST_REASONS = "custom_rest_reasons"
     private const val KEY_THEME_MODE = "theme_mode"
     private const val KEY_STATS_FOCUS_INITIALIZED = "stats_focus_initialized"
+    private const val KEY_WATER_GOAL_ML = "water_goal_ml"
     private const val PREFS_MEDIA = "gymlog_exercise_media"
     private const val KEY_LOCAL_EXERCISE_IMAGE_PREFIX = "exercise_image_"
 
     const val DEFAULT_REST_SECONDS = 180
     const val MIN_REST_SECONDS = 10
     const val MAX_REST_SECONDS = 1800
+
+    const val DEFAULT_WATER_GOAL_ML = 1700
+    const val MIN_WATER_GOAL_ML = 500
+    const val MAX_WATER_GOAL_ML = 10000
+
+    /** 每日饮水目标（ml）：默认 1700，可在饮食页修改并持久化到 SharedPreferences。 */
+    fun waterGoalMl(context: Context): Int =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_WATER_GOAL_ML, DEFAULT_WATER_GOAL_ML)
+            .coerceIn(MIN_WATER_GOAL_ML, MAX_WATER_GOAL_ML)
+
+    fun setWaterGoalMl(context: Context, value: Int) {
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_WATER_GOAL_ML, value.coerceIn(MIN_WATER_GOAL_ML, MAX_WATER_GOAL_ML))
+            .apply()
+    }
 
     /** 主题模式：light / dark / system（默认跟随系统）。 */
     fun themeMode(context: Context): String =

@@ -60,6 +60,9 @@ data class StatsDietUiState(
     val dailyCarbsAverageGrams: Double = 0.0,
     val trend: List<DietDailyTotal> = emptyList(),
     val recordedDays: Int = 0,
+    val waterTotalMl: Int = 0,
+    val waterRecordedDays: Int = 0,
+    val waterDailyAverageMl: Double = 0.0,
 )
 
 data class StatsWeightUiState(
@@ -155,6 +158,7 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
     private val sessionRepository = GymLogRepositories.workoutSessions(application)
     private val statsFocusRepository = GymLogRepositories.statsFocus(application)
     private val dietRepository = GymLogRepositories.diet(application)
+    private val waterRepository = GymLogRepositories.water(application)
     private val getDietMacroSummary = GetDietMacroSummaryUseCase(dietRepository)
     private val observeDietNutritionTrend = ObserveDietNutritionTrendUseCase(dietRepository)
     private val weightRepository = GymLogRepositories.weight(application)
@@ -259,7 +263,11 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
                     ),
                 )
             },
-        ) { trend, totals, previousTotals ->
+            waterRepository.observeRangeSummary(
+                spec.range.start.toEpochDay(),
+                spec.range.end.toEpochDay(),
+            ),
+        ) { trend, totals, previousTotals, water ->
             val recordedTrend = trend.filter { it.hasRecords }
             val averages = calculateDietDailyAverages(totals, recordedTrend.size)
             StatsDietUiState(
@@ -271,6 +279,9 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
                 dailyCarbsAverageGrams = averages.carbsGrams,
                 trend = recordedTrend,
                 recordedDays = recordedTrend.size,
+                waterTotalMl = water.totalMl,
+                waterRecordedDays = water.recordedDays,
+                waterDailyAverageMl = water.dailyAverageMl,
             )
         }
     }

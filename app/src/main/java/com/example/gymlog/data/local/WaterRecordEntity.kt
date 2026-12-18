@@ -1,0 +1,17 @@
+package com.example.gymlog.data.local
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+/** 单次饮水记录：date 为 LocalDate.toEpochDay()，amountMl 为本次饮水量（毫升）。 */
+@Entity(
+    tableName = "water_record",
+    indices = [Index("date")],
+)
+data class WaterRecordEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val date: Long,
+    val amountMl: Int,
+    val timestamp: Long? = null,
+)

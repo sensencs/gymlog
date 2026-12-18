@@ -444,6 +444,17 @@
     <string name="diet_manual_amount_label">份量说明（可选，如 1碗）</string>
     <string name="diet_manual_nutrition_hint">未找到精确匹配时可手动输入营养值，留空不会按 0 填充</string>
     <string name="diet_manual_edit_hint">可直接修正现有营养值；修改食物名会重新搜索本地食物库</string>
+    <string name="diet_water_title">饮水</string>
+    <string name="diet_water_today_label">今日已喝 / 每日目标</string>
+    <string name="diet_water_day_label">当日已喝 / 每日目标</string>
+    <string name="diet_water_edit_goal">修改目标</string>
+    <string name="diet_water_progress">%1$d / %2$d ml</string>
+    <string name="diet_water_quick_add">+%1$dml</string>
+    <string name="diet_water_manual_label">手动输入（ml）</string>
+    <string name="diet_water_record_button">记录</string>
+    <string name="diet_water_goal_dialog_title">每日饮水目标</string>
+    <string name="diet_water_goal_field_label">目标（ml）</string>
+    <string name="diet_water_goal_hint">默认 1700 ml，可按习惯调整（500–10000 ml）</string>
     <string name="diet_calories_label">卡路里（kcal，可选）</string>
     <string name="diet_note_label">备注（可选）</string>
     <string name="home_diet_entry_title">今日饮食分析</string>
@@ -753,4 +764,11 @@
     <string name="stats_diet_macro_axis_label">克数</string>
     <string name="curve_reset_zoom">重置缩放</string>
     <string name="stats_diet_total_curve_selected">已高亮：%1$s</string>
+    <string name="stats_water_summary_title">饮水汇总</string>
+    <string name="stats_water_total_label">区间饮水总量</string>
+    <string name="stats_water_total_value">%1$d ml</string>
+    <string name="stats_water_average_label">日均（按有记录天数）</string>
+    <string name="stats_water_average_value">%1$s ml</string>
+    <string name="stats_water_recorded_days">有记录 %1$d 天</string>
+    <string name="stats_water_empty">该时间段暂无饮水记录</string>
 </resources>
