@@ -165,3 +165,19 @@ val MIGRATION_14_15: Migration = object : Migration(14, 15) {
         )
     }
 }
+
+/** v15 -> v16：新增动作卡片统一拖拽顺序表，不改任何已有表或旧数据。 */
+val MIGRATION_15_16: Migration = object : Migration(15, 16) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `day_action_order` (
+                `date` INTEGER NOT NULL,
+                `actionKey` TEXT NOT NULL,
+                `sortOrder` INTEGER NOT NULL,
+                PRIMARY KEY(`date`, `actionKey`)
+            )
+            """.trimIndent(),
+        )
+    }
+}

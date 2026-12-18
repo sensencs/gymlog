@@ -271,6 +271,13 @@ class TrainingPlanRepository(private val database: GymLogDatabase) {
         }
     }
 
+    /** 删除当天一条计划动作条目（仅当前日期；未来同模板计划不受影响）。 */
+    suspend fun deletePlanEntry(entryId: Long) = withContext(Dispatchers.IO) {
+        database.withTransaction {
+            planDao.deleteEntryById(entryId)
+        }
+    }
+
     /** 为旧版本已导入、但尚无动作库关联的计划条目补做自动匹配。 */
     suspend fun matchUnmatchedPlanEntries(): Int = withContext(Dispatchers.IO) {
         database.withTransaction {

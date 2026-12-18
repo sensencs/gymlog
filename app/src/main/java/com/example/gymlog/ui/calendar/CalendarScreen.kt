@@ -82,6 +82,7 @@ import com.example.gymlog.data.local.shownName
 import com.example.gymlog.data.local.WorkoutSetEntity
 import com.example.gymlog.ui.components.ExerciseGifPreviewDialog
 import com.example.gymlog.ui.components.ExerciseThumbnail
+import com.example.gymlog.ui.components.SwipeToDeleteBox
 import com.example.gymlog.ui.StatsIcon
 import com.example.gymlog.ui.timer.RestTimerViewModel
 import java.time.LocalDate
@@ -127,7 +128,8 @@ fun CalendarScreen(
     var previewMediaExercise by remember { mutableStateOf<ExerciseEntity?>(null) }
     var previewMediaReplaceGroup by remember { mutableStateOf<ExerciseGroup?>(null) }
     var expandedExerciseIds by remember(uiState.selectedDate) { mutableStateOf(setOf<Long>()) }
-    var sortingActionKey by remember(uiState.selectedDate) { mutableStateOf<String?>(null) }
+    var sortModeVisible by remember(uiState.selectedDate) { mutableStateOf(false) }
+    var pendingDeleteAction by remember { mutableStateOf<CalendarDayAction?>(null) }
     val today = LocalDate.now()
 
     LaunchedEffect(openPickerOnStart) {
@@ -276,18 +278,26 @@ fun CalendarScreen(
                         if (actualGroup == null) {
                             val entry = action.planEntry ?: return@forEach
                             item(key = "day-action-${action.key}") {
-                                PlannedActionCard(
-                                    action = action,
-                                    onFill = {
-                                        viewModel.fillPlanEntries(selectedDate, listOf(entry))
-                                    },
-                                    onPreviewMedia = { exercise ->
-                                        previewMediaReplaceGroup = null
-                                        previewMediaExercise = exercise
-                                    },
-                                    onReplaceAction = { replacingPlanEntry = entry },
-                                    onLongPress = { sortingActionKey = action.key },
-                                )
+                                SwipeToDeleteBox(
+                                    onDeleteRequest = { pendingDeleteAction = action },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                                ) {
+                                    PlannedActionCard(
+                                        action = action,
+                                        onFill = {
+                                            viewModel.fillPlanEntries(selectedDate, listOf(entry))
+                                        },
+                                        onPreviewMedia = { exercise ->
+                                            previewMediaReplaceGroup = null
+                                            previewMediaExercise = exercise
+                                        },
+                                        onReplaceAction = { replacingPlanEntry = entry },
+                                        onLongPress = { sortModeVisible = true },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
                             }
                         } else {
                             val expanded = actualGroup.exerciseId in expandedExerciseIds
@@ -295,13 +305,17 @@ fun CalendarScreen(
                                 it.id == actualGroup.exerciseId
                             }
                             item(key = "day-action-${action.key}") {
-                                ExerciseCard(
+                                SwipeToDeleteBox(
+                                    onDeleteRequest = { pendingDeleteAction = action },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                                ) {
+                                    ExerciseCard(
                                     group = actualGroup,
                                     libraryExercise = libraryExercise,
                                     plannedAction = action,
                                     expanded = expanded,
-                                    canMoveUp = action.canMoveUp,
-                                    canMoveDown = action.canMoveDown,
                                     onToggleExpanded = {
                                         expandedExerciseIds = if (expanded) {
                                             expandedExerciseIds - actualGroup.exerciseId
@@ -320,9 +334,7 @@ fun CalendarScreen(
                                     onShowDetail = { detailGroup = actualGroup },
                                     onSetRest = { restSettingGroup = actualGroup },
                                     onSetRecordType = { recordTypeGroup = actualGroup },
-                                    onMoveUp = { viewModel.moveDayAction(action, -1) },
-                                    onMoveDown = { viewModel.moveDayAction(action, 1) },
-                                    onLongPress = { sortingActionKey = action.key },
+                                    onLongPress = { sortModeVisible = true },
                                     onReplace = {
                                         replacingGroup = actualGroup
                                         pickerForCardio = false
@@ -351,7 +363,8 @@ fun CalendarScreen(
                                     onReplacePlanAction = action.planEntry?.let { entry ->
                                         { replacingPlanEntry = entry }
                                     },
-                                )
+                                    )
+                                }
                             }
                         }
                     }
@@ -664,13 +677,22 @@ fun CalendarScreen(
         )
     }
 
-    val sortingAction = uiState.selectedDayActions.firstOrNull { it.key == sortingActionKey }
-    if (sortingAction != null) {
-        ActionSortDialog(
-            action = sortingAction,
-            onMoveUp = { viewModel.moveDayAction(sortingAction, -1) },
-            onMoveDown = { viewModel.moveDayAction(sortingAction, 1) },
-            onDismiss = { sortingActionKey = null },
+    if (sortModeVisible && uiState.selectedDayActions.isNotEmpty()) {
+        DayActionSortDialog(
+            actions = uiState.selectedDayActions,
+            onOrderChange = viewModel::reorderDayActions,
+            onDismiss = { sortModeVisible = false },
+        )
+    }
+
+    pendingDeleteAction?.let { action ->
+        DayActionDeleteDialog(
+            action = action,
+            onConfirm = {
+                viewModel.deleteDayAction(action)
+                pendingDeleteAction = null
+            },
+            onDismiss = { pendingDeleteAction = null },
         )
     }
 
@@ -684,7 +706,7 @@ fun CalendarScreen(
     uiState.replacementError?.takeIf { uiState.replacementPreview == null }?.let { message ->
         AlertDialog(
             onDismissRequest = viewModel::clearReplacementError,
-            title = { Text(stringResource(R.string.replace_action_failed_title)) },
+            title = { Text(stringResource(R.string.action_error_title)) },
             text = { Text(message) },
             confirmButton = {
                 TextButton(onClick = viewModel::clearReplacementError) {
@@ -1193,8 +1215,6 @@ private fun ExerciseCard(
     libraryExercise: ExerciseEntity?,
     plannedAction: CalendarDayAction? = null,
     expanded: Boolean,
-    canMoveUp: Boolean,
-    canMoveDown: Boolean,
     onToggleExpanded: () -> Unit,
     onPreviewMedia: () -> Unit,
     onAddSet: () -> Unit,
@@ -1202,8 +1222,6 @@ private fun ExerciseCard(
     onShowDetail: () -> Unit,
     onSetRest: () -> Unit,
     onSetRecordType: () -> Unit,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
     onLongPress: () -> Unit,
     onReplace: () -> Unit,
     onClearGroup: () -> Unit,
@@ -1224,8 +1242,7 @@ private fun ExerciseCard(
 
     ElevatedCard(
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+            .fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -1309,22 +1326,6 @@ private fun ExerciseCard(
                             onClick = {
                                 menuExpanded = false
                                 onSetRecordType()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.move_up)) },
-                            enabled = canMoveUp,
-                            onClick = {
-                                menuExpanded = false
-                                onMoveUp()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.move_down)) },
-                            enabled = canMoveDown,
-                            onClick = {
-                                menuExpanded = false
-                                onMoveDown()
                             },
                         )
                         DropdownMenuItem(
@@ -1449,21 +1450,26 @@ private fun ExerciseCard(
             if (expanded) {
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp))
                 group.sets.forEachIndexed { index, set ->
-                    SetRow(
-                        set = set,
-                        index = index,
-                        recordType = group.recordType,
-                        onTypeChange = { type -> onSetTypeChange(set, type) },
-                        onDoneClick = { onSetDoneClick(set) },
-                        onManualRest = onManualRest,
-                        onDuplicate = { onDuplicateSet(set) },
-                        onWeightChange = { weightKg -> onSetWeightChange(set, weightKg) },
-                        onRepsChange = { reps -> onSetRepsChange(set, reps) },
-                        onEditNote = { onEditNote(set, index) },
-                        onEditRpe = { onEditRpe(set, index) },
-                        onDelete = { onDeleteSet(set, index) },
-                        onClearGroup = onClearGroup,
-                    )
+                    SwipeToDeleteBox(
+                        onDeleteRequest = { onDeleteSet(set, index) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        SetRow(
+                            set = set,
+                            index = index,
+                            recordType = group.recordType,
+                            onTypeChange = { type -> onSetTypeChange(set, type) },
+                            onDoneClick = { onSetDoneClick(set) },
+                            onManualRest = onManualRest,
+                            onDuplicate = { onDuplicateSet(set) },
+                            onWeightChange = { weightKg -> onSetWeightChange(set, weightKg) },
+                            onRepsChange = { reps -> onSetRepsChange(set, reps) },
+                            onEditNote = { onEditNote(set, index) },
+                            onEditRpe = { onEditRpe(set, index) },
+                            onDelete = { onDeleteSet(set, index) },
+                            onClearGroup = onClearGroup,
+                        )
+                    }
                     HorizontalDivider(
                         modifier = Modifier.padding(horizontal = 12.dp),
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),

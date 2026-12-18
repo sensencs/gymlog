@@ -278,7 +278,6 @@ fun PlannedActionCard(
     ElevatedCard(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
             .combinedClickable(onClick = {}, onLongClick = onLongPress),
     ) {
         PlanEntryRow(

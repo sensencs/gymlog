@@ -634,4 +634,15 @@
     <string name="replace_action_failed_title">替换动作失败</string>
     <string name="action_sort_title">%1$s · 排序</string>
     <string name="action_sort_hint">长按动作卡片可调整当天顺序；选择上移/下移，结果会自动保存，容量与统计不受影响。</string>
+    <string name="action_error_title">操作失败</string>
+    <string name="day_action_sort_title">拖拽排序</string>
+    <string name="day_action_sort_hint">按住卡片上下拖动，松手自动保存；排序不影响训练数据</string>
+    <string name="day_action_sort_done">完成</string>
+    <string name="day_action_sort_plan_only">计划动作</string>
+    <string name="day_action_sort_combined">计划动作 · %1$d 个实际组</string>
+    <string name="day_action_sort_actual_only">训练动作 · %1$d 组</string>
+    <string name="day_action_delete_title">删除动作</string>
+    <string name="day_action_delete_plan_only">确定从今天移除计划动作「%1$s」吗？未来日期的计划不受影响。</string>
+    <string name="day_action_delete_actual_only">确定删除「%1$s」及其 %2$d 个实际训练组吗？其他动作不受影响。</string>
+    <string name="day_action_delete_both">确定从今天移除计划动作「%1$s」并删除 %2$d 个实际训练组吗？未来日期的计划不受影响。</string>
 </resources>

@@ -61,6 +61,19 @@ class PlanReplacementTest {
     }
 
     @Test
+    fun sameDayOldActionIsRemovedAcrossPlansButFutureSyncStaysInSamePlan() {
+        val source = entry(id = 1, planId = 1L, date = 100, name = "Bench Press")
+        val entries = listOf(
+            source,
+            entry(id = 2, planId = 1L, date = 107, name = "Bench Press"),
+            entry(id = 3, planId = 2L, date = 100, name = "Bench Press"),
+            entry(id = 4, planId = 2L, date = 107, name = "Bench Press"),
+        )
+        val targets = findPlanEntriesToReplace(entries, source, oldExerciseId = 10L)
+        assertEquals(listOf(1L, 3L, 2L), targets.map { it.id })
+    }
+
+    @Test
     fun planReorderingSwapsWithinSamePlanAndRejectsOutOfBounds() {
         val entries = listOf(
             entry(id = 1, date = 100, itemOrder = 0),

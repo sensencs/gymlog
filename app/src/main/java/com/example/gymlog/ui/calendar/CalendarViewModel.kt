@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.gymlog.data.ExerciseRepository
 import com.example.gymlog.data.GymLogRepositories
 import com.example.gymlog.data.local.DayTitleEntity
+import com.example.gymlog.data.local.DayActionOrderEntity
 import com.example.gymlog.data.local.ExerciseDaySettingEntity
 import com.example.gymlog.data.local.ExerciseEntity
 import com.example.gymlog.data.local.ExerciseRecordType
@@ -72,6 +73,26 @@ internal fun summarizeDietCaloriesForMonth(
         .filter { YearMonth.from(LocalDate.ofEpochDay(it.date)) == month }
         .groupBy { LocalDate.ofEpochDay(it.date) }
         .mapValues { (_, recordsForDay) -> recordsForDay.sumOf { it.calories ?: 0 } }
+
+/** 应用统一拖拽顺序；没有保存顺序的动作保持原展示顺序并排在已排序动作之后。 */
+internal fun applyDayActionOrder(
+    actions: List<CalendarDayAction>,
+    orders: List<DayActionOrderEntity>,
+    dateEpochDay: Long?,
+): List<CalendarDayAction> {
+    if (dateEpochDay == null) return actions
+    val orderByKey = orders
+        .filter { it.date == dateEpochDay }
+        .associate { it.actionKey to it.sortOrder }
+    if (orderByKey.isEmpty()) return actions
+    return actions.withIndex()
+        .sortedWith(
+            compareBy<IndexedValue<CalendarDayAction>> {
+                orderByKey[it.value.key] ?: Int.MAX_VALUE
+            }.thenBy { it.index },
+        )
+        .map { it.value }
+}
 
 data class ExerciseHistorySummary(
     val totalSets: Int,
@@ -172,6 +193,7 @@ private data class CalendarContent(
     val planDays: List<PlanDayEntity>,
     val plans: List<TrainingPlanEntity>,
     val restDays: List<RestDayEntity>,
+    val dayActionOrders: List<DayActionOrderEntity>,
 )
 
 private data class CalendarBaseContent(
@@ -179,6 +201,7 @@ private data class CalendarBaseContent(
     val exercises: List<ExerciseEntity>,
     val titles: List<DayTitleEntity>,
     val settings: List<ExerciseDaySettingEntity>,
+    val dayActionOrders: List<DayActionOrderEntity>,
 )
 
 private data class CalendarPlanContent(
@@ -228,8 +251,9 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         exerciseRepository.exercises,
         dayTitleRepository.all,
         daySettingRepository.all,
-    ) { records, exercises, titles, settings ->
-        CalendarBaseContent(records, exercises, titles, settings)
+        workoutRepository.dayActionOrders,
+    ) { records, exercises, titles, settings, dayActionOrders ->
+        CalendarBaseContent(records, exercises, titles, settings, dayActionOrders)
     }
 
     private val planContentFlow = combine(
@@ -251,6 +275,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
             planDays = plan.days,
             plans = plan.plans,
             restDays = plan.restDays,
+            dayActionOrders = base.dayActionOrders,
         )
     }
 
@@ -376,7 +401,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
             PlanTextParsing.normalizeName(it.exerciseName)
         }
         val usedActualIds = mutableSetOf<Long>()
-        val selectedDayActions = buildList {
+        val rawSelectedDayActions = buildList {
             for (entry in selectedPlanEntries) {
                 val samePlanEntries = selectedPlanEntries.filter { it.planId == entry.planId }
                 val planIndex = samePlanEntries.indexOfFirst { it.id == entry.id }
@@ -426,6 +451,11 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                 )
             }
         }
+        val selectedDayActions = applyDayActionOrder(
+            actions = rawSelectedDayActions,
+            orders = content.dayActionOrders,
+            dateEpochDay = date?.toEpochDay(),
+        )
         val selectedPlanUnfilledCount = selectedDayActions.count {
             it.planEntry != null && it.actualGroup == null
         }
@@ -664,6 +694,38 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         }
         viewModelScope.launch(Dispatchers.IO) {
             workoutRepository.reorderExerciseGroups(date.toEpochDay(), newOrder)
+        }
+    }
+
+    /** 保存拖拽排序后的全部当天动作顺序（计划条目 + 未入计划实际动作统一顺序）。 */
+    fun reorderDayActions(orderedActionKeys: List<String>) {
+        val date = selectedDate.value ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                workoutRepository.replaceDayActionOrder(date.toEpochDay(), orderedActionKeys)
+            }.onFailure { failure ->
+                replacementErrorFlow.value = failure.message ?: "保存排序失败"
+            }
+        }
+    }
+
+    /** 动作卡片滑动删除：计划条目仅删当天条目，实际组删除该动作当天全部组。 */
+    fun deleteDayAction(action: CalendarDayAction) {
+        val date = selectedDate.value ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                if (action.planEntry != null) {
+                    trainingPlanRepository.deletePlanEntry(action.planEntry.id)
+                }
+                if (action.actualGroup != null) {
+                    workoutRepository.deleteExerciseSets(
+                        dateEpochDay = date.toEpochDay(),
+                        exerciseId = action.actualGroup.exerciseId,
+                    )
+                }
+            }.onFailure { failure ->
+                replacementErrorFlow.value = failure.message ?: "删除动作失败"
+            }
         }
     }
 

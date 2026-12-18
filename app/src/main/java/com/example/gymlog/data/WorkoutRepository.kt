@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import com.example.gymlog.data.local.ExerciseDaySettingEntity
 import com.example.gymlog.data.local.ExerciseRecordType
 import com.example.gymlog.data.local.GymLogDatabase
+import com.example.gymlog.data.local.DayActionOrderEntity
 import com.example.gymlog.data.local.SetType
 import com.example.gymlog.data.local.WorkoutSetEntity
 import kotlinx.coroutines.Dispatchers
@@ -14,8 +15,10 @@ class WorkoutRepository(private val database: GymLogDatabase) {
     private val dao = database.workoutDao()
     private val metaDao = database.exerciseDaySettingDao()
     private val sessionDao = database.workoutSessionDao()
+    private val dayActionOrderDao = database.dayActionOrderDao()
 
     val records: Flow<List<WorkoutSetEntity>> = dao.observeAll()
+    val dayActionOrders: Flow<List<DayActionOrderEntity>> = dayActionOrderDao.observeAll()
 
     private suspend fun touchSession(date: Long, now: Long = System.currentTimeMillis()) {
         sessionDao.touch(date, now)
@@ -254,6 +257,27 @@ class WorkoutRepository(private val database: GymLogDatabase) {
                 }
             }
         }
+
+    /** 保存某天全部动作卡片的统一拖拽顺序（计划条目与未入计划的实际动作共用）。 */
+    suspend fun replaceDayActionOrder(
+        dateEpochDay: Long,
+        orderedActionKeys: List<String>,
+    ) = withContext(Dispatchers.IO) {
+        database.withTransaction {
+            dayActionOrderDao.deleteForDate(dateEpochDay)
+            if (orderedActionKeys.isNotEmpty()) {
+                dayActionOrderDao.insertAll(
+                    orderedActionKeys.distinct().mapIndexed { index, key ->
+                        DayActionOrderEntity(
+                            date = dateEpochDay,
+                            actionKey = key,
+                            sortOrder = index,
+                        )
+                    },
+                )
+            }
+        }
+    }
 
     /**
      * 用新动作替换当天某个动作的全部组：

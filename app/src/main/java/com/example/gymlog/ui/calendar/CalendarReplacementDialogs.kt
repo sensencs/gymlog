@@ -109,58 +109,45 @@ fun ExerciseReplacementConfirmDialog(
 }
 
 @Composable
-fun ActionSortDialog(
+fun DayActionDeleteDialog(
     action: CalendarDayAction,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
+    onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val actionName = action.libraryExercise?.shownName
         ?: action.planEntry?.exerciseName
         ?: action.actualGroup?.exerciseName
         ?: ""
+    val hasPlan = action.planEntry != null
+    val hasActual = action.actualGroup != null
+    val message = when {
+        hasPlan && hasActual -> stringResource(
+            R.string.day_action_delete_both,
+            actionName,
+            action.actualSets,
+        )
+        hasPlan -> stringResource(R.string.day_action_delete_plan_only, actionName)
+        else -> stringResource(
+            R.string.day_action_delete_actual_only,
+            actionName,
+            action.actualSets,
+        )
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = {
-            Text(
-                stringResource(
-                    R.string.action_sort_title,
-                    actionName.ifBlank { stringResource(R.string.replace_exercise_title) },
-                ),
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        title = { Text(stringResource(R.string.day_action_delete_title)) },
+        text = { Text(message) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
                 Text(
-                    text = stringResource(R.string.action_sort_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = stringResource(R.string.delete),
+                    color = MaterialTheme.colorScheme.error,
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = onMoveUp,
-                        enabled = action.canMoveUp,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(stringResource(R.string.move_up))
-                    }
-                    Spacer(Modifier.width(0.dp))
-                    OutlinedButton(
-                        onClick = onMoveDown,
-                        enabled = action.canMoveDown,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(stringResource(R.string.move_down))
-                    }
-                }
             }
         },
-        confirmButton = {
+        dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.close))
+                Text(stringResource(R.string.cancel))
             }
         },
     )
