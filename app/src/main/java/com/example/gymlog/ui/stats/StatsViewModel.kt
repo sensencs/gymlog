@@ -17,19 +17,45 @@ import com.example.gymlog.data.local.ExerciseEntity
 import com.example.gymlog.data.local.WorkoutSessionEntity
 import com.example.gymlog.data.local.WorkoutSetEntity
 import com.example.gymlog.data.local.shownName
+import com.example.gymlog.domain.model.DietDailyTotal
+import com.example.gymlog.domain.model.DietMacroTotals
+import com.example.gymlog.domain.usecase.GetDietMacroSummaryUseCase
+import com.example.gymlog.domain.usecase.ObserveDietNutritionTrendUseCase
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 enum class StatsTrainingMode {
     STRENGTH,
     BODYWEIGHT,
+    DIET,
 }
+
+enum class DietTrendMetric {
+    CALORIES,
+    PROTEIN,
+    FAT,
+    CARBS,
+}
+
+data class StatsDietUiState(
+    val totals: DietMacroTotals = DietMacroTotals(),
+    val previousTotals: DietMacroTotals = DietMacroTotals(),
+    val dailyCaloriesAverage: Double = 0.0,
+    val dailyProteinAverageGrams: Double = 0.0,
+    val dailyFatAverageGrams: Double = 0.0,
+    val dailyCarbsAverageGrams: Double = 0.0,
+    val trend: List<DietDailyTotal> = emptyList(),
+)
 
 enum class StatsMuscleFocus {
     PRIMARY,
@@ -60,6 +86,8 @@ data class StatsUiState(
     val focusExercises: List<FocusExerciseUi> = emptyList(),
     val focusSearchQuery: String = "",
     val focusSearchResults: List<ExerciseEntity> = emptyList(),
+    val diet: StatsDietUiState = StatsDietUiState(),
+    val dietTrendMetric: DietTrendMetric = DietTrendMetric.CALORIES,
 )
 
 data class FocusExerciseUi(
@@ -80,11 +108,13 @@ private data class StatsOptions(
     val muscleFocus: StatsMuscleFocus,
     val performanceMetric: StatsPerformanceMetric,
     val focusSearchQuery: String,
+    val dietTrendMetric: DietTrendMetric,
 )
 
 private data class StatsPresentation(
     val options: StatsOptions,
     val focusIds: List<Long>,
+    val diet: StatsDietUiState = StatsDietUiState(),
 )
 
 class StatsViewModel(application: Application) : AndroidViewModel(application) {
@@ -92,6 +122,9 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
     private val exerciseRepository = GymLogRepositories.exercise(application)
     private val sessionRepository = GymLogRepositories.workoutSessions(application)
     private val statsFocusRepository = GymLogRepositories.statsFocus(application)
+    private val dietRepository = GymLogRepositories.diet(application)
+    private val getDietMacroSummary = GetDietMacroSummaryUseCase(dietRepository)
+    private val observeDietNutritionTrend = ObserveDietNutritionTrendUseCase(dietRepository)
 
     private val today = LocalDate.now()
     private val anchorDateFlow = MutableStateFlow(today)
@@ -101,6 +134,7 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
     private val muscleFocusFlow = MutableStateFlow(StatsMuscleFocus.PRIMARY)
     private val performanceMetricFlow = MutableStateFlow(StatsPerformanceMetric.ONE_RM)
     private val focusSearchQueryFlow = MutableStateFlow("")
+    private val dietTrendMetricFlow = MutableStateFlow(DietTrendMetric.CALORIES)
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -133,15 +167,83 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         muscleFocusFlow,
         performanceMetricFlow,
         focusSearchQueryFlow,
-    ) { trainingMode, muscleFocus, performanceMetric, focusSearchQuery ->
-        StatsOptions(trainingMode, muscleFocus, performanceMetric, focusSearchQuery)
+        dietTrendMetricFlow,
+    ) { trainingMode, muscleFocus, performanceMetric, focusSearchQuery, dietTrendMetric ->
+        StatsOptions(
+            trainingMode = trainingMode,
+            muscleFocus = muscleFocus,
+            performanceMetric = performanceMetric,
+            focusSearchQuery = focusSearchQuery,
+            dietTrendMetric = dietTrendMetric,
+        )
     }
 
-    private val presentationFlow = combine(
+    private data class StatsRangeSpec(
+        val range: DateRange,
+        val previousRange: DateRange,
+    )
+
+    private val rangeSpecFlow = combine(
+        periodFlow,
+        anchorDateFlow,
+        customRangeFlow,
+    ) { period, anchorDate, customRange ->
+        val range = StatsCalculator.rangeFor(period, anchorDate, customRange)
+        StatsRangeSpec(
+            range = range,
+            previousRange = StatsCalculator.previousRange(period, range),
+        )
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val dietUiFlow: Flow<StatsDietUiState> = rangeSpecFlow.flatMapLatest { spec ->
+        combine(
+            observeDietNutritionTrend(
+                spec.range.start.toEpochDay(),
+                spec.range.end.toEpochDay(),
+            ),
+            flow {
+                emit(
+                    getDietMacroSummary.range(
+                        spec.range.start.toEpochDay(),
+                        spec.range.end.toEpochDay(),
+                    ),
+                )
+            },
+            flow {
+                emit(
+                    getDietMacroSummary.range(
+                        spec.previousRange.start.toEpochDay(),
+                        spec.previousRange.end.toEpochDay(),
+                    ),
+                )
+            },
+        ) { trend, totals, previousTotals ->
+            val days = spec.range.days.coerceAtLeast(1).toDouble()
+            StatsDietUiState(
+                totals = totals,
+                previousTotals = previousTotals,
+                dailyCaloriesAverage = totals.calories / days,
+                dailyProteinAverageGrams = totals.proteinGrams / days,
+                dailyFatAverageGrams = totals.fatGrams / days,
+                dailyCarbsAverageGrams = totals.carbsGrams / days,
+                trend = trend,
+            )
+        }
+    }
+
+    private val basePresentationFlow = combine(
         optionsFlow,
         statsFocusRepository.observeFocusExerciseIds(),
     ) { options, focusIds ->
         StatsPresentation(options, focusIds)
+    }
+
+    private val presentationFlow = combine(
+        basePresentationFlow,
+        dietUiFlow,
+    ) { presentation, diet ->
+        presentation.copy(diet = diet)
     }
 
     val uiState: StateFlow<StatsUiState> = combine(
@@ -186,6 +288,8 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
                 focusIds = presentation.focusIds,
                 query = presentation.options.focusSearchQuery,
             ),
+            diet = presentation.diet,
+            dietTrendMetric = presentation.options.dietTrendMetric,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -218,6 +322,10 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setPerformanceMetric(metric: StatsPerformanceMetric) {
         performanceMetricFlow.value = metric
+    }
+
+    fun setDietTrendMetric(metric: DietTrendMetric) {
+        dietTrendMetricFlow.value = metric
     }
 
     fun updateFocusSearchQuery(query: String) {

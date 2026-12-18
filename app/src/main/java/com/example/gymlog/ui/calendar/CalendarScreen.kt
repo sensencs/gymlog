@@ -100,6 +100,7 @@ fun CalendarScreen(
     onImportPlan: () -> Unit = {},
     onOpenExerciseLibrary: () -> Unit = {},
     onOpenDayDetail: ((LocalDate) -> Unit)? = null,
+    onOpenDiet: ((LocalDate) -> Unit)? = null,
     onOpenStats: (() -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null,
 ) {
@@ -141,6 +142,12 @@ fun CalendarScreen(
             contentPadding = PaddingValues(bottom = 104.dp),
         ) {
             if (showCalendarGrid) {
+                item(key = "calendar-view-mode") {
+                    CalendarModeToggle(
+                        selected = uiState.viewMode,
+                        onSelect = viewModel::selectViewMode,
+                    )
+                }
                 item(key = "month-header") {
                     MonthHeader(
                         month = uiState.visibleMonth,
@@ -162,11 +169,15 @@ fun CalendarScreen(
                         daySummaries = uiState.daySummaries,
                         plannedDates = uiState.plannedDates,
                         restDays = uiState.restDays,
+                        viewMode = uiState.viewMode,
+                        dayDietCalories = uiState.dayDietCalories,
                         onSelectDate = { date ->
-                            if (showCalendarGrid && onOpenDayDetail != null) {
-                                onOpenDayDetail(date)
-                            } else {
-                                viewModel.selectDate(date)
+                            when {
+                                uiState.viewMode == CalendarViewMode.DIET && onOpenDiet != null ->
+                                    onOpenDiet(date)
+                                showCalendarGrid && onOpenDayDetail != null ->
+                                    onOpenDayDetail(date)
+                                else -> viewModel.selectDate(date)
                             }
                         },
                     )
@@ -636,6 +647,51 @@ fun CalendarScreen(
 }
 
 @Composable
+private fun CalendarModeToggle(
+    selected: CalendarViewMode,
+    onSelect: (CalendarViewMode) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        listOf(
+            CalendarViewMode.TRAINING to stringResource(R.string.calendar_mode_training),
+            CalendarViewMode.DIET to stringResource(R.string.calendar_mode_diet),
+        ).forEach { (mode, label) ->
+            val active = selected == mode
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(
+                        if (active) MaterialTheme.colorScheme.primary else Color.Transparent,
+                    )
+                    .clickable { onSelect(mode) }
+                    .padding(vertical = 9.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (active) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun MonthHeader(
     month: YearMonth,
     onPrevious: () -> Unit,
@@ -715,6 +771,8 @@ private fun MonthGrid(
     daySummaries: Map<LocalDate, String>,
     plannedDates: Set<LocalDate>,
     restDays: Map<LocalDate, RestDayEntity>,
+    viewMode: CalendarViewMode,
+    dayDietCalories: Map<LocalDate, Int>,
     onSelectDate: (LocalDate) -> Unit,
 ) {
     val firstDay = month.atDay(1)
@@ -741,6 +799,8 @@ private fun MonthGrid(
                             summary = daySummaries[date],
                             hasPlan = date in plannedDates,
                             restDay = restDays[date],
+                            viewMode = viewMode,
+                            dietCalories = dayDietCalories[date],
                             onClick = { onSelectDate(date) },
                             modifier = Modifier.weight(1f),
                         )
@@ -766,6 +826,8 @@ private fun DayCell(
     summary: String?,
     hasPlan: Boolean,
     restDay: RestDayEntity?,
+    viewMode: CalendarViewMode,
+    dietCalories: Int?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -807,14 +869,20 @@ private fun DayCell(
                     Text(
                         text = date.dayOfMonth.toString(),
                         style = MaterialTheme.typography.bodySmall,
-                        fontWeight = if (isSelected || isToday || hasPlan) FontWeight.Bold else FontWeight.Normal,
+                        fontWeight = if (
+                            isSelected || isToday || (hasPlan && viewMode == CalendarViewMode.TRAINING)
+                        ) {
+                            FontWeight.Bold
+                        } else {
+                            FontWeight.Normal
+                        },
                         color = when {
                             isToday -> MaterialTheme.colorScheme.onPrimary
                             else -> contentColor
                         },
                     )
                 }
-                if (hasPlan) {
+                if (hasPlan && viewMode == CalendarViewMode.TRAINING) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
@@ -841,7 +909,44 @@ private fun DayCell(
                     }
                 }
             }
-            if (totalVolume != null) {
+            if (viewMode == CalendarViewMode.DIET) {
+                if (dietCalories != null) {
+                    Spacer(Modifier.height(2.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(
+                                if (isSelected) {
+                                    MaterialTheme.colorScheme.onPrimary
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                },
+                            )
+                            .padding(vertical = 1.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = if (dietCalories > 0) {
+                                stringResource(R.string.day_cell_diet_kcal, dietCalories)
+                            } else {
+                                stringResource(R.string.day_cell_diet_marker)
+                            },
+                            fontSize = 8.sp,
+                            lineHeight = 10.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onPrimary
+                            },
+                        )
+                    }
+                }
+            } else if (totalVolume != null) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -869,7 +974,7 @@ private fun DayCell(
                 }
             }
             val summaryText = summary
-            if (summaryText != null) {
+            if (viewMode == CalendarViewMode.TRAINING && summaryText != null) {
                 Spacer(Modifier.height(2.dp))
                 Box(
                     modifier = Modifier
@@ -888,7 +993,7 @@ private fun DayCell(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-            } else if (restDay != null) {
+            } else if (viewMode == CalendarViewMode.TRAINING && restDay != null) {
                 Spacer(Modifier.height(2.dp))
                 val restColor = restColorFromHex(restDay.colorHex)
                 val restContent = if (restColor.luminance() > 0.52f) Color.Black else Color.White

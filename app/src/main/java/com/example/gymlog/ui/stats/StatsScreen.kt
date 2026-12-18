@@ -75,10 +75,14 @@ import com.example.gymlog.data.StatsCalculator
 import com.example.gymlog.data.StatsMuscleClassifier
 import com.example.gymlog.data.StatsMuscleRegion
 import com.example.gymlog.data.StatsPeriod
+import com.example.gymlog.domain.model.DietDailyTotal
 import com.example.gymlog.data.local.ExerciseEntity
 import com.example.gymlog.data.local.shownName
 import com.example.gymlog.ui.calendar.formatAmount
 import com.example.gymlog.ui.components.ExerciseThumbnail
+import com.example.gymlog.ui.components.CurveChart
+import com.example.gymlog.ui.components.CurveDataPoint
+import com.example.gymlog.ui.components.CurveMetric
 import com.example.gymlog.ui.StatsIcon
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
@@ -124,6 +128,7 @@ fun StatsScreen(
                 options = listOf(
                     StatsTrainingMode.STRENGTH to stringResource(R.string.stats_mode_strength),
                     StatsTrainingMode.BODYWEIGHT to stringResource(R.string.stats_mode_bodyweight),
+                    StatsTrainingMode.DIET to stringResource(R.string.stats_mode_diet),
                 ),
                 selected = uiState.trainingMode,
                 onSelect = viewModel::setTrainingMode,
@@ -145,6 +150,16 @@ fun StatsScreen(
         if (uiState.trainingMode == StatsTrainingMode.BODYWEIGHT) {
             item(key = "stats-bodyweight-empty") {
                 BodyweightEmptyCard()
+            }
+        } else if (uiState.trainingMode == StatsTrainingMode.DIET) {
+            item(key = "stats-diet-summary") {
+                DietMacroSummaryCard(uiState)
+            }
+            item(key = "stats-diet-trend") {
+                DietTrendCard(
+                    uiState = uiState,
+                    onMetricChange = viewModel::setDietTrendMetric,
+                )
             }
         } else {
             item(key = "stats-evaluation") {
@@ -465,6 +480,267 @@ private fun <T> StatsSegmentedToggle(
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DietMacroSummaryCard(uiState: StatsUiState) {
+    val diet = uiState.diet
+    val isEmpty = diet.totals.calories == 0 &&
+        diet.totals.proteinGrams == 0.0 &&
+        diet.totals.fatGrams == 0.0 &&
+        diet.totals.carbsGrams == 0.0
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.stats_diet_summary_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = stringResource(R.string.stats_diet_summary_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                DietMacroTile(
+                    title = stringResource(R.string.stats_macro_calories),
+                    total = formatAmount(diet.totals.calories.toDouble()),
+                    average = formatAmount(diet.dailyCaloriesAverage),
+                    unit = "kcal",
+                    modifier = Modifier.weight(1f),
+                )
+                DietMacroTile(
+                    title = stringResource(R.string.stats_macro_protein),
+                    total = formatAmount(diet.totals.proteinGrams),
+                    average = formatAmount(diet.dailyProteinAverageGrams),
+                    unit = "g",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                DietMacroTile(
+                    title = stringResource(R.string.stats_macro_fat),
+                    total = formatAmount(diet.totals.fatGrams),
+                    average = formatAmount(diet.dailyFatAverageGrams),
+                    unit = "g",
+                    modifier = Modifier.weight(1f),
+                )
+                DietMacroTile(
+                    title = stringResource(R.string.stats_macro_carbs),
+                    total = formatAmount(diet.totals.carbsGrams),
+                    average = formatAmount(diet.dailyCarbsAverageGrams),
+                    unit = "g",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (isEmpty) {
+                Text(
+                    text = stringResource(R.string.stats_diet_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DietMacroTile(
+    title: String,
+    total: String,
+    average: String,
+    unit: String,
+    modifier: Modifier = Modifier,
+) {
+    ElevatedCard(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    text = total,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.width(2.dp))
+                Text(
+                    text = unit,
+                    modifier = Modifier.padding(bottom = 2.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = stringResource(R.string.stats_diet_daily_average_value, average, unit),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DietTrendCard(
+    uiState: StatsUiState,
+    onMetricChange: (DietTrendMetric) -> Unit,
+) {
+    val diet = uiState.diet
+    val metric = uiState.dietTrendMetric
+    val colorScheme = MaterialTheme.colorScheme
+    val metricLabel: String
+    val unit: String
+    val totalValue: Double
+    val averageValue: Double
+    val curveColor: Color
+    when (metric) {
+        DietTrendMetric.CALORIES -> {
+            metricLabel = stringResource(R.string.stats_macro_calories)
+            unit = "kcal"
+            totalValue = diet.totals.calories.toDouble()
+            averageValue = diet.dailyCaloriesAverage
+            curveColor = colorScheme.primary
+        }
+        DietTrendMetric.PROTEIN -> {
+            metricLabel = stringResource(R.string.stats_macro_protein)
+            unit = "g"
+            totalValue = diet.totals.proteinGrams
+            averageValue = diet.dailyProteinAverageGrams
+            curveColor = colorScheme.tertiary
+        }
+        DietTrendMetric.FAT -> {
+            metricLabel = stringResource(R.string.stats_macro_fat)
+            unit = "g"
+            totalValue = diet.totals.fatGrams
+            averageValue = diet.dailyFatAverageGrams
+            curveColor = colorScheme.secondary
+        }
+        DietTrendMetric.CARBS -> {
+            metricLabel = stringResource(R.string.stats_macro_carbs)
+            unit = "g"
+            totalValue = diet.totals.carbsGrams
+            averageValue = diet.dailyCarbsAverageGrams
+            curveColor = colorScheme.outline
+        }
+    }
+    val hasData = diet.trend.any {
+        it.calories != 0 ||
+            it.proteinGrams != 0.0 ||
+            it.fatGrams != 0.0 ||
+            it.carbsGrams != 0.0 ||
+            it.fiberGrams != 0.0 ||
+            it.sodiumMg != 0.0
+    }
+    val points = diet.trend.map { day ->
+        CurveDataPoint(
+            label = shortDate(LocalDate.ofEpochDay(day.date)),
+            value = when (metric) {
+                DietTrendMetric.CALORIES -> day.calories.toFloat()
+                DietTrendMetric.PROTEIN -> day.proteinGrams.toFloat()
+                DietTrendMetric.FAT -> day.fatGrams.toFloat()
+                DietTrendMetric.CARBS -> day.carbsGrams.toFloat()
+            },
+        )
+    }
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.stats_diet_trend_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = stringResource(R.string.stats_diet_trend_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colorScheme.onSurfaceVariant,
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = "${formatAmount(totalValue)} $unit",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colorScheme.primary,
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.stats_diet_daily_average_value,
+                            formatAmount(averageValue),
+                            unit,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            StatsSegmentedToggle(
+                options = listOf(
+                    DietTrendMetric.CALORIES to stringResource(R.string.stats_macro_calories),
+                    DietTrendMetric.PROTEIN to stringResource(R.string.stats_macro_protein),
+                    DietTrendMetric.FAT to stringResource(R.string.stats_macro_fat),
+                    DietTrendMetric.CARBS to stringResource(R.string.stats_macro_carbs),
+                ),
+                selected = metric,
+                onSelect = onMetricChange,
+            )
+            if (!hasData) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(150.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.stats_diet_trend_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                CurveChart(
+                    points = points,
+                    color = curveColor,
+                    metric = CurveMetric(
+                        label = metricLabel,
+                        unit = unit,
+                        includeZero = true,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                    chartHeight = 190.dp,
                 )
             }
         }

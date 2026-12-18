@@ -92,6 +92,7 @@ fun GymLogApp() {
     var settingsVisible by rememberSaveable { mutableStateOf(false) }
     var exerciseLibraryVisible by rememberSaveable { mutableStateOf(false) }
     var dietVisible by rememberSaveable { mutableStateOf(false) }
+    var dietInitialEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var userProfileVisible by rememberSaveable { mutableStateOf(false) }
     var aiAnalysisVisible by rememberSaveable { mutableStateOf(false) }
     var aiLegacyToolsVisible by rememberSaveable { mutableStateOf(false) }
@@ -142,6 +143,7 @@ fun GymLogApp() {
                         .statusBarsPadding()
                         .navigationBarsPadding(),
                     onBack = { dietVisible = false },
+                    initialDate = dietInitialEpochDay?.let(LocalDate::ofEpochDay),
                 )
             }
         } else if (userProfileVisible) {
@@ -256,7 +258,10 @@ fun GymLogApp() {
                             },
                             onImportPlan = { planImportVisible = true },
                             onOpenSettings = { settingsVisible = true },
-                            onOpenDiet = { dietVisible = true },
+                            onOpenDiet = {
+                                dietInitialEpochDay = null
+                                dietVisible = true
+                            },
                         )
                         GymLogTab.Calendar -> CalendarScreen(
                             modifier = Modifier.fillMaxSize(),
@@ -264,6 +269,10 @@ fun GymLogApp() {
                             onOpenExerciseLibrary = { exerciseLibraryVisible = true },
                             onOpenDayDetail = { date ->
                                 calendarDetailEpochDay = date.toEpochDay()
+                            },
+                            onOpenDiet = { date ->
+                                dietInitialEpochDay = date.toEpochDay()
+                                dietVisible = true
                             },
                             onOpenStats = {
                                 selectTab(GymLogTab.Stats.ordinal)

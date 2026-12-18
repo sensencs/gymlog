@@ -63,6 +63,15 @@ internal fun summarizeCalendarDays(
         }
 }
 
+internal fun summarizeDietCaloriesForMonth(
+    month: YearMonth,
+    records: List<com.example.gymlog.domain.model.DietRecord>,
+): Map<LocalDate, Int> =
+    records
+        .filter { YearMonth.from(LocalDate.ofEpochDay(it.date)) == month }
+        .groupBy { LocalDate.ofEpochDay(it.date) }
+        .mapValues { (_, recordsForDay) -> recordsForDay.sumOf { it.calories ?: 0 } }
+
 data class ExerciseHistorySummary(
     val totalSets: Int,
     val maxWeightKg: Double,
@@ -120,7 +129,14 @@ data class CalendarUiState(
     val selectedWarmupSets: Int = 0,
     val selectedDropSets: Int = 0,
     val selectedHasRecords: Boolean = false,
+    val viewMode: CalendarViewMode = CalendarViewMode.TRAINING,
+    val dayDietCalories: Map<LocalDate, Int> = emptyMap(),
 )
+
+enum class CalendarViewMode {
+    TRAINING,
+    DIET,
+}
 
 private sealed interface SeedState {
     data object Loading : SeedState
@@ -153,6 +169,12 @@ private data class CalendarPlanContent(
     val restDays: List<RestDayEntity>,
 )
 
+private data class CalendarDietContent(
+    val content: CalendarContent,
+    val viewMode: CalendarViewMode,
+    val dietRecords: List<com.example.gymlog.domain.model.DietRecord>,
+)
+
 class CalendarViewModel(application: Application) : AndroidViewModel(application) {
     private val exerciseRepository = GymLogRepositories.exercise(application)
     private val workoutRepository = GymLogRepositories.workout(application)
@@ -160,10 +182,12 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     private val dayTitleRepository = GymLogRepositories.dayTitle(application)
     private val daySettingRepository = GymLogRepositories.exerciseDaySettings(application)
     private val restTimerStarter = RestTimerStarter(application)
+    private val dietRepository = GymLogRepositories.diet(application)
 
     private val visibleMonth = MutableStateFlow(YearMonth.now())
     private val selectedDate = MutableStateFlow<LocalDate?>(LocalDate.now())
     private val seedState = MutableStateFlow<SeedState>(SeedState.Loading)
+    private val viewModeFlow = MutableStateFlow(CalendarViewMode.TRAINING)
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -209,12 +233,21 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
-    val uiState: StateFlow<CalendarUiState> = combine(
+    private val displayFlow = combine(
         contentFlow,
+        viewModeFlow,
+        dietRepository.observeAll(),
+    ) { content, mode, dietRecords ->
+        CalendarDietContent(content = content, viewMode = mode, dietRecords = dietRecords)
+    }
+
+    val uiState: StateFlow<CalendarUiState> = combine(
+        displayFlow,
         visibleMonth,
         selectedDate,
         seedState,
-    ) { content, month, date, seed ->
+    ) { display, month, date, seed ->
+        val content = display.content
         val records = content.records
         val settingByKey = content.settings.associateBy { it.date to it.exerciseId }
         val dayVolumes = records
@@ -227,6 +260,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                     .sumOf { it.weightKg * it.reps }
             }
         val daySummaries = summarizeCalendarDays(month, records, content.exercises, content.titles)
+        val dayDietCalories = summarizeDietCaloriesForMonth(month, display.dietRecords)
 
         val selectedGroups = if (date == null) {
             emptyList()
@@ -397,6 +431,8 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
             selectedWarmupSets = selectedAllSets.count { it.setType == SetType.WARMUP },
             selectedDropSets = selectedAllSets.count { it.setType == SetType.DROP },
             selectedHasRecords = selectedAllSets.isNotEmpty(),
+            viewMode = display.viewMode,
+            dayDietCalories = dayDietCalories,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -416,6 +452,10 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
 
     fun selectDate(date: LocalDate) {
         selectedDate.value = date
+    }
+
+    fun selectViewMode(mode: CalendarViewMode) {
+        viewModeFlow.value = mode
     }
 
     /** 供“今日训练”详情每次打开时回到今天。 */

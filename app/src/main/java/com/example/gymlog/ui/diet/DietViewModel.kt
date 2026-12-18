@@ -29,11 +29,15 @@ data class DietFoodFormState(
     val amount: String = "",
     val caloriesText: String = "",
     val proteinText: String = "",
+    val fatText: String = "",
+    val carbsText: String = "",
     val note: String = "",
     /** 自动估算命中的本地食物名；null 表示尚未估算或未命中。 */
     val matchedFoodName: String? = null,
     val caloriesAuto: Boolean = true,
     val proteinAuto: Boolean = true,
+    val fatAuto: Boolean = true,
+    val carbsAuto: Boolean = true,
 )
 
 data class DietUiState(
@@ -41,6 +45,8 @@ data class DietUiState(
     val meals: List<DietMealSection> = emptyList(),
     val totalCalories: Int = 0,
     val totalProteinGrams: Double = 0.0,
+    val totalFatGrams: Double = 0.0,
+    val totalCarbsGrams: Double = 0.0,
     val isLoading: Boolean = true,
     val error: String? = null,
     val formError: String? = null,
@@ -75,6 +81,8 @@ class DietViewModel(application: Application) : AndroidViewModel(application) {
             meals = summary.meals,
             totalCalories = summary.totalCalories,
             totalProteinGrams = summary.totalProteinGrams,
+            totalFatGrams = summary.totalFatGrams,
+            totalCarbsGrams = summary.totalCarbsGrams,
             isLoading = false,
             error = currentError,
             formError = currentFormError,
@@ -125,9 +133,13 @@ class DietViewModel(application: Application) : AndroidViewModel(application) {
                 amount = existing.amount,
                 caloriesText = existing.calories?.toString().orEmpty(),
                 proteinText = existing.proteinGrams?.let(::formatInputNumber).orEmpty(),
+                fatText = existing.fatGrams?.let(::formatInputNumber).orEmpty(),
+                carbsText = existing.carbsGrams?.let(::formatInputNumber).orEmpty(),
                 note = existing.note.orEmpty(),
                 caloriesAuto = false,
                 proteinAuto = false,
+                fatAuto = false,
+                carbsAuto = false,
             )
         }
     }
@@ -160,10 +172,18 @@ class DietViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateProtein(value: String) {
-        val cleaned = value.filter { it.isDigit() || it == '.' || it == ',' }
-            .replace(',', '.')
-            .take(7)
+        val cleaned = cleanDecimalInput(value)
         updateForm { it.copy(proteinText = cleaned, proteinAuto = false) }
+        clearFormError()
+    }
+
+    fun updateFat(value: String) {
+        updateForm { it.copy(fatText = cleanDecimalInput(value), fatAuto = false) }
+        clearFormError()
+    }
+
+    fun updateCarbs(value: String) {
+        updateForm { it.copy(carbsText = cleanDecimalInput(value), carbsAuto = false) }
         clearFormError()
     }
 
@@ -185,14 +205,20 @@ class DietViewModel(application: Application) : AndroidViewModel(application) {
                 matchedFoodName = null,
                 caloriesText = if (form.caloriesAuto) "" else form.caloriesText,
                 proteinText = if (form.proteinAuto) "" else form.proteinText,
+                fatText = if (form.fatAuto) "" else form.fatText,
+                carbsText = if (form.carbsAuto) "" else form.carbsText,
             )
         } else {
             form.copy(
                 matchedFoodName = estimate.matchedFoodName,
                 caloriesText = estimate.caloriesKcal.toString(),
                 proteinText = formatInputNumber(estimate.proteinGrams),
+                fatText = formatInputNumber(estimate.fatGrams),
+                carbsText = formatInputNumber(estimate.carbsGrams),
                 caloriesAuto = true,
                 proteinAuto = true,
+                fatAuto = true,
+                carbsAuto = true,
             )
         }
     }
@@ -215,16 +241,12 @@ class DietViewModel(application: Application) : AndroidViewModel(application) {
             }
             parsed
         }
-        val protein = if (form.proteinText.isBlank()) {
-            null
-        } else {
-            val parsed = form.proteinText.trim().replace(',', '.').toDoubleOrNull()
-            if (parsed == null || !parsed.isFinite() || parsed < 0.0) {
-                formError.value = "蛋白质请输入非负数"
-                return false
-            }
-            parsed
-        }
+        val protein = parseOptionalMacro(form.proteinText, "蛋白质")
+        if (protein != null && protein.isNaN()) return false
+        val fat = parseOptionalMacro(form.fatText, "脂肪")
+        if (fat != null && fat.isNaN()) return false
+        val carbs = parseOptionalMacro(form.carbsText, "碳水")
+        if (carbs != null && carbs.isNaN()) return false
         formError.value = null
         persistenceError.value = null
         val record = DietRecord(
@@ -236,6 +258,8 @@ class DietViewModel(application: Application) : AndroidViewModel(application) {
             calories = calories,
             note = form.note.trim().takeIf { it.isNotEmpty() },
             proteinGrams = protein,
+            fatGrams = fat,
+            carbsGrams = carbs,
         )
         foodForm.value = null
         viewModelScope.launch(Dispatchers.IO) {
@@ -246,6 +270,16 @@ class DietViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         return true
+    }
+
+    private fun parseOptionalMacro(text: String, label: String): Double? {
+        if (text.isBlank()) return null
+        val parsed = text.trim().replace(',', '.').toDoubleOrNull()
+        if (parsed == null || !parsed.isFinite() || parsed < 0.0) {
+            formError.value = "${label}请输入非负数"
+            return Double.NaN
+        }
+        return parsed
     }
 
     fun deleteFood(id: Long) {
@@ -260,3 +294,6 @@ class DietViewModel(application: Application) : AndroidViewModel(application) {
 
 private fun formatInputNumber(value: Double): String =
     BigDecimal.valueOf(value).stripTrailingZeros().toPlainString()
+
+private fun cleanDecimalInput(value: String): String =
+    value.filter { it.isDigit() || it == '.' || it == ',' }.replace(',', '.').take(7)

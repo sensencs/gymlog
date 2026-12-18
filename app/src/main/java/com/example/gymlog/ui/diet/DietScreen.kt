@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,9 +49,13 @@ fun DietScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: DietViewModel = viewModel(),
+    initialDate: LocalDate? = null,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     BackHandler(onBack = onBack)
+    LaunchedEffect(initialDate) {
+        viewModel.selectDate(initialDate ?: LocalDate.now())
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         Row(
@@ -101,8 +106,10 @@ fun DietScreen(
                         )
                         Text(
                             text = stringResource(
-                                R.string.diet_protein_value,
+                                R.string.diet_macros_inline,
                                 formatProteinGrams(uiState.totalProteinGrams),
+                                formatProteinGrams(uiState.totalFatGrams),
+                                formatProteinGrams(uiState.totalCarbsGrams),
                             ),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.primary,
@@ -145,6 +152,8 @@ fun DietScreen(
             onAmountChange = viewModel::updateAmount,
             onCaloriesChange = viewModel::updateCalories,
             onProteinChange = viewModel::updateProtein,
+            onFatChange = viewModel::updateFat,
+            onCarbsChange = viewModel::updateCarbs,
             onNoteChange = viewModel::updateNote,
             onSave = { viewModel.saveFood() },
             onDismiss = viewModel::dismissFoodForm,
@@ -222,8 +231,10 @@ private fun DietMealCard(
                     )
                     Text(
                         text = stringResource(
-                            R.string.diet_protein_value,
+                            R.string.diet_macros_inline,
                             formatProteinGrams(section.subtotalProteinGrams),
+                            formatProteinGrams(section.subtotalFatGrams),
+                            formatProteinGrams(section.subtotalCarbsGrams),
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
@@ -306,8 +317,10 @@ private fun DietFoodRow(
             )
             Text(
                 text = stringResource(
-                    R.string.diet_protein_value,
+                    R.string.diet_macros_inline,
                     record.proteinGrams?.let(::formatProteinGrams) ?: "—",
+                    record.fatGrams?.let(::formatProteinGrams) ?: "—",
+                    record.carbsGrams?.let(::formatProteinGrams) ?: "—",
                 ),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

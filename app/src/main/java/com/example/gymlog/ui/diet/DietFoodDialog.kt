@@ -30,6 +30,8 @@ fun DietFoodDialog(
     onAmountChange: (String) -> Unit,
     onCaloriesChange: (String) -> Unit,
     onProteinChange: (String) -> Unit,
+    onFatChange: (String) -> Unit,
+    onCarbsChange: (String) -> Unit,
     onNoteChange: (String) -> Unit,
     onSave: () -> Unit,
     onDismiss: () -> Unit,
@@ -95,6 +97,22 @@ fun DietFoodDialog(
                     onValueChange = onProteinChange,
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text(stringResource(R.string.diet_protein_label)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+                OutlinedTextField(
+                    value = form.fatText,
+                    onValueChange = onFatChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.diet_fat_label)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+                OutlinedTextField(
+                    value = form.carbsText,
+                    onValueChange = onCarbsChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.diet_carbs_label)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
