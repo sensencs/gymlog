@@ -8,10 +8,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -21,11 +21,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Edit
@@ -41,10 +40,11 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,7 +56,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -75,10 +78,11 @@ import com.example.gymlog.domain.model.MealType
 import com.example.gymlog.ui.achievements.AchievementViewModel
 import com.example.gymlog.ui.achievements.AchievementWallCategory
 import com.example.gymlog.ui.calendar.formatAmount
-import com.example.gymlog.ui.components.SortModeBar
-import com.example.gymlog.ui.components.SortMoveButtons
-import com.example.gymlog.ui.components.rememberSortModeState
-import com.example.gymlog.ui.components.sortModeLongPress
+import com.example.gymlog.ui.components.DragAxis
+import com.example.gymlog.ui.components.DragReorderState
+import com.example.gymlog.ui.components.dragReorderItem
+import com.example.gymlog.ui.components.normalizeOrder
+import com.example.gymlog.ui.components.rememberDragDisplayOrder
 import com.example.gymlog.ui.aerobic.AerobicRecordDialogHost
 import com.example.gymlog.ui.aerobic.AerobicRecordViewModel
 import com.example.gymlog.ui.weight.HomeWeightCard
@@ -86,13 +90,10 @@ import com.example.gymlog.ui.weight.WeightFormDialog
 import com.example.gymlog.ui.weight.WeightViewModel
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-
-private const val HOME_TILE_KEY_PREFIX = "home-tile:"
-
-private fun HomeTile.lazyListKey(): String = HOME_TILE_KEY_PREFIX + name
 
 @Composable
 fun HomeScreen(
@@ -140,35 +141,71 @@ fun HomeScreen(
         }
     }
 
-    val listState = rememberLazyListState()
+    val dragState = remember { DragReorderState<HomeTile>(DragAxis.VERTICAL) }
     val haptics = LocalHapticFeedback.current
-    val sortState = rememberSortModeState<HomeTile>()
-    // 排序模式显示草稿顺序；普通模式显示持久化顺序（始终是包含全部磁贴的完整清单）。
-    val displayTiles = if (sortState.active) {
-        sortState.displayOrder(HomeTile.DEFAULT_ORDER)
-    } else {
-        uiState.tileOrder
+    val density = LocalDensity.current
+    val scrollState = rememberScrollState()
+    // 始终按 HomeTile 全量清单渲染，顺序只决定先后：缺失 ID 自动追加到末尾，绝不丢项。
+    val persistedOrder = remember(uiState.tileOrder) {
+        normalizeOrder(HomeTile.DEFAULT_ORDER, uiState.tileOrder)
+    }
+    val displayTiles = rememberDragDisplayOrder(dragState, persistedOrder)
+    val tileSpacingPx = with(density) { 16.dp.toPx() }
+    val edgeThresholdPx = with(density) { 88.dp.toPx() }
+    val scrollStepPx = with(density) { 12.dp.toPx() }
+    var viewportTopPx by remember { mutableFloatStateOf(0f) }
+    var viewportBottomPx by remember { mutableFloatStateOf(0f) }
+
+    // 长按拖拽结束后短暂抑制点击，确保松手不会误触卡片或内部按钮。
+    LaunchedEffect(dragState.draggingKey, dragState.suppressClickKey) {
+        val suppressed = dragState.suppressClickKey
+        if (suppressed != null && dragState.draggingKey == null) {
+            delay(350)
+            dragState.clearClickSuppression(suppressed)
+        }
+    }
+
+    // 拖到列表视口上下边缘时限速自动滚动（约 12dp/帧）；滚动量补偿进累计偏移，卡片保持跟手且不会“自己跑”。
+    LaunchedEffect(dragState.draggingKey) {
+        val draggingKey = dragState.draggingKey ?: return@LaunchedEffect
+        while (dragState.draggingKey == draggingKey) {
+            val pointerY = dragState.pointerMainAxisPx
+            val hasViewport = viewportBottomPx > viewportTopPx
+            val delta = when {
+                hasViewport && pointerY < viewportTopPx + edgeThresholdPx -> -scrollStepPx
+                hasViewport && pointerY > viewportBottomPx - edgeThresholdPx -> scrollStepPx
+                else -> 0f
+            }
+            if (delta == 0f) {
+                delay(16)
+            } else {
+                val consumed = scrollState.scrollBy(delta)
+                if (consumed != 0f) dragState.onContainerScrolled(consumed)
+                delay(16)
+            }
+        }
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        if (sortState.active) {
-            SortModeBar(
-                hint = stringResource(R.string.home_tile_sort_hint),
-                onSave = {
-                    sortState.finish(HomeTile.DEFAULT_ORDER)?.let(viewModel::reorderHomeTiles)
-                },
-                onCancel = { sortState.cancel() },
-            )
-        }
-        LazyColumn(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f),
-            state = listState,
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .weight(1f)
+                .onGloballyPositioned { coordinates ->
+                    val position = coordinates.positionInRoot()
+                    viewportTopPx = position.y
+                    viewportBottomPx = position.y + coordinates.size.height
+                },
         ) {
-            item(key = "home-header") {
+            // 非虚拟化 Column + verticalScroll：所有磁贴始终参与组合（不会被回收），高度全部实际测量，
+            // 拖拽期间长按手势不会因为槽位滚出 LazyColumn 视口而被取消。
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scrollState, enabled = dragState.draggingKey == null)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -179,15 +216,6 @@ fun HomeScreen(
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                     )
-                    if (!sortState.active) {
-                        TextButton(
-                            onClick = {
-                                sortState.enter(uiState.tileOrder, HomeTile.DEFAULT_ORDER)
-                            },
-                        ) {
-                            Text(stringResource(R.string.home_tile_sort_entry))
-                        }
-                    }
                     IconButton(onClick = onOpenSettings) {
                         Icon(
                             imageVector = Icons.Filled.Settings,
@@ -195,76 +223,65 @@ fun HomeScreen(
                         )
                     }
                 }
-            }
 
-            items(
-                items = displayTiles,
-                key = { it.lazyListKey() },
-            ) { tile ->
-                val index = displayTiles.indexOf(tile)
-                val tileShape = RoundedCornerShape(20.dp)
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .sortModeLongPress(enabled = !sortState.active) {
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                sortState.enter(uiState.tileOrder, HomeTile.DEFAULT_ORDER)
-                            }
-                            .then(
-                                if (sortState.active) {
-                                    Modifier.border(
-                                        width = 2.dp,
-                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
-                                        shape = tileShape,
-                                    )
-                                } else {
-                                    Modifier
+                displayTiles.forEachIndexed { index, tile ->
+                    key(tile) {
+                        val isDragging = dragState.draggingKey == tile
+                        val tileShape = RoundedCornerShape(20.dp)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .dragReorderItem(
+                                    key = tile,
+                                    state = dragState,
+                                    items = displayTiles,
+                                    index = index,
+                                    spacingPx = tileSpacingPx,
+                                    longPressMillis = 420L,
+                                    scaleWhileDragging = 1.02f,
+                                    shadowElevationWhileDragging = 18f,
+                                    shape = tileShape,
+                                    onLongPressStart = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    },
+                                    onCommit = viewModel::reorderHomeTiles,
+                                )
+                                .border(
+                                    width = if (isDragging) 2.dp else 0.dp,
+                                    color = if (isDragging) {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                    shape = tileShape,
+                                ),
+                        ) {
+                            HomeTileHost(
+                                tile = tile,
+                                uiState = uiState,
+                                achievementUiState = achievementUiState,
+                                weightUiState = weightUiState,
+                                clickBlocked = dragState.isClickSuppressed(tile),
+                                onOpenTodayWorkout = onOpenTodayWorkout,
+                                onStartTodayWorkout = onStartTodayWorkout,
+                                onOpenMonthlyChallenge = {
+                                    onOpenAchievements(AchievementWallCategory.MONTHLY_CHALLENGE)
                                 },
-                            ),
-                    ) {
-                        HomeTileHost(
-                            tile = tile,
-                            uiState = uiState,
-                            achievementUiState = achievementUiState,
-                            weightUiState = weightUiState,
-                            clickBlocked = sortState.active,
-                            onOpenTodayWorkout = onOpenTodayWorkout,
-                            onStartTodayWorkout = onStartTodayWorkout,
-                            onOpenMonthlyChallenge = {
-                                onOpenAchievements(AchievementWallCategory.MONTHLY_CHALLENGE)
-                            },
-                            onOpenAchievementSummary = {
-                                onOpenAchievements(AchievementWallCategory.ALL)
-                            },
-                            onOpenDiet = onOpenDiet,
-                            onOpenDietMeal = onOpenDietMeal,
-                            onOpenDietSearch = onOpenDietSearch,
-                            onEditDietGoals = { viewModel.openDietGoalEditor() },
-                            onOpenAerobic = { aerobicViewModel.openForDate(LocalDate.now()) },
-                            onAddWeight = { weightViewModel.openAddForm(LocalDate.now()) },
-                            onOpenWeightHistory = onOpenWeightHistory,
-                        )
-                    }
-                    if (sortState.active) {
-                        SortMoveButtons(
-                            canPrevious = index > 0,
-                            canNext = index < displayTiles.lastIndex,
-                            previousDescription = stringResource(R.string.home_tile_move_up),
-                            nextDescription = stringResource(R.string.home_tile_move_down),
-                            onMovePrevious = {
-                                sortState.move(tile, -1, HomeTile.DEFAULT_ORDER)
-                            },
-                            onMoveNext = {
-                                sortState.move(tile, +1, HomeTile.DEFAULT_ORDER)
-                            },
-                            modifier = Modifier.align(Alignment.End),
-                        )
+                                onOpenAchievementSummary = {
+                                    onOpenAchievements(AchievementWallCategory.ALL)
+                                },
+                                onOpenDiet = onOpenDiet,
+                                onOpenDietMeal = onOpenDietMeal,
+                                onOpenDietSearch = onOpenDietSearch,
+                                onEditDietGoals = { viewModel.openDietGoalEditor() },
+                                onOpenAerobic = { aerobicViewModel.openForDate(LocalDate.now()) },
+                                onAddWeight = { weightViewModel.openAddForm(LocalDate.now()) },
+                                onOpenWeightHistory = onOpenWeightHistory,
+                            )
+                        }
                     }
                 }
-            }
 
-            item(key = "home-image-section") {
                 HomeImageSection(
                     homeImagePath = homeImagePath,
                     isImporting = isImporting,

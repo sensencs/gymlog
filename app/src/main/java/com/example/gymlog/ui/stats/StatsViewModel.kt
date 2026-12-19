@@ -518,14 +518,6 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** 隐藏分类只走原有显隐开关逻辑，从可见顺序里移除由持久化设置驱动，不删除任何数据。 */
-    fun hideStatsCategory(mode: StatsTrainingMode) {
-        pendingVisibleCategoryOrder.value = null
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching { statsCategoryRepository.setVisible(mode, false) }
-        }
-    }
-
     fun updateFocusSearchQuery(query: String) {
         focusSearchQueryFlow.value = query
     }
