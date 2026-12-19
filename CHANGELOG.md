@@ -4,6 +4,13 @@
 
 ## 2026-12-20
 
+### 2026-12-20 · docs · 本轮功能收尾文档同步与基线确认（无 DB 变更）
+- 模块：README、AI_HANDOFF、CHANGELOG、ARCHITECTURE、WORKFLOW（核对 DATABASE / OUR_CHAT_SUMMARY / AGENTS）
+- 摘要：同步本轮已完成能力与约定——主页饮食仪表盘（搜食物、蛋白/碳水/脂肪/饮水四环、六个快捷入口、可编辑每日目标，`6b2e8f8`）；主页磁贴与统计分类排序修复并统一为共享实时跟手拖拽（按钮式 `c5f8702` → 实时拖拽 `9cec2ad`，统计显隐仍走设置页开关，顺序只存 ID 且全量渲染不丢项）；全部曲线图统一双指缩放 + 放大后单指平移（`9aece8a`）并新增股票式单指左右滑/点击游标选日期与带单位 tooltip（`b48fe07`）；用户可见 App 名统一 GymCat（`applicationId`/包名保持 `com.example.gymlog`，数据库文件名保持 `gymlog.db`，`9aece8a`）；Debug APK 输出固定 `app/build/outputs/apk/debug/gymcat.apk`（`9aece8a`）。成就系统（32 个成就、5 个本月挑战模板、成就墙/主页卡片/Snackbar）与饮水曲线/水杯拖动等已记录于 0.37–0.43 条目。登记图表手势隔离、名称与包名约定、APK 命名约定；核对 `DATABASE.md` 仍为 DB v26 / 25 次迁移，无表结构变化。
+- Room Migration：无（表结构、DB 版本 v26、数据库文件名均未变）
+- 测试：`assembleDebug` + `testDebugUnitTest` 通过（73 个测试类 / 248 个单测 / 0 失败）；Debug APK `app/build/outputs/apk/debug/gymcat.apk`
+- Commit：功能基线 `6b2e8f8` / `c5f8702` / `9cec2ad` / `9aece8a` / `b48fe07`；本次文档同步见 `docs:` 提交
+
 ### 2026-12-20 · feat · 全部曲线图增加股票图式单指游标选日期（无 DB 变更）
 - 模块：新增 `ui/components/CurveChartCursor.kt`（`curveCursorIndexForX` / `curveCursorVisible` / `curveCursorTitle` / `curveCursorReadings` / `formatCurveValue` 游标吸附、可见性、日期标题与带单位读数纯逻辑）；`ui/components/CurveChart.kt`（游标状态替代旧单点 tooltip；Canvas 绘制竖向指示线与各曲线高亮圆点；tooltip 显示日期与当日单/多指标带单位数值，空值显示 `--`；点击/长按按 X 坐标吸附最近日期；单指横滑移动游标；双指缩放/平移沿用；放大后单指横滑平移时间轴；双击或重置按钮恢复全范围并清除游标）
 - 摘要：所有复用 `CurveChart` 的曲线（主页体重、统计体重、饮食卡路里、蛋白/脂肪/碳水同图、饮水、有氧趋势）统一获得股票式游标；单指左右滑动/点击实时吸附切换日期与 tooltip，松手保留选中态；与图例/曲线点击高亮兼容（高亮系列加粗、其余弱化并仍展示当日各指标值）；缩放/平移后刻度、单位、图例与 tooltip 随可见视口联动；空数据、单点、极窄缩放窗口安全不崩溃；横向手势仅在图表内水平滑动超过阈值且以水平为主时消费，不阻塞纵向滚动，不触发主页切 Tab、二级页右滑返回与磁贴长按拖拽；主页体重曲线在磁贴拖拽/点击抑制期间禁用图表手势。

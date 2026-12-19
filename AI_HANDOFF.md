@@ -1,7 +1,7 @@
 # AI_HANDOFF — GymCat 跨 AI 交接快照
 
-> 快照日期：2026-12-19。版本 `1.0.0` / versionCode `60` / DB v26。
-> 功能基线：`8000716`（已推送）。公开前的文档/版本收尾提交即 `v1.0.0` tag 指向，具体 hash 以 `git log -1` / `git describe --tags` 为准。
+> 快照日期：2026-12-20。版本 `1.0.0` / versionCode `60` / DB v26。
+> 版本与 Git 基线：`v1.0.0` tag 指向 `26ca1d7`；本轮功能基线 `b48fe07`；`main` 本地领先 `origin/main`（`37ea62f`）且本轮文档同步前未 push（以 `git status -sb` / `git log -5 --oneline` 为准）。
 > 规则：文中“待确认”表示未从代码/验证中完全确认，不要当作已实现承诺。
 
 ## 1. 项目定位与技术栈
@@ -10,7 +10,7 @@
 - **包名**：`com.example.gymlog`；`minSdk 26`、`compileSdk/targetSdk 35`。
 - **技术栈**：Kotlin 2.0.21、Jetpack Compose BOM 2024.12.01 + Material 3、Room 2.7.2 + KSP、Coil 2.7.0（compose/gif）、AGP 8.7.3、Gradle 8.11.1、JUnit 4.13.2 + kxml2；Java 17 target。
 - **基础形态**：单 Activity + `GymLogApp`；底部 3 Tab（主页/日历/统计）+ 二级页面（由 `SwipeBackContainer` 管返回）；无 Hilt、无 Navigation Compose、无其他架构框架。
-- **仓库**：<https://github.com/sensencs/gymlog>。当前验证：`assembleDebug` + `testDebugUnitTest` 通过，248 个 JVM 单测。
+- **仓库**：<https://github.com/sensencs/gymlog>。当前验证：`assembleDebug` + `testDebugUnitTest` 通过（73 个测试类 / 248 个 JVM 单测）。
 
 ## 2. 功能现状（按模块）
 
@@ -32,13 +32,13 @@
 - `diet_record` 四个餐次（早/午/晚/加餐）；每条食物含名称、份量原文、卡路里、蛋白质/脂肪/碳水（预留纤维/钠）；可增/改/删，按日期切换。
 - 本地食物库 `assets/china_food_composition/`（《中国食物成分表》分类 JSON；原始 1677 条，解析完整四类营养后约 1635 条可用；缺失不补 0）；按份量自动估算，用户可手改；不联网。
 - 汇总/趋势全链路统一文案“蛋白质 xg · 脂肪 yg · 碳水 zg”；最多 1 位小数、空值 0g。统计只按有记录天数计算日均，无记录天不画贴底 0 线。
-- 卡路里图（kcal，左轴）与总曲线（蛋白质/脂肪/碳水 g，统一左轴 g）分图；tooltip/轴/图例带单位；`CurveChart` 支持可选双轴、点击/长按 tooltip、限定范围双指缩放/拖动/重置。
+- 卡路里图（kcal，左轴）与总曲线（蛋白质/脂肪/碳水 g，统一左轴 g）分图；tooltip/轴/图例带单位；`CurveChart` 支持可选双轴、股票式单指游标/点击/长按 tooltip、双指缩放/放大后平移/重置（详见下方“图表交互”）。
 - 主页“今日饮食”磁贴为饮食仪表盘：搜食物、蛋白质/碳水/脂肪/饮水四环（已摄入/目标/百分比，未设目标显示 `--`/`0%`）、六个快捷入口（四餐打开饮食页对应餐次表单、饮水打开饮食页、记体重打开体重表单）；数据由 `HomeViewModel` 组合 `DietRepository`/`WaterRepository` 经 `DietDashboardCalculator` 纯计算得出（无 DB 变更）。
 - 每日饮食目标由 `DietGoals` + `DietGoalRepository`（SharedPreferences，`GymLogSettings.dietGoals/setDietGoals`）管理：宏量目标可选（留空=不设，1–1000g），饮水目标与饮食页共用；仅当三项宏量目标都设置时按 4/4/9 kcal/g 推导卡路里目标。目标只存当前值、不存历史快照。
 
 ### 饮水
 - `water_record` 每个 date 唯一累计 `amountMl`（v22 起；迁移已合并历史多条），`amountMl` 不为负；`AddWaterUseCase`/`SetWaterTotalUseCase`/`WaterAdjustment` 管理步进 50ml、单日上限 50000ml、目标默认 1700ml/可修改（500–10000）。
-- 饮食页饮水卡：Canvas 水杯水位+波纹、water fill fraction 在领域层计算；上下拖动水杯/直接编辑数值/+200/+300/+500 快捷按钮/修改目标均持久化；保留旧统计曲线（ml 左轴，无记录日断线）。
+- 饮食页饮水卡：Canvas 水杯水位+波纹、water fill fraction 在领域层计算；上下拖动水杯/直接编辑数值/+200/+300/+500 快捷按钮/修改目标均持久化；统计页饮水曲线（ml 左轴，无记录日断线）复用 `CurveChart`，支持缩放与股票式游标选日期。
 - 统计页按有记录天数显示饮水日均；`WaterRepository.observeDailyTotals` 供统计/成就共同使用。
 
 ### 体重
@@ -53,9 +53,16 @@
 
 ### 统计
 - 统计周期：周/月/季/年/最近/自定义，可切换前后周期；训练视图包含容量/次数/时长/完成组/日均/动作表现/肌群热图/关注动作；饮食视图 kcal 总览 + 宏量总曲线；体重、有氧、饮水各自汇总/趋势。
-- `StatsCalculator`/`StatsInsights`/各 `Observe*UseCase` 做聚合；`stats_category_setting` 支持分类排序/隐藏（仅影响统计入口，不删数据），`stats_focus_exercise` 持久化关注动作。
+- `StatsCalculator`/`StatsInsights`/各 `Observe*UseCase` 做聚合；统计顶部分类支持点击切换、长按横向实时拖拽排序（与主页磁贴共用 `ui/components/DragReorder.kt`）与设置页显隐开关（`stats_category_setting` 仅影响统计入口，不删数据）；`stats_focus_exercise` 持久化关注动作。
 - 肌群热图使用本地 `muscle_front.svg`/`muscle_back.svg`（MuscleMap MIT）；正/背面并排、区域选择；`StatsTrainingMode` 力量/自重切换。
 - 日均口径：饮食/饮水按有记录天数；训练容量日均按统计周期自然日（既有口径，不要随饮食规则改）。
+
+### 图表交互（所有 CurveChart 统一实现）
+- 覆盖：主页体重、统计体重、饮食卡路里、蛋白/脂肪/碳水同图、饮水、有氧趋势；统一复用 `ui/components/CurveChart.kt` + `CurveChartViewport.kt` + `CurveChartCursor.kt`，页面不写重复手势。
+- 缩放/平移：双指捏合缩放 X 轴（最小 1 个点间距、最大全范围），放大后单指水平拖动平移；双击（已放大时）或“重置缩放”按钮恢复全范围并清除游标；缩放/平移后坐标轴刻度、单位、图例、曲线高亮与 tooltip 随可见视口联动。
+- 股票式游标：默认状态单指左右滑动或点击，竖向指示线吸附最近数据点并高亮各曲线数据点；tooltip 显示日期 + 带单位数值（单曲线显示数值；多曲线显示当日各指标值，高亮系列加粗、其余弱化；无记录/空值显示 `--`）；松手保留选中态；与图例/曲线点击高亮联动兼容。
+- 手势隔离：只有水平为主且超过 touchSlop 的拖动才消费事件；纵向/斜向拖动不消费以保留页面纵向滚动；图表内消费后不触发主页 `HorizontalPager` 切 Tab、二级页 `SwipeBackContainer` 右滑返回、磁贴 `dragReorderItem` 长按拖拽；主页体重曲线在磁贴拖拽/点击抑制期间关闭图表手势，`tooltipOnLongPress=false` 将长按留给磁贴排序，单指点击数据点仍显示游标；空数据/单点/极窄缩放窗口安全不崩溃。
+- 纯逻辑单测：`CurveChartCursorTest`、`CurveChartViewportTest`、`CurveChartHitTestTest`、`CurveChartAxesTest`、`CurveChartUtilsTest`；手势冲突/手感仍依赖真机验收，无 Compose UI 自动化测试。
 
 ### AI（手动触发，OpenAI 兼容）
 - 设置页 `ai_config` 单行表保存 Base URL/API Key/模型（Key 仅本机、明文、掩码输入；未加密待改进）。
@@ -85,6 +92,7 @@
 - 设置页模块默认全部收起（用户信息、AI 对话/分析、AI 接口配置、主题模式、主页图片、动作库、倒计时与提醒、训练计划、数据导入导出等），一次只展开一个。
 - 底部 Tab 只有主页/日历/统计；根 `BackHandler` 非首页回首页、首页忽略；不 `finish()`；二级页/操作返回用 `SwipeBackContainer`；横向滑动阈值 `72.dp`；根 Page 右滑只切 Tab/忽略。
 - 启动：`GymLogApplication` 提供 Coil ImageLoader（GIF decoder、磁盘缓存 `cacheDir/image_cache`）；`AppStartupViewModel` 做启动数据整理/别名匹配（不涉及 AI 网络请求）。
+- 名称与包名约定：用户可见显示名统一 **GymCat**（`strings.xml` 的 `app_name`/`tab_home`/`home_title`、CSV 分享主题与导入提示、AI 报告标题 `GymCat AI 分析输入`、CSV 备份文件名 `gymcat_backup_*.csv`、剪贴板标签 `GymCat CSV`）；但 `applicationId`/`namespace` 仍为 `com.example.gymlog`，Room 数据库文件名 `gymlog.db`、SharedPreferences 名保持不变，不要因显示名改包名/DB 名或卸载重装，以免旧数据丢失；Debug APK 输出固定为 `app/build/outputs/apk/debug/gymcat.apk`（`app/build.gradle.kts` 的 `applicationVariants.all` 为 debug 变体设置 `outputFileName`，包名/签名配置不变）。
 
 ## 3. 不可破坏的业务规则（改动前核对）
 
@@ -102,6 +110,8 @@
 12. **动作库规则**：`isCustom=true` 才可编辑/删除；预置动作不可编辑/删除；标准 10 类中文分类与“全部/自定义”筛选统一走 ViewModel/Repository/UseCase；自定义图片/GIF 用相册并私有复制、不申请存储权限；无 GIF 占位不崩溃；导入不重新灌库。
 13. **顺序/配置持久化**：主页磁贴 `home_tile_order`、当天动作 `day_action_order`、统计分类 `stats_category_setting`、关注动作 `stats_focus_exercise`；重启保持；隐藏分类只隐藏入口不删数据。
 14. **主题/导航**：使用 `MaterialTheme.colorScheme` 不硬编码主题色；日/夜/跟随系统；根 Tab 返回不退出 Activity；二级页返回键/右滑走同一 `onBack`；列表 LazyColumn 使用稳定 key。
+15. **图表手势与游标**：所有曲线图统一复用 `CurveChart`，不在页面复制手势；默认单指水平滑动移动游标选日期，双指缩放 X 轴，放大后单指水平拖动平移，双击/重置按钮恢复全范围；仅水平为主且超过阈值才消费事件，不阻塞纵向滚动、不误触切 Tab/右滑返回/磁贴拖拽；主页磁贴交互期间关闭图表手势；tooltip 必须带单位、空值安全；空数据/单点/极窄缩放不崩溃。
+16. **名称/包名/产物约定**：显示名统一 GymCat，但 `applicationId`/命名空间 `com.example.gymlog` 与数据库文件名 `gymlog.db` 不可改；Debug APK 文件名固定 `gymcat.apk`（不改签名配置/包名）；改动前核对 README/AI_HANDOFF 约定。
 
 ## 4. 架构与工程约束（详见 ARCHITECTURE.md / AGENTS.md）
 
@@ -110,19 +120,22 @@
 - Room 新表/字段/索引必须新增 version + Migration + builder 注册，保留旧数据；不改历史迁移、不 destructive fallback；核对生成 schema SQL；更新 `DATABASE.md`/`AI_HANDOFF.md`/`CHANGELOG.md`。
 - 跨表操作放 Repository 事务；UI/ViewModel 不持有可写 DAO；图片/媒体错误要安全回退；排序/删除等有确认与误触保护。
 - 复用组件与数据模型；不重复造 UI/规则；不新增第三方库/在线资源除非需求明确批准并记录来源许可。
-- 开发流程：先读根目录六份文档 → 查 git/版本/DB → 列文件清单与职责 → 改限定范围 → `assembleDebug` + `testDebugUnitTest` → 需求要求时真机逐项验收 → 本地 commit；默认不自动 push。
-- 单测：`app/src/test`（71 个 `*Test.kt` 文件、227 个 JVM 测试）；当前无 Compose UI 自动化测试、无自动 Room migration instrumentation 测试、无 CI 配置（`.github` 不存在）。不要伪造验证结论。
+- 开发流程：先读根目录文档（README、ARCHITECTURE、DATABASE、CHANGELOG、AGENTS、AI_HANDOFF 等）→ 查 git/版本/DB → 列文件清单与职责 → 改限定范围 → `assembleDebug` + `testDebugUnitTest` → 需求要求时真机逐项验收 → 本地 commit；默认不自动 push。
+- 通用图表约束：曲线绘制/缩放/游标/手势仲裁集中在 `ui/components/CurveChart.kt`、`CurveChartViewport.kt`、`CurveChartCursor.kt`；各页面只传数据与单位，不复制手势；图表内水平手势仅在水平为主且超过 touchSlop 时消费，不得阻塞纵向滚动或抢切 Tab/右滑返回/磁贴拖拽；显示名与产物命名按上文约定，不因文案改包名/DB 文件名。
+- 构建与产物：`app/build.gradle.kts` 为 debug 设置 `gymcat.apk`（AGP 8.7.3 使用兼容的 `BaseVariantOutputImpl` 配置）；不改签名配置、`applicationId` 与数据库名。
+- 单测：`app/src/test`（73 个 `*Test.kt` 文件、248 个 JVM 测试，含 `CurveChartCursorTest`/`CurveChartViewportTest`/`CurveChartHitTestTest`/`DragReorderCoreTest` 等纯逻辑覆盖）；当前无 Compose UI 自动化测试、无自动 Room migration instrumentation 测试、无 CI 配置（`.github` 不存在）。不要伪造验证结论。
 
 ## 5. 压缩版迭代历史（结论/关键修复）
 
 - **2026-12-17，v0.1–0.14**：搭建 Compose+Room 单 Activity；预置 1324 动作库与中文别名/部分标准别名；按组训练、日历、统计仪表盘、组间倒计时与浮层卡；CSV 分享/备份恢复；计划导入 xlsx/csv、休息日、动作匹配/媒体覆盖；饮食/体重/用户信息/主题/设置折叠等数据层与 UI。关键修复：计划导入全屏/确认按钮适配；动作中文回退；GIF 镜像加载失败回退；打勾后先弹倒计时卡。
 - **2026-12-18，v0.15–0.36**：完成状态改由各组 done 推导；主 Tab 滑动/二级页滑动返回；根返回不退出 Activity；统计页重构与肌群热图/关注动作；饮食+体重接入日历/统计、可复用曲线；周/体重/有氧统计；计划替换确认与同步、当天动作拖拽/左滑删除；训练计时会话状态机；有氧记录/自定义类型；统计分类管理与饮食双轴曲线/缩放；主题背景修复；饮食统计改为 kcal 总览 + 宏量 g 总曲线（日均按记录日）。
 - **2026-12-19，v0.37–0.46**：加入本地《中国食物成分表》食物库；饮水从每日记录→每日唯一累计→水杯控件；成就目录/统计聚合/评估与事件/成就墙/主页卡片/Snackbar；主页磁贴拖拽持久化；**修复日历有氧缺失数据源**并增加有氧标记/详情；动作标准肌肉分类+旧动作回填、自定义动作完善；动作库与全部选择器共享 12 类筛选。关键数据修复：`MIGRATION_21_22` 合并饮水多条保留总量；`MIGRATION_25_26` 回填 `muscleGroup` 不重建表。
+- **2026-12-19～20，收尾轮**：主页饮食仪表盘（四环/六个快捷入口/可编辑每日目标）；主页磁贴与统计分类排序修复并统一为共享 `DragReorder.kt` 实时跟手拖拽（移除按钮式 `SortMode`）；所有 `CurveChart` 统一双指缩放 + 放大后平移 + 股票式单指游标选日期（新增 `CurveChartCursor.kt`）；用户可见 App 名统一 GymCat（包名/DB 文件名不变）；Debug APK 输出改名 `gymcat.apk`；收尾校验 73 个测试类 / 248 个单测通过。
 - 历史结论：保持“按组、正式组容量、手动 AI、数据本地、Room 可迁移、复用组件”的方向；新功能优先小步数据/规则/UI 分离并补纯单测。
 
 ## 6. 已知问题 / 待办 / 技术债
 
-1. **测试覆盖缺口**：仅 JVM 单测（227）；无 Compose UI 测试、无 Room migration instrumentation 测试、无 CI（`.github` 不存在）；`exportSchema=false`，无 Room schema JSON。迁移通过真机手测/生成 SQL 核对；新迁移仍必须手测旧数据。
+1. **测试覆盖缺口**：仅 JVM 单测（73 个测试类 / 248 个 JVM 测试）；无 Compose UI 测试、无 Room migration instrumentation 测试、无 CI（`.github` 不存在）；`exportSchema=false`，无 Room schema JSON。图表缩放/游标/手势隔离目前为纯逻辑单测 + 真机验收；迁移通过真机手测/生成 SQL 核对；新迁移仍必须手测旧数据。
 2. **分层遗留**：部分 ViewModel/UseCase 直接依赖 `data` 具体 Repository（如训练/计划/动作/AI 相关），并非全部走 `domain/repository` 接口；`StatsViewModel`、`CalendarViewModel` 等类较大，后续可继续拆纯 mapper/UseCase。新代码不要把遗留写法当模板。
 3. **动作库资产体积/首次启动**：`assets/exercises.json` 约 17.4MB，首次按 `SEED_VERSION=1` 解析导入 1324 行；APK 约 18MB（debug 未混淆）。不要清空用户 `exercises` 表/重灌种子。
 4. **动作媒体与许可仍需复核（待确认）**：当前 `ExerciseMediaRepository` 通过远程镜像按需加载预置缩略图/GIF（不打包媒体文件，离线只回退占位）；媒体版权 Gym visual、可能有独立许可，`NOTICE` 与上游条款需在公开分发前复核。远程可达性依赖网络/镜像。
@@ -132,16 +145,18 @@
 8. **自定义动作命名/旧数据**：编辑器标签“中文必填”和 UI/Repository 实际只校验非空（未强制 Han 字符）；旧自定义动作若只有名称、`bodyPart/target` 无法映射会归“其他”，需要用户编辑；自定义本地 GIF 在 `ExerciseMediaRepository` 被映射为 `imageUrls`、`gifUrls` 为空，实际动图播放效果待真机确认（无本地媒体时占位/“暂无动图”已实现）。图片复制仅检查非空，未限制大小/格式/清理策略，待确认。
 9. **文档历史残留**：`docs/ARCHITECTURE.md` 是 v9 时期记录（已标历史）；根目录文档才是当前基线。`docs/datasets/README.md` 已补充当前远程媒体行为的说明，授权本身仍需复核（见第 4 条）。README 旧长进度清单已收敛为当前概览 + CHANGELOG。
 10. **发布/部署待确认**：GitHub Release 附件为 debug APK（`app/build/outputs/apk/debug/gymcat.apk`）；release 签名/混淆/上架流程未配置。没有云备份，卸载会丢本地数据（CSV 导出是唯一备份方式）。
+11. **构建脚本重命名兼容性**：`app/build.gradle.kts` 通过 AGP 内部类 `com.android.build.gradle.internal.api.BaseVariantOutputImpl.outputFileName` 把 Debug APK 命名为 `gymcat.apk`（AGP 8.7.3 的 public `VariantOutput` 未提供该属性）；升级 AGP/Gradle 时需复核兼容性或迁移到新 Variant API，并重新确认输出路径。
+12. **命名与数据兼容**：桌面/AI 报告/CSV 备份已统一显示名 GymCat，但 `applicationId`（`com.example.gymlog`）、Room 数据库名（`gymlog.db`）与 SharedPreferences 名故意保持旧值；后续若要求改包名/DB 名，必须单独立迁移/备份方案（待确认），不能直接改名导致旧数据丢失。
 
 ## 7. 给外部 AI 的 10 行内交接说明
 
-1. 先读 README、ARCHITECTURE、DATABASE、AI_HANDOFF、AGENTS 与最近 CHANGELOG，再查看 `git status`/版本/DB v26。
-2. 当前为 `1.0.0`（60），功能基线 commit `8000716` 已推送；发布 tag `v1.0.0`；默认只本地 commit，不自动 push。
-3. 架构：Compose UI 只读 ViewModel UiState，规则在 UseCase/ViewModel/纯领域函数，数据经 Repository；不要直接查 DAO/SQL。
-4. 不要破坏：DEFAULT-only 正式容量（热身/递减不计）、组打勾整行高亮、完成态由组推导、倒计时先弹卡片再最小化、AI 仅手动发送且只改计划表。
-5. 保持饮食完整文案、kcal/g 拆图、日均按有记录天数；饮水每日唯一累计且不为负；不动无关模块。
-6. 不替换 1324 动作库、不下载 openGym/新图标/动画；图标用 Emoji/现有本地资源；不要引入第三方成就 SDK。
-7. 成就/挑战共用 `AchievementStats`/`AchievementMetric`，规则在目录+Evaluator，不在 UI 写阈值或分类分支；复用现有组件/Flow。
-8. 改 Room 必须新版本+Migration+注册、保留旧数据、不改历史迁移；改后同步 DATABASE/CHANGELOG/AI_HANDOFF。
-9. 改动前列文件清单与职责；改后跑 `assembleDebug` + `testDebugUnitTest`；无 Compose UI/自动迁移测试，需真机验证的部分如实报告。
-10. 已知待确认：`exportSchema=false`/无 CI、动作媒体授权、AI Key 明文、饮水历史目标缺失、自定义名未强制中文、release 配置；不确定写“待确认”。
+1. 先读 README、ARCHITECTURE、DATABASE、AI_HANDOFF、AGENTS 与最近 CHANGELOG，再查 `git status` / 版本 / `v1.0.0` tag / DB v26。
+2. 当前 `1.0.0`（60），v1.0.0 tag 指向 `26ca1d7`；`main` 本地领先 `origin/main`，默认只本地 commit、不自动 push（用户明确要求才 push）。
+3. 架构：UI 只读 ViewModel UiState，规则在 UseCase/ViewModel/纯领域函数，数据经 Repository；不直接查 DAO/SQL；Room 改动必须新版本+Migration+注册并保留旧数据。
+4. 不可破坏：DEFAULT-only 正式容量、组打勾整行高亮、完成态由组推导、倒计时先弹卡片、AI 仅手动发送且只改计划表。
+5. 数据口径：饮食完整文案、kcal/g 拆图、日均按有记录天数；饮水每日唯一累计不为负；不改无关模块、不替换 1324 动作库、不联网找素材/引入第三方成就 SDK。
+6. 排序：主页磁贴与统计分类共用 `DragReorder.kt`，顺序只存 ID、全量渲染不丢项，长按 420ms 实时拖拽；不要退回按钮式/过滤式或按顺序删项。
+7. 图表：所有曲线统一 `CurveChart*`（双指缩放、放大后平移、股票式单指游标选日期、双击/重置）；手势只在水平为主且超阈值时消费，不能阻塞纵向滚动或抢切 Tab/右滑返回/磁贴拖拽；tooltip 带单位、空/单点安全；页面不复制手势。
+8. 命名/产物：显示名 GymCat，但 `applicationId`/包名 `com.example.gymlog`、DB 名 `gymlog.db` 不变；Debug APK 固定 `app/build/outputs/apk/debug/gymcat.apk`；不改签名配置。
+9. 改动前列文件清单与职责；改后跑 `assembleDebug` + `testDebugUnitTest`（当前 73 类 / 248 单测）；无 Compose UI 自动化/自动迁移测试，真机验收要如实记录。
+10. 待确认/技术债：`exportSchema=false`/无 CI、图表手势仅真机手测、APK 重命名用 AGP 内部 API、动作媒体授权、AI Key 明文、饮水历史目标缺失、release 签名/混淆未配置；不确定写“待确认”。

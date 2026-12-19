@@ -3,7 +3,7 @@
 ## 统一流程
 1. 新需求先发给外部 AI：附 AI_HANDOFF.md + OUR_CHAT_SUMMARY.md，让外部 AI 拆成单步提示词。
 2. 单步提示词发给 Harness：先读仓库文档和 git log，按 AGENTS.md 改代码、跑测试、本地 commit。
-3. 真机装 APK 验收；通过继续下一步，不通过把截图/现象发给 Harness 修；一批完成后统一 push。
+3. 真机装 APK 验收（不自动装包/截图）；通过继续下一步，不通过把现象发给 Harness 修；默认只本地 commit，一批完成后按用户明确指示再 push。
 
 ## 外部 AI 开场提示词
 这是当前项目的 AI_HANDOFF.md 和 OUR_CHAT_SUMMARY.md：

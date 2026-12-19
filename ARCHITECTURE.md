@@ -150,7 +150,7 @@ Repository Flows（训练、会话、饮食、饮水、体重、动作、有氧�
 - 饮水：`DietViewModel` → `AddWaterUseCase` / `SetWaterTotalUseCase` → `WaterRepository`（`water_record` 每日唯一，`adjustDayTotal`/`setDayTotal` 原子更新并保证非负）；目标通过 `GymLogSettings`。
 - 体重：`WeightViewModel` → `SaveWeightRecordUseCase`/`DeleteWeightRecordUseCase`/`ObserveWeightCurveUseCase`/`ObserveLatestWeightUseCase` → `WeightRepository`（`weight_record` 的 `date` 为 `yyyy-MM-dd` TEXT）。
 - 有氧：`AerobicRecordViewModel` → `AerobicRecordValidator` → `AerobicRepository`；日历/统计通过 `CalendarViewModel` / `ObserveAerobicStatsUseCase` 聚合，不存重复表。
-- 统计：`StatsViewModel` + `StatsCalculator`/`StatsInsights`/各 `Observe*UseCase`；`stats_category_setting`/`stats_focus_exercise` 保存用户偏好，不删除业务数据；`CurveChart` 为统一 Canvas 图表（缩放/拖动/tooltip/断点）。
+- 统计：`StatsViewModel` + `StatsCalculator`/`StatsInsights`/各 `Observe*UseCase`；`stats_category_setting`/`stats_focus_exercise` 保存用户偏好，不删除业务数据；`CurveChart` 为统一 Canvas 图表（双指缩放/放大后平移/股票式单指游标选日期/带单位 tooltip/断点；`CurveChartViewport`/`CurveChartCursor` 负责纯逻辑）。
 
 ### 3.6 训练计划导入/替换/导出
 
@@ -181,6 +181,6 @@ Repository Flows（训练、会话、饮食、饮水、体重、动作、有氧�
 
 ## 6. 验证与测试
 
-- JVM 单测在 `app/src/test`（当前 71 个测试类、227 个测试，覆盖容量/统计/里程碑、饮水、饮食估算与仪表盘进度/目标校验、计划解析、映射/成就规则、富文本/CSV、手势策略、主题/分类映射等）。
+- JVM 单测在 `app/src/test`（当前 73 个测试类、248 个测试，覆盖容量/统计/里程碑、饮水、饮食估算与仪表盘进度/目标校验、计划解析、映射/成就规则、富文本/CSV、手势策略、拖拽排序、曲线视口/游标/命中、主题/分类映射等）。
 - 必跑：`assembleDebug`、`testDebugUnitTest`；涉及 UI 的需求在真机/模拟器按验收逐项手测（当前没有 Compose UI 自动化测试与 Room migration instrumentation 测试）。
 - 迁移/数据库修改：至少核对生成 SQL，并在真机/模拟器验证旧数据保留；结论写入 `DATABASE.md`、`CHANGELOG.md`、`AI_HANDOFF.md`。
