@@ -163,7 +163,7 @@ Repository Flows（训练、会话、饮食、饮水、体重、动作、有氧�
 
 - 根 Tab：主页（默认）、日历、统计；`HorizontalPager` 滑动切 Tab；主页右滑只切 Tab 或忽略，不退出。
 - 非首页/二级页由 `SwipeBackContainer` 包裹：`BackHandler` + 横向滑动调用同一 `onBack`；`SwipeBackContainer.shouldTriggerSwipeBack` 被单测锁定。
-- 主页磁贴：`HomeScreen` 以 `LazyColumn` + 稳定 key 渲染；统一 `HomeTileReorderState` 处理长按拖拽、目标高亮、触感、边缘自动滚动、点击抑制；顺序由 `HomeViewModel.moveHomeTile` → `HomeTileOrderRepository` 保存。
+- 主页磁贴：`HomeScreen` 以 `LazyColumn` + 稳定 key 渲染；排序复用 `ui/components/SortMode.kt`（`SortModeState` + 排序模式按钮条，主页点“排序磁贴”或长按磁贴进入，统计顶部长按分类进入）；顺序只保存 ID，按全量清单标准化（缺失项追加末尾），点保存由 `HomeViewModel.reorderHomeTiles` → `HomeTileOrderRepository.reorder` 持久化。
 - 主题：所有页面/卡片/文字/图表/标记优先使用 `MaterialTheme.colorScheme`；`values-night` 处理窗口冷启动；设置页主题选择持久化。
 
 ## 5. 禁止事项与工程红线

@@ -4,6 +4,13 @@
 
 ## 2026-12-19
 
+### 2026-12-19 · fix · 主页磁贴与统计分类统一为稳定排序模式（无 DB 变更）
+- 模块：通用排序组件（新增 `ui/components/SortMode.kt`：`normalizeOrder`/`moveOrderItem`/`SortModeState`/`SortMoveButtons`/`SortModeBar`/`sortModeLongPress`）、主页（`HomeScreen`/`HomeViewModel`，移除 `HomeTileReorderState`）、统计（`StatsCategoryTabs`/`StatsViewModel`/`StatsScreen`）、领域与数据（`StatsCategorySetting.resolveVisibleCategoryOrder`、`HomeTileOrderRepository.reorder`/`RoomHomeTileOrderRepository.reorder`）
+- 摘要：两处排序改为复用同一套“排序模式”——主页点头部“排序磁贴”或长按磁贴、统计顶部长按分类进入，用上移/下移（统计为左移/右移）按钮调整草稿顺序，点“保存”生效并持久化、点“取消”丢弃；排序期间禁用卡片/分类原点击，统计分类仍可用右上角 × 仅隐藏入口（走原 `setVisible` 逻辑）。顺序只保存 ID、不充当数据源：渲染始终基于全量清单（`HomeTile.DEFAULT_ORDER` 与标准化后的全量分类设置），顺序中缺失的 ID 自动追加到末尾、未知/重复 ID 忽略，不因顺序列表丢项；保存后先展示乐观顺序等待 Room 回写，写入失败回退；统计隐藏项与新增项由 `resolveVisibleCategoryOrder` 从全量设置推导。
+- Room Migration：无（`home_tile_order`/`stats_category_setting` 表结构未变，`DATABASE.md` 仅同步描述）
+- 测试：`assembleDebug` + `testDebugUnitTest` 通过（72 个测试类 / 234 个单测 / 0 失败；新增 `SortModeTest`，`StatsCategorySettingsTest` 增补 `resolveVisibleCategoryOrder` 覆盖）；真机手测待做
+- Commit：`c5f8702`
+
 ### 2026-12-19 · feat · 主页饮食仪表盘（无 DB 变更）
 - 模块：主页（`HomeScreen`/`HomeViewModel`/`HomeDietDashboardCard`/`DietGoalsDialog`）、饮食（`DietScreen`/`DietViewModel`）、领域与数据（`DietDashboard`/`DietGoals`/`DietGoalRepository`/`SharedPreferencesDietGoalRepository`/`DietDashboardCalculator`/`DietGoalValidator`）
 - 摘要：主页“今日饮食分析”入口磁贴升级为仪表盘——搜食物、蛋白质/碳水/脂肪/饮水四环（已摄入 / 目标 / 百分比，未设目标显示 `--` 与 `0%`）、早餐/午餐/晚餐/加餐/饮水/记体重快捷入口（直达饮食页对应餐次表单、食物搜索表单或体重录入弹窗）。新增可编辑每日饮食目标：宏量目标可选、未设为空；饮水目标与饮食页共用；统一存 SharedPreferences（不落库）；卡路里目标仅在蛋白/碳水/脂肪目标都设置时按 4/4/9 kcal/g 推导，否则显示 `--`。`DietViewModel` 监听目标变化，主页改饮水目标后饮食页同步。
