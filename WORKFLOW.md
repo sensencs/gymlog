@@ -15,3 +15,13 @@
 先读仓库根目录：README.md、ARCHITECTURE.md、DATABASE.md、CHANGELOG.md、AGENTS.md、AI_HANDOFF.md、OUR_CHAT_SUMMARY.md、WORKFLOW.md，再看最近 git log 和工作区状态。
 严格按 AGENTS.md 执行：先列改动文件与职责；保持分层和复用；Room 必须 Migration；不联网乱找素材；跑 assembleDebug 和 testDebugUnitTest；默认本地 commit 不 push；完成后更新 CHANGELOG.md，涉及表结构更新 DATABASE.md；汇报文件清单、测试结果和 APK 路径。
 本次需求：<贴外部 AI 拆好的单步提示词>
+
+## 文档与提交维护（与 AGENTS.md 第 7 节同步）
+
+每完成一个功能步骤并本地 commit 后，自动追加 `CHANGELOG.md`：
+
+1. 用短条目：日期、类型（`feat`/`fix`/`refactor`/`docs`）、标题、涉及模块、改动摘要、是否涉及 Room Migration、测试结果、commit hash。
+2. 不要写过程流水账，只写结果和影响；小修复可合并成一条。
+3. 如涉及表结构/字段/迁移，必须同步更新 `DATABASE.md`。
+4. 如涉及架构、业务红线、模块边界变化，再更新 `AI_HANDOFF.md`；否则不动。
+5. 默认只本地 commit，不自动 push。

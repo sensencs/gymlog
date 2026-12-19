@@ -26,7 +26,7 @@
 - 保留旧数据；禁止 `fallbackToDestructiveMigration`、禁止未经需求确认的 DROP/清表；历史迁移不可修改，只能追加新迁移。
 - 迁移 SQL 与 Entity 生成 SQL 必须一致；可在构建后核对 `app/build/generated/ksp/debug/.../GymLogDatabase_Impl.kt`（构建产物，不提交）。
 - 涉及删除动作/导出/计划导入覆盖时，确认不影响历史训练快照/其他模块数据；按现有确认弹窗与事务约定。
-- Room 变更完成后更新 `DATABASE.md`、`AI_HANDOFF.md`、`CHANGELOG.md`（必要时 README/ARCHITECTURE）。
+- Room 变更完成后更新 `DATABASE.md`、`CHANGELOG.md`（按第 7 节；架构/业务红线/模块边界变化时再更新 `AI_HANDOFF.md`，否则不动）。
 - 当前 `exportSchema=false`，无自动 migration instrumentation test；必须做编译/单测，并按需求进行真机迁移与旧数据检查；无法确认的写“待确认”。
 
 ## 4. 不能破坏的业务规则
@@ -65,3 +65,13 @@
 - 不提交构建产物、临时日志/截图/本地签名文件；不覆盖用户已有改动；提交前 `git status` 确认仅包含本任务文件。
 - Commit message 写清范围与验证；文档变更也要提交。保持 `README.md`、`ARCHITECTURE.md`、`DATABASE.md`、`CHANGELOG.md`、`AI_HANDOFF.md`、`AGENTS.md` 与代码一致。
 - 当前版本/数据库版本作为文档基线：`1.0.0` / versionCode `60` / DB v26；每次功能变更同步更新本句所在文档或相应版本记录。
+
+## 7. 文档与提交维护
+
+每完成一个功能步骤并本地 commit 后，**自动追加 `CHANGELOG.md`**（无需等提醒）：
+
+1. **条目格式**：短条目，包含日期、类型（`feat`/`fix`/`refactor`/`docs`）、标题、涉及模块、改动摘要、是否涉及 Room Migration、测试结果、commit hash。
+2. **只写结果与影响**：不写过程流水账；小修复可合并成一条。
+3. **表结构同步**：涉及表结构/字段/迁移时，必须同步更新 `DATABASE.md`。
+4. **按需更新交接文档**：涉及架构、业务红线、模块边界变化时，再更新 `AI_HANDOFF.md`；否则不动。
+5. **默认不 push**：只做本地 commit，不自动 push（与第 6 节一致）。
