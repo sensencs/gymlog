@@ -4,6 +4,13 @@
 
 ## 2026-12-19
 
+### 2026-12-19 · feat · 主页饮食仪表盘（无 DB 变更）
+- 模块：主页（`HomeScreen`/`HomeViewModel`/`HomeDietDashboardCard`/`DietGoalsDialog`）、饮食（`DietScreen`/`DietViewModel`）、领域与数据（`DietDashboard`/`DietGoals`/`DietGoalRepository`/`SharedPreferencesDietGoalRepository`/`DietDashboardCalculator`/`DietGoalValidator`）
+- 摘要：主页“今日饮食分析”入口磁贴升级为仪表盘——搜食物、蛋白质/碳水/脂肪/饮水四环（已摄入 / 目标 / 百分比，未设目标显示 `--` 与 `0%`）、早餐/午餐/晚餐/加餐/饮水/记体重快捷入口（直达饮食页对应餐次表单、食物搜索表单或体重录入弹窗）。新增可编辑每日饮食目标：宏量目标可选、未设为空；饮水目标与饮食页共用；统一存 SharedPreferences（不落库）；卡路里目标仅在蛋白/碳水/脂肪目标都设置时按 4/4/9 kcal/g 推导，否则显示 `--`。`DietViewModel` 监听目标变化，主页改饮水目标后饮食页同步。
+- Room Migration：无（无表/字段/索引变化，`DATABASE.md` 未改）
+- 测试：`assembleDebug` + `testDebugUnitTest` 通过（71 个测试类 / 227 个单测 / 0 失败；新增 `DietDashboardCalculatorTest`、`DietGoalValidatorTest`、`MealTypeDefaultTest`）；真机手测待做（主页四环与目标弹窗、六个快捷入口跳转）
+- Commit：`6b2e8f8`
+
 ### 1.0.0 — 公开发布收尾
 - 根目录补齐/校对 README、ARCHITECTURE、DATABASE、CHANGELOG、AGENTS、AI_HANDOFF、OUR_CHAT_SUMMARY、LICENSE（MIT）。
 - README 增加“如何用 AI / 新会话继续开发”与第三方数据/素材署名清单（动作数据、中文名/训记名、Gym visual 媒体、Atlas Icons 水杯、MuscleMap 肌群图、食物成分数据）；应用版本统一为 `1.0.0` / versionCode `60`。

@@ -10,7 +10,7 @@
 - **包名**：`com.example.gymlog`；`minSdk 26`、`compileSdk/targetSdk 35`。
 - **技术栈**：Kotlin 2.0.21、Jetpack Compose BOM 2024.12.01 + Material 3、Room 2.7.2 + KSP、Coil 2.7.0（compose/gif）、AGP 8.7.3、Gradle 8.11.1、JUnit 4.13.2 + kxml2；Java 17 target。
 - **基础形态**：单 Activity + `GymLogApp`；底部 3 Tab（主页/日历/统计）+ 二级页面（由 `SwipeBackContainer` 管返回）；无 Hilt、无 Navigation Compose、无其他架构框架。
-- **仓库**：<https://github.com/sensencs/gymlog>。当前验证：`assembleDebug` + `testDebugUnitTest` 通过，214 个 JVM 单测。
+- **仓库**：<https://github.com/sensencs/gymlog>。当前验证：`assembleDebug` + `testDebugUnitTest` 通过，227 个 JVM 单测。
 
 ## 2. 功能现状（按模块）
 
@@ -33,6 +33,8 @@
 - 本地食物库 `assets/china_food_composition/`（《中国食物成分表》分类 JSON；原始 1677 条，解析完整四类营养后约 1635 条可用；缺失不补 0）；按份量自动估算，用户可手改；不联网。
 - 汇总/趋势全链路统一文案“蛋白质 xg · 脂肪 yg · 碳水 zg”；最多 1 位小数、空值 0g。统计只按有记录天数计算日均，无记录天不画贴底 0 线。
 - 卡路里图（kcal，左轴）与总曲线（蛋白质/脂肪/碳水 g，统一左轴 g）分图；tooltip/轴/图例带单位；`CurveChart` 支持可选双轴、点击/长按 tooltip、限定范围双指缩放/拖动/重置。
+- 主页“今日饮食”磁贴为饮食仪表盘：搜食物、蛋白质/碳水/脂肪/饮水四环（已摄入/目标/百分比，未设目标显示 `--`/`0%`）、六个快捷入口（四餐打开饮食页对应餐次表单、饮水打开饮食页、记体重打开体重表单）；数据由 `HomeViewModel` 组合 `DietRepository`/`WaterRepository` 经 `DietDashboardCalculator` 纯计算得出（无 DB 变更）。
+- 每日饮食目标由 `DietGoals` + `DietGoalRepository`（SharedPreferences，`GymLogSettings.dietGoals/setDietGoals`）管理：宏量目标可选（留空=不设，1–1000g），饮水目标与饮食页共用；仅当三项宏量目标都设置时按 4/4/9 kcal/g 推导卡路里目标。目标只存当前值、不存历史快照。
 
 ### 饮水
 - `water_record` 每个 date 唯一累计 `amountMl`（v22 起；迁移已合并历史多条），`amountMl` 不为负；`AddWaterUseCase`/`SetWaterTotalUseCase`/`WaterAdjustment` 管理步进 50ml、单日上限 50000ml、目标默认 1700ml/可修改（500–10000）。
@@ -109,7 +111,7 @@
 - 跨表操作放 Repository 事务；UI/ViewModel 不持有可写 DAO；图片/媒体错误要安全回退；排序/删除等有确认与误触保护。
 - 复用组件与数据模型；不重复造 UI/规则；不新增第三方库/在线资源除非需求明确批准并记录来源许可。
 - 开发流程：先读根目录六份文档 → 查 git/版本/DB → 列文件清单与职责 → 改限定范围 → `assembleDebug` + `testDebugUnitTest` → 需求要求时真机逐项验收 → 本地 commit；默认不自动 push。
-- 单测：`app/src/test`（68 个 `*Test.kt` 文件、214 个 JVM 测试）；当前无 Compose UI 自动化测试、无自动 Room migration instrumentation 测试、无 CI 配置（`.github` 不存在）。不要伪造验证结论。
+- 单测：`app/src/test`（71 个 `*Test.kt` 文件、227 个 JVM 测试）；当前无 Compose UI 自动化测试、无自动 Room migration instrumentation 测试、无 CI 配置（`.github` 不存在）。不要伪造验证结论。
 
 ## 5. 压缩版迭代历史（结论/关键修复）
 
@@ -120,7 +122,7 @@
 
 ## 6. 已知问题 / 待办 / 技术债
 
-1. **测试覆盖缺口**：仅 JVM 单测（214）；无 Compose UI 测试、无 Room migration instrumentation 测试、无 CI（`.github` 不存在）；`exportSchema=false`，无 Room schema JSON。迁移通过真机手测/生成 SQL 核对；新迁移仍必须手测旧数据。
+1. **测试覆盖缺口**：仅 JVM 单测（227）；无 Compose UI 测试、无 Room migration instrumentation 测试、无 CI（`.github` 不存在）；`exportSchema=false`，无 Room schema JSON。迁移通过真机手测/生成 SQL 核对；新迁移仍必须手测旧数据。
 2. **分层遗留**：部分 ViewModel/UseCase 直接依赖 `data` 具体 Repository（如训练/计划/动作/AI 相关），并非全部走 `domain/repository` 接口；`StatsViewModel`、`CalendarViewModel` 等类较大，后续可继续拆纯 mapper/UseCase。新代码不要把遗留写法当模板。
 3. **动作库资产体积/首次启动**：`assets/exercises.json` 约 17.4MB，首次按 `SEED_VERSION=1` 解析导入 1324 行；APK 约 18MB（debug 未混淆）。不要清空用户 `exercises` 表/重灌种子。
 4. **动作媒体与许可仍需复核（待确认）**：当前 `ExerciseMediaRepository` 通过远程镜像按需加载预置缩略图/GIF（不打包媒体文件，离线只回退占位）；媒体版权 Gym visual、可能有独立许可，`NOTICE` 与上游条款需在公开分发前复核。远程可达性依赖网络/镜像。

@@ -181,6 +181,6 @@ Repository Flows（训练、会话、饮食、饮水、体重、动作、有氧�
 
 ## 6. 验证与测试
 
-- JVM 单测在 `app/src/test`（当前 68 个测试类、214 个测试，覆盖容量/统计/里程碑、饮水、饮食估算、计划解析、映射/成就规则、富文本/CSV、手势策略、主题/分类映射等）。
+- JVM 单测在 `app/src/test`（当前 71 个测试类、227 个测试，覆盖容量/统计/里程碑、饮水、饮食估算与仪表盘进度/目标校验、计划解析、映射/成就规则、富文本/CSV、手势策略、主题/分类映射等）。
 - 必跑：`assembleDebug`、`testDebugUnitTest`；涉及 UI 的需求在真机/模拟器按验收逐项手测（当前没有 Compose UI 自动化测试与 Room migration instrumentation 测试）。
 - 迁移/数据库修改：至少核对生成 SQL，并在真机/模拟器验证旧数据保留；结论写入 `DATABASE.md`、`CHANGELOG.md`、`AI_HANDOFF.md`。
