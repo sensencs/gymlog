@@ -21,7 +21,7 @@ class AiChatContextFormatterTest {
         val text = buildAiChatContextText(
             startDate = start,
             endDate = end,
-            trainingReport = "===== GymLog AI 分析输入 =====\n实际训练记录：杠铃卧推 60kg×8",
+            trainingReport = "===== GymCat AI 分析输入 =====\n实际训练记录：杠铃卧推 60kg×8",
             dietTotals = DietMacroTotals(
                 calories = 700,
                 proteinGrams = 70.0,
@@ -83,7 +83,7 @@ class AiChatContextFormatterTest {
         val text = buildAiChatContextText(
             startDate = start,
             endDate = end,
-            trainingReport = "===== GymLog AI 分析输入 =====",
+            trainingReport = "===== GymCat AI 分析输入 =====",
             dietTotals = DietMacroTotals(),
             dietTrend = emptyList(),
             weightPoints = emptyList(),

@@ -65,7 +65,7 @@ internal fun buildAiAnalysisReportText(
 ): String {
         val days = ChronoUnit.DAYS.between(startDate, endDate) + 1
         val out = StringBuilder()
-        out.appendLine("===== GymLog AI 分析输入 =====")
+        out.appendLine("===== GymCat AI 分析输入 =====")
         out.appendLine("分析日期范围：$startDate ~ $endDate（$days 天）")
         out.appendLine("说明：日期均为本地自然日；重量单位 kg；组类型 default=正式组、warmup=热身组、drop=递减组。")
         out.appendLine()

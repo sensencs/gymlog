@@ -57,7 +57,7 @@
 （缓存完整可加 `--offline --console=plain`；Linux/macOS 用 `./gradlew`。）
 - 修复编译/测试失败后才提交；不得伪造测试结果。涉及 UI/迁移/真机验收时，按用户要求逐项真机检查并如实汇报已验证/未验证部分。
 - 单测放 `app/src/test/...`；当前以 JVM 单测为主，没有 Compose UI/自动 Room migration 测试（待补技术债）。
-- 完成后报告：改动文件/职责、关键规则、测试结果、APK 路径 `app/build/outputs/apk/debug/app-debug.apk`、commit hash；有失败或未确认事项必须写出。
+- 完成后报告：改动文件/职责、关键规则、测试结果、APK 路径 `app/build/outputs/apk/debug/gymcat.apk`、commit hash；有失败或未确认事项必须写出。
 
 ## 6. Git 与交付
 

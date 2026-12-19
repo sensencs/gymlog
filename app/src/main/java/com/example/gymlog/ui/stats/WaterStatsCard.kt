@@ -135,8 +135,6 @@ fun WaterStatsCard(uiState: StatsUiState) {
                             unit = "ml",
                             includeZero = true,
                         ),
-                        tooltipEnabled = true,
-                        zoomEnabled = true,
                     )
                 }
             }

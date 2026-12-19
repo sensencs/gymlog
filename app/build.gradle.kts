@@ -39,6 +39,14 @@ android {
     buildFeatures {
         compose = true
     }
+
+    applicationVariants.all {
+        if (buildType.name == "debug") {
+            outputs.all {
+                (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl).outputFileName = "gymcat.apk"
+            }
+        }
+    }
 }
 
 dependencies {

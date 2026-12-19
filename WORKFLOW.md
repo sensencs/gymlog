@@ -1,4 +1,4 @@
-# CatGym 完整开发协作流程
+# GymCat 完整开发协作流程
 
 ## 统一流程
 1. 新需求先发给外部 AI：附 AI_HANDOFF.md + OUR_CHAT_SUMMARY.md，让外部 AI 拆成单步提示词。

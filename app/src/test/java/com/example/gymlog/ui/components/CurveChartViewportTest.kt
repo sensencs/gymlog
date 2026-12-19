@@ -14,6 +14,10 @@ class CurveChartViewportTest {
         assertFalse(full.isZoomed(7))
         assertEquals(fullCurveViewport(2), clampCurveViewport(3f, 0.1f, 2))
         assertEquals(fullCurveViewport(1), clampCurveViewport(-5f, 99f, 1))
+        assertEquals(fullCurveViewport(0), clampCurveViewport(2f, 4f, 0))
+        assertFalse(clampCurveViewport(Float.NaN, Float.NaN, 0).span.isNaN())
+        assertFalse(CurveViewport(0f, 0f).isZoomed(0))
+        assertEquals(150f, curveXForViewport(0, fullCurveViewport(1), 300f), 0.001f)
     }
 
     @Test

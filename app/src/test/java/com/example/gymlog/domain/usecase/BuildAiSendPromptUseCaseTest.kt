@@ -6,8 +6,8 @@ import org.junit.Test
 class BuildAiSendPromptUseCaseTest {
     @Test
     fun promptAppendsExplicitParseablePlanAdjustmentInstructions() {
-        val prompt = BuildAiSendPromptUseCase()("===== GymLog AI 分析输入 =====\n实际训练记录")
-        assertTrue(prompt.startsWith("===== GymLog AI 分析输入 ====="))
+        val prompt = BuildAiSendPromptUseCase()("===== GymCat AI 分析输入 =====\n实际训练记录")
+        assertTrue(prompt.startsWith("===== GymCat AI 分析输入 ====="))
         listOf(
             "系统提示词",
             "计划调整数据",

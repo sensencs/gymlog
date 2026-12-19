@@ -405,6 +405,7 @@ private fun HomeTileHost(
             uiState = weightUiState,
             onAdd = guard(onAddWeight),
             onOpenAllRecords = guard(onOpenWeightHistory),
+            chartGesturesEnabled = !clickBlocked,
         )
     }
 }

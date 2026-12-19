@@ -121,7 +121,7 @@ fun SettingsScreen(
     var hasOverlayPermission by remember { mutableStateOf(AndroidSettings.canDrawOverlays(context)) }
     var showHistoryImport by rememberSaveable { mutableStateOf(false) }
     val backupFileName = remember {
-        "gymlog_backup_${LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"))}.csv"
+        "gymcat_backup_${LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"))}.csv"
     }
     val saveCsvLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/csv"),
@@ -847,7 +847,7 @@ private fun createCsvShareChooser(context: Context, uri: Uri): Intent {
         type = "text/csv"
         putExtra(Intent.EXTRA_STREAM, uri)
         putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.csv_share_subject))
-        clipData = ClipData.newRawUri("gymlog CSV", uri)
+        clipData = ClipData.newRawUri("GymCat CSV", uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     return Intent.createChooser(sendIntent, context.getString(R.string.share_csv_chooser_title)).apply {

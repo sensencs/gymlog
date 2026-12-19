@@ -123,8 +123,6 @@ fun DietOverviewCard(uiState: StatsUiState) {
                         unit = DietNutrient.CALORIES.unit,
                         includeZero = true,
                     ),
-                    tooltipEnabled = true,
-                    zoomEnabled = true,
                 )
             }
             Row(
@@ -257,8 +255,6 @@ fun DietTotalCurveCard(
                         unit = "g",
                         includeZero = true,
                     ),
-                    tooltipEnabled = true,
-                    zoomEnabled = true,
                 )
                 selected?.let { nutrient ->
                     val selectedLabel = labels.getOrNull(selectedIndex ?: -1) ?: nutrient.name

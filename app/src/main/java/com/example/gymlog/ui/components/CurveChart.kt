@@ -359,6 +359,9 @@ fun CurveChart(
     showDots: Boolean = true,
     dashed: Boolean = false,
     chartHeight: Dp = 160.dp,
+    tooltipEnabled: Boolean = true,
+    zoomEnabled: Boolean = true,
+    tooltipOnLongPress: Boolean = true,
 ) {
     CurveChart(
         series = listOf(CurveSeries(name = metric.label, color = color, points = points, dashed = dashed)),
@@ -366,6 +369,9 @@ fun CurveChart(
         modifier = modifier,
         showDots = showDots,
         chartHeight = chartHeight,
+        tooltipEnabled = tooltipEnabled,
+        zoomEnabled = zoomEnabled,
+        tooltipOnLongPress = tooltipOnLongPress,
     )
 }
 
@@ -388,8 +394,9 @@ fun CurveChart(
     normalizeEachSeries: Boolean = false,
     leftAxis: CurveAxis? = null,
     rightAxis: CurveAxis? = null,
-    tooltipEnabled: Boolean = false,
-    zoomEnabled: Boolean = false,
+    tooltipEnabled: Boolean = true,
+    zoomEnabled: Boolean = true,
+    tooltipOnLongPress: Boolean = true,
 ) {
     val gridColor = MaterialTheme.colorScheme.outlineVariant
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -465,6 +472,7 @@ fun CurveChart(
                     leftAxis,
                     rightAxis,
                     tooltipEnabled,
+                    tooltipOnLongPress,
                 ) {
                     val width = size.width.toFloat()
                     val top = 6.dp.toPx()
@@ -506,10 +514,12 @@ fun CurveChart(
                         } else {
                             null
                         },
-                        onLongPress = { offset ->
-                            if (tooltipEnabled) {
+                        onLongPress = if (tooltipEnabled && tooltipOnLongPress) {
+                            { offset ->
                                 tooltip = pointAt(offset, 42.dp.toPx())
                             }
+                        } else {
+                            null
                         },
                         onTap = { offset ->
                             val pointHit = if (tooltipEnabled) pointAt(offset, 30.dp.toPx()) else null

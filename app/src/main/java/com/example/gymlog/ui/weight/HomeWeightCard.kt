@@ -38,6 +38,8 @@ fun HomeWeightCard(
     onAdd: () -> Unit,
     onOpenAllRecords: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 磁贴拖拽/点击抑制期间关闭图表手势，避免与长按拖拽排序冲突。 */
+    chartGesturesEnabled: Boolean = true,
 ) {
     ElevatedCard(
         modifier = modifier.fillMaxWidth(),
@@ -112,9 +114,13 @@ fun HomeWeightCard(
                     CurveChart(
                         points = points,
                         color = MaterialTheme.colorScheme.primary,
-                        metric = CurveMetric(label = "", unit = ""),
+                        metric = CurveMetric(label = "", unit = "kg"),
                         modifier = Modifier.fillMaxWidth(),
                         chartHeight = 170.dp,
+                        tooltipEnabled = chartGesturesEnabled,
+                        zoomEnabled = chartGesturesEnabled,
+                        // 长按保留给磁贴拖拽排序；图表内单指点击数据点仍显示 tooltip。
+                        tooltipOnLongPress = false,
                     )
                 } else {
                     Box(

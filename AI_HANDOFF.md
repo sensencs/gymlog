@@ -1,4 +1,4 @@
-# AI_HANDOFF — CatGym / gymlog 跨 AI 交接快照
+# AI_HANDOFF — GymCat 跨 AI 交接快照
 
 > 快照日期：2026-12-19。版本 `1.0.0` / versionCode `60` / DB v26。
 > 功能基线：`8000716`（已推送）。公开前的文档/版本收尾提交即 `v1.0.0` tag 指向，具体 hash 以 `git log -1` / `git describe --tags` 为准。
@@ -6,7 +6,7 @@
 
 ## 1. 项目定位与技术栈
 
-- **定位**：本地优先的 Android 健身记录应用（CatGym），覆盖训练、日历、动作库、饮食、饮水、体重、有氧、统计、计划导入/导出、手动 AI 分析、成就与本月挑战。没有账号体系/云同步/后端服务。
+- **定位**：本地优先的 Android 健身记录应用（GymCat），覆盖训练、日历、动作库、饮食、饮水、体重、有氧、统计、计划导入/导出、手动 AI 分析、成就与本月挑战。没有账号体系/云同步/后端服务。
 - **包名**：`com.example.gymlog`；`minSdk 26`、`compileSdk/targetSdk 35`。
 - **技术栈**：Kotlin 2.0.21、Jetpack Compose BOM 2024.12.01 + Material 3、Room 2.7.2 + KSP、Coil 2.7.0（compose/gif）、AGP 8.7.3、Gradle 8.11.1、JUnit 4.13.2 + kxml2；Java 17 target。
 - **基础形态**：单 Activity + `GymLogApp`；底部 3 Tab（主页/日历/统计）+ 二级页面（由 `SwipeBackContainer` 管返回）；无 Hilt、无 Navigation Compose、无其他架构框架。
@@ -131,7 +131,7 @@
 7. **月挑战模板演进兼容**：`monthly_challenge` 只存 `templateId` 与快照展示字段，不存 metric/ruleType；Evaluator 依赖当前 `MonthlyChallengeCatalog.byTemplateId`。修改/删除模板 id 会导致历史月挑战无法按旧口径评估（待确认兼容策略）。
 8. **自定义动作命名/旧数据**：编辑器标签“中文必填”和 UI/Repository 实际只校验非空（未强制 Han 字符）；旧自定义动作若只有名称、`bodyPart/target` 无法映射会归“其他”，需要用户编辑；自定义本地 GIF 在 `ExerciseMediaRepository` 被映射为 `imageUrls`、`gifUrls` 为空，实际动图播放效果待真机确认（无本地媒体时占位/“暂无动图”已实现）。图片复制仅检查非空，未限制大小/格式/清理策略，待确认。
 9. **文档历史残留**：`docs/ARCHITECTURE.md` 是 v9 时期记录（已标历史）；根目录文档才是当前基线。`docs/datasets/README.md` 已补充当前远程媒体行为的说明，授权本身仍需复核（见第 4 条）。README 旧长进度清单已收敛为当前概览 + CHANGELOG。
-10. **发布/部署待确认**：GitHub Release 附件为 debug APK（`app/build/outputs/apk/debug/app-debug.apk`）；release 签名/混淆/上架流程未配置。没有云备份，卸载会丢本地数据（CSV 导出是唯一备份方式）。
+10. **发布/部署待确认**：GitHub Release 附件为 debug APK（`app/build/outputs/apk/debug/gymcat.apk`）；release 签名/混淆/上架流程未配置。没有云备份，卸载会丢本地数据（CSV 导出是唯一备份方式）。
 
 ## 7. 给外部 AI 的 10 行内交接说明
 

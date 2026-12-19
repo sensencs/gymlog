@@ -1,4 +1,4 @@
-# CatGym / gymlog
+# GymCat
 
 本地优先的 Android 健身记录应用：按组记录训练、查看日历/统计、管理动作库与自定义动作，并覆盖饮食、饮水、体重、有氧、训练计划导入、CSV 导出和手动 AI 分析。
 
@@ -17,7 +17,7 @@
 | [CHANGELOG.md](CHANGELOG.md) | 按日期/版本归纳的重要功能与修复 |
 | [AGENTS.md](AGENTS.md) | 后续 AI/开发者的固定工作规则 |
 | [AI_HANDOFF.md](AI_HANDOFF.md) | 跨 AI 可读的项目快照、业务红线、已知问题 |
-| [OUR_CHAT_SUMMARY.md](OUR_CHAT_SUMMARY.md) | CatGym 需求演进与外部 AI 协作总结 |
+| [OUR_CHAT_SUMMARY.md](OUR_CHAT_SUMMARY.md) | GymCat 需求演进与外部 AI 协作总结 |
 | [LICENSE](LICENSE) | 项目源代码 MIT 许可证 |
 
 ## 如何用 AI / 新会话继续开发
@@ -72,7 +72,7 @@
 
 如果本机 Gradle/依赖缓存完整，可加 `--offline --console=plain`。首次构建需要能够访问 Google Maven / Maven Central。
 
-- Debug APK：`app/build/outputs/apk/debug/app-debug.apk`
+- Debug APK：`app/build/outputs/apk/debug/gymcat.apk`
 - 测试报告：`app/build/reports/tests/testDebugUnitTest/index.html`
 
 ## 目录结构

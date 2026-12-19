@@ -57,6 +57,74 @@ class CurveChartHitTestTest {
     }
 
     @Test
+    fun hitTestingFollowsZoomedViewport() {
+        val chart = series("weight", listOf(70f, 71f, 72f, 73f))
+        val all = listOf(chart)
+        val width = 300f
+        val top = 10f
+        val bottom = 110f
+        val boundsList = computeCurveChartBounds(
+            series = all,
+            includeZero = false,
+            normalizeEachSeries = false,
+            leftAxis = null,
+            rightAxis = null,
+        )
+        val bounds = boundsList.first()!!
+        val viewport = CurveViewport(start = 1f, span = 2f)
+        val zoomedX = curveXForViewport(2, viewport, width)
+        val y = curveY(72f, bounds, top, bottom)
+        assertEquals(
+            CurvePointHit(0, 2),
+            findCurveDataPointAt(
+                series = all,
+                tapX = zoomedX,
+                tapY = y,
+                width = width,
+                top = top,
+                bottom = bottom,
+                includeZero = false,
+                normalizeEachSeries = false,
+                thresholdPx = 10f,
+                seriesBounds = boundsList,
+                viewport = viewport,
+            ),
+        )
+        // 旧的全范围位置在下标 2 的未缩放横坐标，缩放后不应再命中。
+        assertNull(
+            findCurveDataPointAt(
+                series = all,
+                tapX = curveX(2, 4, width),
+                tapY = y,
+                width = width,
+                top = top,
+                bottom = bottom,
+                includeZero = false,
+                normalizeEachSeries = false,
+                thresholdPx = 10f,
+                seriesBounds = boundsList,
+                viewport = viewport,
+            ),
+        )
+        assertEquals(
+            0,
+            findCurveSeriesAt(
+                series = all,
+                tapX = zoomedX,
+                tapY = y,
+                width = width,
+                top = top,
+                bottom = bottom,
+                includeZero = false,
+                normalizeEachSeries = false,
+                thresholdPx = 10f,
+                seriesBounds = boundsList,
+                viewport = viewport,
+            ),
+        )
+    }
+
+    @Test
     fun normalizedModeUsesPerSeriesBoundsSoDifferentUnitsCanBeHit() {
         val calories = series("calories", listOf(1000f, 2000f, 1500f))
         val protein = series("protein", listOf(50f, 50f, 50f))

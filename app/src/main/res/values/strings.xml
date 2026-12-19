@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">gymlog</string>
+    <string name="app_name">GymCat</string>
     <string name="tab_calendar">日历</string>
     <string name="tab_exercises">动作库</string>
     <string name="tab_stats">统计</string>
@@ -31,7 +31,7 @@
     <string name="csv_export_failed">生成 CSV 文件失败</string>
     <string name="share_csv_failed">没有找到可用的分享应用</string>
     <string name="share_csv_chooser_title">分享训练记录 CSV</string>
-    <string name="csv_share_subject">gymlog 训练记录</string>
+    <string name="csv_share_subject">GymCat 训练记录</string>
     <string name="settings_export_hint">每条组记录一行，按日期、动作与组顺序排序；set_type 为 default / warmup / drop，done 为 1 或 0，rpe 为空或数字（如 8、8.5）。动作名使用原始名称，备注为空时留空；含逗号、双引号或换行的字段会按 CSV 规则转义。保存/分享的文件使用 UTF-8 带 BOM。</string>
 
     <string name="previous_month">上个月</string>
@@ -210,8 +210,8 @@
     <string name="no_gif_available">暂无动图</string>
     <string name="gif_preview_description">%1$s 的动作动图</string>
 
-    <string name="tab_home">CatGym</string>
-    <string name="home_title">CatGym</string>
+    <string name="tab_home">GymCat</string>
+    <string name="home_title">GymCat</string>
     <string name="home_today_section">今日训练项目</string>
     <string name="home_today_summary">动作 %1$d 个 · 总时长 %2$s · 已完成 %3$d/%4$d 组 · 进度 %5$d%% · 正式容量 %6$s kg</string>
     <string name="home_no_training_today">今日暂无训练</string>
@@ -360,7 +360,7 @@
 
     <string name="history_import_title">导入历史记录 (CSV)</string>
     <string name="history_import_pick_title">导入历史训练记录</string>
-    <string name="history_import_pick_hint">选择由 gymlog 导出的 CSV 备份文件。表头固定为 date,exercise,set_type,weight_kg,reps,done,rpe,note。</string>
+    <string name="history_import_pick_hint">选择由 GymCat 导出的 CSV 备份文件。表头固定为 date,exercise,set_type,weight_kg,reps,done,rpe,note。</string>
     <string name="history_import_pick_button">选择 .csv 备份文件</string>
     <string name="history_import_loading">正在解析 CSV…</string>
     <string name="history_import_file_name">来源文件：%1$s</string>

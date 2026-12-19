@@ -82,13 +82,13 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         val directory = File(appContext.cacheDir, EXPORT_DIRECTORY)
         if (!directory.exists()) directory.mkdirs()
         val timestamp = LocalDateTime.now().format(FILE_NAME_FORMATTER)
-        val file = File(directory, "gymlog_backup_$timestamp.csv")
+        val file = File(directory, "gymcat_backup_$timestamp.csv")
         file.writeBytes(csv.toByteArray(Charsets.UTF_8))
         return file
     }
 
     private companion object {
-        const val CLIPBOARD_LABEL = "gymlog CSV"
+        const val CLIPBOARD_LABEL = "GymCat CSV"
         const val EXPORT_DIRECTORY = "exports"
         val FILE_NAME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
     }
