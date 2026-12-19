@@ -4,6 +4,13 @@
 
 ## 2026-12-19
 
+### 2026-12-19 · feat · 全部曲线图统一缩放、应用更名 GymCat 与 gymcat.apk 输出（无 DB 变更）
+- 模块：通用曲线组件（`ui/components/CurveChart.kt`：单/多曲线入口默认开启 `zoomEnabled` / `tooltipEnabled`，单曲线入口透传；新增 `tooltipOnLongPress` 开关；复用 `CurveChartViewport` 的双指缩放、放大后单指平移、双击与“重置缩放”按钮、视口限幅）、调用点（`HomeWeightCard` / `HomeScreen` 主页体重曲线接入并补 `kg` tooltip、拖拽/点击抑制期间关闭图表手势且长按留给磁贴拖拽；`DietStatsCards` / `WaterStatsCard` 移除重复开关统一走组件默认；`AerobicStatsCards` / `StatsScreen` 统计体重曲线自动接入）、资源与文案（`strings.xml` 的 `app_name` / `tab_home` / `home_title` / `csv_share_subject` / `history_import_pick_hint` 统一为 GymCat；`BuildAiAnalysisReportUseCase` AI 分析标题、`SettingsViewModel` / `SettingsScreen` CSV 备份文件名与剪贴板标签同步 GymCat）、构建（`app/build.gradle.kts` Debug 变体输出文件名 `gymcat.apk`）
+- 摘要：所有复用 `CurveChart` 的主页体重、统计体重、饮食卡路里、蛋白/脂肪/碳水、饮水、有氧趋势曲线统一支持双指捏合缩放 X 轴、放大后单指水平拖动、双击或“重置缩放”恢复全范围；缩放仅作用于图表区域且只消费双指/水平平移，不阻塞外层纵向滚动；缩放后坐标轴刻度、单位、图例、分类/曲线高亮与 tooltip 按可见视口联动；空数据/单点安全不崩溃。应用显示名改为 GymCat，不改 `applicationId`/包名（`com.example.gymlog`）、Room 数据库文件名（`gymlog.db`）和 DB v26。
+- Room Migration：无（表结构与数据库文件名均未变，`DATABASE.md` 未改）
+- 测试：`assembleDebug` + `testDebugUnitTest` 通过（72 个测试类 / 243 个单测 / 0 失败；新增缩放视口下的数据点/曲线命中与旧坐标不命中测试、空/单点视口安全断言）；APK `app/build/outputs/apk/debug/gymcat.apk`（`aapt2` 校验 package `com.example.gymlog`、application-label `GymCat`）；真机手测待做
+- Commit：`9aece8a`
+
 ### 2026-12-19 · feat · 主页磁贴与统计分类实时跟手拖拽排序（无 DB 变更）
 - 模块：通用拖拽组件（新增 `ui/components/DragReorder.kt`：`DragReorderCore`/`DragReorderState`/`normalizeOrder`/`rememberDragDisplayOrder`/`dragReorderItem`；移除按钮式 `SortMode.kt`）、主页（`HomeScreen` 改 `Column + verticalScroll` 全量渲染与限速边缘滚动）、统计（`StatsCategoryTabs` 改横向实时拖拽、`StatsScreen`/`StatsViewModel` 移除旧隐藏入口；显隐仍走设置页 `setVisible`）
 - 摘要：长按约 420ms 进入拖拽（轻微放大、阴影、高亮、触感）；被拖项用 `graphicsLayer` 位移 + `zIndex` 抬高实时跟手，其他项按索引变化以 240ms `FastOutSlowIn` tween 平滑让位；拖过邻居中心 50% 才交换，交换时从累计偏移中扣减/补上被交换项的实际测量尺寸（磁贴高度按实际测量）保持手指下位置连续；松手停留在目标槽位并经乐观顺序持久化；拖动期间消费指针事件并写入点击抑制 key，避免误触卡片/分类；主页改非虚拟化全量渲染避免 `LazyColumn` 回收被拖项导致手势取消，边缘自动滚动限速约 12dp/帧；顺序仍只保存 ID、按全量清单标准化（缺失追加末尾、未知/重复忽略），不丢项。

@@ -5,7 +5,7 @@
 - 包名 / applicationId：`com.example.gymlog`
 - 当前版本：`1.0.0`（versionCode `60`）
 - 仓库：<https://github.com/sensencs/gymlog>
-- 当前验证基线：`assembleDebug` + `testDebugUnitTest` 通过，227 个 JVM 单元测试；详细结论见 [AI_HANDOFF.md](AI_HANDOFF.md)
+- 当前验证基线：`assembleDebug` + `testDebugUnitTest` 通过，243 个 JVM 单元测试；详细结论见 [AI_HANDOFF.md](AI_HANDOFF.md)
 
 ## 文档导航
 
