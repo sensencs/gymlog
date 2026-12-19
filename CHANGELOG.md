@@ -4,6 +4,13 @@
 
 ## 2026-12-19
 
+### 2026-12-19 · feat · 主页磁贴与统计分类实时跟手拖拽排序（无 DB 变更）
+- 模块：通用拖拽组件（新增 `ui/components/DragReorder.kt`：`DragReorderCore`/`DragReorderState`/`normalizeOrder`/`rememberDragDisplayOrder`/`dragReorderItem`；移除按钮式 `SortMode.kt`）、主页（`HomeScreen` 改 `Column + verticalScroll` 全量渲染与限速边缘滚动）、统计（`StatsCategoryTabs` 改横向实时拖拽、`StatsScreen`/`StatsViewModel` 移除旧隐藏入口；显隐仍走设置页 `setVisible`）
+- 摘要：长按约 420ms 进入拖拽（轻微放大、阴影、高亮、触感）；被拖项用 `graphicsLayer` 位移 + `zIndex` 抬高实时跟手，其他项按索引变化以 240ms `FastOutSlowIn` tween 平滑让位；拖过邻居中心 50% 才交换，交换时从累计偏移中扣减/补上被交换项的实际测量尺寸（磁贴高度按实际测量）保持手指下位置连续；松手停留在目标槽位并经乐观顺序持久化；拖动期间消费指针事件并写入点击抑制 key，避免误触卡片/分类；主页改非虚拟化全量渲染避免 `LazyColumn` 回收被拖项导致手势取消，边缘自动滚动限速约 12dp/帧；顺序仍只保存 ID、按全量清单标准化（缺失追加末尾、未知/重复忽略），不丢项。
+- Room Migration：无（表结构未变，`DATABASE.md` 仅同步描述）
+- 测试：`assembleDebug` + `testDebugUnitTest` 通过（72 个测试类 / 242 个单测 / 0 失败；新增 `DragReorderCoreTest` 覆盖交换阈值、变高度补偿、快速跨多项合并、越界、缺失尺寸安全停止、滚动补偿、标准化追加缺失与持久化位置映射）；真机手测待做
+- Commit：`9cec2ad`
+
 ### 2026-12-19 · fix · 主页磁贴与统计分类统一为稳定排序模式（无 DB 变更）
 - 模块：通用排序组件（新增 `ui/components/SortMode.kt`：`normalizeOrder`/`moveOrderItem`/`SortModeState`/`SortMoveButtons`/`SortModeBar`/`sortModeLongPress`）、主页（`HomeScreen`/`HomeViewModel`，移除 `HomeTileReorderState`）、统计（`StatsCategoryTabs`/`StatsViewModel`/`StatsScreen`）、领域与数据（`StatsCategorySetting.resolveVisibleCategoryOrder`、`HomeTileOrderRepository.reorder`/`RoomHomeTileOrderRepository.reorder`）
 - 摘要：两处排序改为复用同一套“排序模式”——主页点头部“排序磁贴”或长按磁贴、统计顶部长按分类进入，用上移/下移（统计为左移/右移）按钮调整草稿顺序，点“保存”生效并持久化、点“取消”丢弃；排序期间禁用卡片/分类原点击，统计分类仍可用右上角 × 仅隐藏入口（走原 `setVisible` 逻辑）。顺序只保存 ID、不充当数据源：渲染始终基于全量清单（`HomeTile.DEFAULT_ORDER` 与标准化后的全量分类设置），顺序中缺失的 ID 自动追加到末尾、未知/重复 ID 忽略，不因顺序列表丢项；保存后先展示乐观顺序等待 Room 回写，写入失败回退；统计隐藏项与新增项由 `resolveVisibleCategoryOrder` 从全量设置推导。

@@ -350,7 +350,7 @@
 | `tileId` | TEXT PK NOT NULL | `HomeTile.name`：`TODAY_WORKOUT`、`MONTHLY_CHALLENGE`、`ACHIEVEMENT_SUMMARY`、`DIET`、`AEROBIC`、`WEIGHT` |
 | `position` | INTEGER NOT NULL | 0 开始的位置；读取时标准化/补齐缺失磁贴 |
 
-- 无额外索引；首次无行时默认顺序由 `HomeTile.DEFAULT_ORDER` 提供；排序模式点保存后 Repository 事务全量替换（仅写 ID 顺序，读取时标准化并补齐缺失磁贴，不充当数据源）。
+- 无额外索引；首次无行时默认顺序由 `HomeTile.DEFAULT_ORDER` 提供；拖拽松手后 Repository 事务全量替换（仅写 ID 顺序，读取时标准化并补齐缺失磁贴，不充当数据源）。
 
 ## 3. 迁移记录（1 → 26，共 25 次）
 
