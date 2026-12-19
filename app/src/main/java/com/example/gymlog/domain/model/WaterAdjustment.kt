@@ -7,6 +7,9 @@ object WaterAdjustment {
     const val STEP_ML = 50
     const val MAX_DAY_TOTAL_ML = 50_000
     const val MIN_DAY_TOTAL_ML = 0
+    const val DEFAULT_GOAL_ML = 1700
+    const val MIN_GOAL_ML = 500
+    const val MAX_GOAL_ML = 10_000
 
     /** 将任意 ml 值取整到最近的 50ml 格子，并钳制在单日合法范围内。 */
     fun snapToStep(rawMl: Float): Int {

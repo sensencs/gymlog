@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -117,9 +118,17 @@ class DietViewModel(application: Application) : AndroidViewModel(application) {
     private val persistenceError = MutableStateFlow<String?>(null)
     private val foodForm = MutableStateFlow<DietFoodFormState?>(null)
     private val waterGoal = MutableStateFlow(GymLogSettings.waterGoalMl(application))
+    private val dietGoalRepository = GymLogRepositories.dietGoals(application)
     private val waterForm = MutableStateFlow(WaterFormState())
     private var foodSearchJob: Job? = null
     private val waterWriteMutex = Mutex()
+
+    init {
+        // 主页饮食仪表盘修改饮水目标时同步到饮食页（目标统一存于 SharedPreferences）。
+        viewModelScope.launch {
+            dietGoalRepository.observeGoals().collect { goals -> waterGoal.value = goals.waterMl }
+        }
+    }
 
     private val daySummary = selectedDate.flatMapLatest { date ->
         observeDayUseCase(date.toEpochDay())

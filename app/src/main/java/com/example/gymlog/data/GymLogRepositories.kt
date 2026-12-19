@@ -3,6 +3,7 @@ package com.example.gymlog.data
 import android.content.Context
 import com.example.gymlog.data.local.GymLogDatabase
 import com.example.gymlog.domain.repository.DayTitleRepository
+import com.example.gymlog.domain.repository.DietGoalRepository
 import com.example.gymlog.domain.repository.DietRepository
 import com.example.gymlog.domain.repository.ExerciseAliasRepository
 import com.example.gymlog.domain.repository.ExerciseDaySettingRepository
@@ -69,6 +70,9 @@ object GymLogRepositories {
 
     fun diet(context: Context): DietRepository =
         RoomDietRepository(database(context).dietRecordDao())
+
+    fun dietGoals(context: Context): DietGoalRepository =
+        SharedPreferencesDietGoalRepository(context.applicationContext)
 
     fun water(context: Context): WaterRepository =
         RoomWaterRepository(database(context).waterRecordDao())

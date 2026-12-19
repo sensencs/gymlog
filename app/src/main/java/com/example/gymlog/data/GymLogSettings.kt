@@ -1,11 +1,14 @@
 package com.example.gymlog.data
 
 import android.content.Context
+import com.example.gymlog.domain.model.DietGoals
+import com.example.gymlog.domain.model.DietGoalRules
+import com.example.gymlog.domain.model.WaterAdjustment
 import java.io.File
 
 /** 轻量的本地设置：组间休息时长与倒计时结束震动开关。 */
 object GymLogSettings {
-    private const val PREFS_NAME = "gymlog_settings"
+    internal const val PREFS_NAME = "gymlog_settings"
     private const val KEY_REST_SECONDS = "rest_seconds"
     private const val KEY_VIBRATION_ENABLED = "vibration_enabled"
     private const val KEY_SOUND_ENABLED = "sound_enabled"
@@ -14,6 +17,9 @@ object GymLogSettings {
     private const val KEY_THEME_MODE = "theme_mode"
     private const val KEY_STATS_FOCUS_INITIALIZED = "stats_focus_initialized"
     private const val KEY_WATER_GOAL_ML = "water_goal_ml"
+    private const val KEY_PROTEIN_GOAL_G = "protein_goal_g"
+    private const val KEY_CARBS_GOAL_G = "carbs_goal_g"
+    private const val KEY_FAT_GOAL_G = "fat_goal_g"
     private const val PREFS_MEDIA = "gymlog_exercise_media"
     private const val KEY_LOCAL_EXERCISE_IMAGE_PREFIX = "exercise_image_"
 
@@ -21,9 +27,17 @@ object GymLogSettings {
     const val MIN_REST_SECONDS = 10
     const val MAX_REST_SECONDS = 1800
 
-    const val DEFAULT_WATER_GOAL_ML = 1700
-    const val MIN_WATER_GOAL_ML = 500
-    const val MAX_WATER_GOAL_ML = 10000
+    const val DEFAULT_WATER_GOAL_ML = WaterAdjustment.DEFAULT_GOAL_ML
+    const val MIN_WATER_GOAL_ML = WaterAdjustment.MIN_GOAL_ML
+    const val MAX_WATER_GOAL_ML = WaterAdjustment.MAX_GOAL_ML
+
+    /** 饮食目标相关键：供对应 Repository 监听变化。 */
+    internal val DIET_GOAL_KEYS: Set<String> = setOf(
+        KEY_PROTEIN_GOAL_G,
+        KEY_CARBS_GOAL_G,
+        KEY_FAT_GOAL_G,
+        KEY_WATER_GOAL_ML,
+    )
 
     /** 每日饮水目标（ml）：默认 1700，可在饮食页修改并持久化到 SharedPreferences。 */
     fun waterGoalMl(context: Context): Int =
@@ -36,6 +50,42 @@ object GymLogSettings {
             .edit()
             .putInt(KEY_WATER_GOAL_ML, value.coerceIn(MIN_WATER_GOAL_ML, MAX_WATER_GOAL_ML))
             .apply()
+    }
+
+    /** 每日饮食目标：宏量目标未设置时返回 null；饮水目标复用同一份偏好。 */
+    fun dietGoals(context: Context): DietGoals {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return DietGoals(
+            proteinG = prefs.getInt(KEY_PROTEIN_GOAL_G, 0).toMacroGoalOrNull(),
+            carbsG = prefs.getInt(KEY_CARBS_GOAL_G, 0).toMacroGoalOrNull(),
+            fatG = prefs.getInt(KEY_FAT_GOAL_G, 0).toMacroGoalOrNull(),
+            waterMl = prefs.getInt(KEY_WATER_GOAL_ML, DEFAULT_WATER_GOAL_ML)
+                .coerceIn(MIN_WATER_GOAL_ML, MAX_WATER_GOAL_ML),
+        )
+    }
+
+    fun setDietGoals(context: Context, goals: DietGoals) {
+        val editor = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+        putMacroGoal(editor, KEY_PROTEIN_GOAL_G, goals.proteinG)
+        putMacroGoal(editor, KEY_CARBS_GOAL_G, goals.carbsG)
+        putMacroGoal(editor, KEY_FAT_GOAL_G, goals.fatG)
+        editor.putInt(KEY_WATER_GOAL_ML, goals.waterMl.coerceIn(MIN_WATER_GOAL_ML, MAX_WATER_GOAL_ML))
+        editor.apply()
+    }
+
+    private fun Int.toMacroGoalOrNull(): Int? =
+        takeIf { it >= DietGoalRules.MIN_MACRO_GOAL_G }
+            ?.coerceAtMost(DietGoalRules.MAX_MACRO_GOAL_G)
+
+    private fun putMacroGoal(
+        editor: android.content.SharedPreferences.Editor,
+        key: String,
+        value: Int?,
+    ) {
+        val valid = value?.takeIf { it >= DietGoalRules.MIN_MACRO_GOAL_G }
+            ?.coerceAtMost(DietGoalRules.MAX_MACRO_GOAL_G)
+        if (valid == null) editor.remove(key) else editor.putInt(key, valid)
     }
 
     /** 主题模式：light / dark / system（默认跟随系统）。 */

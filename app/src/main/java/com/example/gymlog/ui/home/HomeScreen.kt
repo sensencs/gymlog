@@ -72,6 +72,7 @@ import com.example.gymlog.R
 import com.example.gymlog.data.GymLogSettings
 import com.example.gymlog.data.HomeImageStore
 import com.example.gymlog.domain.model.HomeTile
+import com.example.gymlog.domain.model.MealType
 import com.example.gymlog.ui.achievements.AchievementViewModel
 import com.example.gymlog.ui.achievements.AchievementWallCategory
 import com.example.gymlog.ui.calendar.formatAmount
@@ -94,6 +95,8 @@ fun HomeScreen(
     onStartTodayWorkout: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenDiet: () -> Unit,
+    onOpenDietMeal: (MealType) -> Unit = {},
+    onOpenDietSearch: () -> Unit = {},
     onOpenWeightHistory: () -> Unit = {},
     onOpenAchievements: (AchievementWallCategory) -> Unit = {},
     achievementViewModel: AchievementViewModel = viewModel(),
@@ -244,6 +247,9 @@ fun HomeScreen(
                         onOpenAchievements(AchievementWallCategory.ALL)
                     },
                     onOpenDiet = onOpenDiet,
+                    onOpenDietMeal = onOpenDietMeal,
+                    onOpenDietSearch = onOpenDietSearch,
+                    onEditDietGoals = { viewModel.openDietGoalEditor() },
                     onOpenAerobic = { aerobicViewModel.openForDate(LocalDate.now()) },
                     onAddWeight = { weightViewModel.openAddForm(LocalDate.now()) },
                     onOpenWeightHistory = onOpenWeightHistory,
@@ -276,6 +282,14 @@ fun HomeScreen(
             onDismiss = weightViewModel::dismissForm,
         )
     }
+    uiState.dietGoalEditor?.let { editor ->
+        DietGoalsDialog(
+            editor = editor,
+            onValueChange = viewModel::updateDietGoalInput,
+            onSave = viewModel::saveDietGoals,
+            onDismiss = viewModel::dismissDietGoalEditor,
+        )
+    }
     AerobicRecordDialogHost(
         uiState = aerobicUiState,
         viewModel = aerobicViewModel,
@@ -298,6 +312,9 @@ private fun HomeTileHost(
     onOpenMonthlyChallenge: () -> Unit,
     onOpenAchievementSummary: () -> Unit,
     onOpenDiet: () -> Unit,
+    onOpenDietMeal: (MealType) -> Unit,
+    onOpenDietSearch: () -> Unit,
+    onEditDietGoals: () -> Unit,
     onOpenAerobic: () -> Unit,
     onAddWeight: () -> Unit,
     onOpenWeightHistory: () -> Unit,
@@ -322,32 +339,15 @@ private fun HomeTileHost(
             onClick = guard(onOpenAchievementSummary),
         )
 
-        HomeTile.DIET -> HomeTileCard(onClick = guard(onOpenDiet)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.home_diet_entry_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = stringResource(R.string.home_diet_entry_subtitle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = stringResource(R.string.home_diet_entry_title),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-            }
-        }
+        HomeTile.DIET -> HomeDietDashboardCard(
+            dashboard = uiState.dietDashboard,
+            onOpenDiet = guard(onOpenDiet),
+            onEditGoals = guard(onEditDietGoals),
+            onSearchFood = guard(onOpenDietSearch),
+            onOpenMeal = { meal -> guard { onOpenDietMeal(meal) }() },
+            onOpenWater = guard(onOpenDiet),
+            onAddWeight = guard(onAddWeight),
+        )
 
         HomeTile.AEROBIC -> HomeTileCard(onClick = guard(onOpenAerobic)) {
             Row(

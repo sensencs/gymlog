@@ -50,11 +50,15 @@ fun DietScreen(
     modifier: Modifier = Modifier,
     viewModel: DietViewModel = viewModel(),
     initialDate: LocalDate? = null,
+    initialMealType: MealType? = null,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     BackHandler(onBack = onBack)
-    LaunchedEffect(initialDate) {
+    LaunchedEffect(initialDate, initialMealType) {
         viewModel.selectDate(initialDate ?: LocalDate.now())
+        if (initialMealType != null) {
+            viewModel.openFoodForm(initialMealType)
+        }
     }
 
     Column(modifier = modifier.fillMaxSize()) {

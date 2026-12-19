@@ -6,8 +6,15 @@ import androidx.lifecycle.viewModelScope
 import com.example.gymlog.data.GymLogRepositories
 import com.example.gymlog.data.local.SetType
 import com.example.gymlog.data.local.shownName
+import com.example.gymlog.domain.model.DietDashboard
+import com.example.gymlog.domain.model.DietGoals
 import com.example.gymlog.domain.model.HomeTile
+import com.example.gymlog.domain.usecase.DietDashboardCalculator
+import com.example.gymlog.domain.usecase.DietGoalDraft
+import com.example.gymlog.domain.usecase.DietGoalValidation
+import com.example.gymlog.domain.usecase.DietGoalValidator
 import com.example.gymlog.domain.usecase.ObserveTodayWorkoutSummaryUseCase
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -34,9 +41,27 @@ data class HomeUiState(
     val totalDurationMillis: Long = 0L,
     val todayTitle: String? = null,
     val tileOrder: List<HomeTile> = HomeTile.DEFAULT_ORDER,
+    val dietGoals: DietGoals = DietGoals(),
+    val dietDashboard: DietDashboard = DietDashboardCalculator.calculate(emptyList(), 0, DietGoals()),
+    val dietGoalEditor: DietGoalEditorState? = null,
 ) {
     val hasRecords: Boolean get() = totalSets > 0
 }
+
+enum class DietGoalField { PROTEIN, CARBS, FAT, WATER }
+
+data class DietGoalEditorState(
+    val proteinText: String = "",
+    val carbsText: String = "",
+    val fatText: String = "",
+    val waterText: String = "",
+    val error: String? = null,
+)
+
+private data class DietHomeState(
+    val goals: DietGoals = DietGoals(),
+    val dashboard: DietDashboard = DietDashboardCalculator.calculate(emptyList(), 0, DietGoals()),
+)
 
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val workoutRepository = GymLogRepositories.workout(application)
@@ -45,6 +70,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val sessionRepository = GymLogRepositories.workoutSessions(application)
     private val dayTitleRepository = GymLogRepositories.dayTitle(application)
     private val homeTileOrderRepository = GymLogRepositories.homeTileOrder(application)
+    private val dietRepository = GymLogRepositories.diet(application)
+    private val waterRepository = GymLogRepositories.water(application)
+    private val dietGoalRepository = GymLogRepositories.dietGoals(application)
+    private val dietGoalEditor = MutableStateFlow<DietGoalEditorState?>(null)
     private val summaryUseCase = ObserveTodayWorkoutSummaryUseCase(
         workoutRepository = workoutRepository,
         workoutSessionRepository = sessionRepository,
@@ -93,11 +122,30 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    /** 今日饮食仪表盘：当日饮食记录 + 当日饮水 + 饮食目标 → 四环进度（纯计算在 Calculator）。 */
+    private val dietHomeFlow: Flow<DietHomeState> = combine(
+        dietRepository.observeByDate(todayEpochDay),
+        waterRepository.observeDayTotal(todayEpochDay),
+        dietGoalRepository.observeGoals(),
+    ) { records, waterMl, goals ->
+        DietHomeState(
+            goals = goals,
+            dashboard = DietDashboardCalculator.calculate(records, waterMl, goals),
+        )
+    }
+
     val uiState: StateFlow<HomeUiState> = combine(
         workoutUiState,
         homeTileOrderRepository.order,
-    ) { state, order ->
-        state.copy(tileOrder = order)
+        dietHomeFlow,
+        dietGoalEditor,
+    ) { state, order, dietHome, goalEditor ->
+        state.copy(
+            tileOrder = order,
+            dietGoals = dietHome.goals,
+            dietDashboard = dietHome.dashboard,
+            dietGoalEditor = goalEditor,
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -110,5 +158,53 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             homeTileOrderRepository.move(from, target)
         }
+    }
+
+    fun openDietGoalEditor() {
+        val goals = uiState.value.dietGoals
+        dietGoalEditor.value = DietGoalEditorState(
+            proteinText = goals.proteinG?.toString().orEmpty(),
+            carbsText = goals.carbsG?.toString().orEmpty(),
+            fatText = goals.fatG?.toString().orEmpty(),
+            waterText = goals.waterMl.toString(),
+        )
+    }
+
+    fun updateDietGoalInput(field: DietGoalField, value: String) {
+        val current = dietGoalEditor.value ?: return
+        val cleaned = value.filter { it.isDigit() }.take(5)
+        dietGoalEditor.value = when (field) {
+            DietGoalField.PROTEIN -> current.copy(proteinText = cleaned, error = null)
+            DietGoalField.CARBS -> current.copy(carbsText = cleaned, error = null)
+            DietGoalField.FAT -> current.copy(fatText = cleaned, error = null)
+            DietGoalField.WATER -> current.copy(waterText = cleaned, error = null)
+        }
+    }
+
+    fun saveDietGoals() {
+        val editor = dietGoalEditor.value ?: return
+        val result = DietGoalValidator.validate(
+            DietGoalDraft(
+                proteinText = editor.proteinText,
+                carbsText = editor.carbsText,
+                fatText = editor.fatText,
+                waterText = editor.waterText,
+            ),
+        )
+        when (result) {
+            is DietGoalValidation.Invalid -> {
+                dietGoalEditor.value = editor.copy(error = result.message)
+            }
+            is DietGoalValidation.Valid -> {
+                dietGoalEditor.value = null
+                viewModelScope.launch {
+                    dietGoalRepository.saveGoals(result.goals)
+                }
+            }
+        }
+    }
+
+    fun dismissDietGoalEditor() {
+        dietGoalEditor.value = null
     }
 }

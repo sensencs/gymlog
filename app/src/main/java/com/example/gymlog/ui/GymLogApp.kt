@@ -43,6 +43,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.gymlog.R
+import com.example.gymlog.domain.model.MealType
 import com.example.gymlog.ui.ai.AiAnalysisScreen
 import com.example.gymlog.ui.ai.AiChatScreen
 import com.example.gymlog.ui.achievements.AchievementNotificationHost
@@ -65,6 +66,7 @@ import com.example.gymlog.ui.timer.RestTimerViewModel
 import com.example.gymlog.ui.weight.WeightHistoryScreen
 import com.example.gymlog.ui.weight.WeightViewModel
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
@@ -103,6 +105,7 @@ fun GymLogApp() {
     var exerciseLibraryVisible by rememberSaveable { mutableStateOf(false) }
     var dietVisible by rememberSaveable { mutableStateOf(false) }
     var dietInitialEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    var dietInitialMealName by rememberSaveable { mutableStateOf<String?>(null) }
     var weightHistoryVisible by rememberSaveable { mutableStateOf(false) }
     var userProfileVisible by rememberSaveable { mutableStateOf(false) }
     var aiAnalysisVisible by rememberSaveable { mutableStateOf(false) }
@@ -155,14 +158,23 @@ fun GymLogApp() {
                 )
             }
         } else if (dietVisible) {
-            SwipeBackContainer(onBack = { dietVisible = false }) {
+            SwipeBackContainer(onBack = {
+                dietVisible = false
+                dietInitialMealName = null
+            }) {
                 DietScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .statusBarsPadding()
                         .navigationBarsPadding(),
-                    onBack = { dietVisible = false },
+                    onBack = {
+                        dietVisible = false
+                        dietInitialMealName = null
+                    },
                     initialDate = dietInitialEpochDay?.let(LocalDate::ofEpochDay),
+                    initialMealType = dietInitialMealName?.let { name ->
+                        MealType.entries.firstOrNull { it.name == name }
+                    },
                 )
             }
         } else if (weightHistoryVisible) {
@@ -313,6 +325,17 @@ fun GymLogApp() {
                             onOpenSettings = { settingsVisible = true },
                             onOpenDiet = {
                                 dietInitialEpochDay = null
+                                dietInitialMealName = null
+                                dietVisible = true
+                            },
+                            onOpenDietMeal = { meal ->
+                                dietInitialEpochDay = null
+                                dietInitialMealName = meal.name
+                                dietVisible = true
+                            },
+                            onOpenDietSearch = {
+                                dietInitialEpochDay = null
+                                dietInitialMealName = MealType.defaultForHour(LocalTime.now().hour).name
                                 dietVisible = true
                             },
                             onOpenWeightHistory = { weightHistoryVisible = true },
@@ -331,6 +354,7 @@ fun GymLogApp() {
                             },
                             onOpenDiet = { date ->
                                 dietInitialEpochDay = date.toEpochDay()
+                                dietInitialMealName = null
                                 dietVisible = true
                             },
                             onOpenStats = {
