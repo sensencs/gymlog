@@ -35,4 +35,16 @@ class RoomHomeTileOrderRepository(
             }
             next
         }
+
+    override suspend fun reorder(ordered: List<HomeTile>): List<HomeTile> =
+        withContext(Dispatchers.IO) {
+            val normalized = normalizeHomeTileOrder(ordered)
+            val canonical = normalized.mapIndexed { index, tile ->
+                HomeTileOrderEntity(tileId = tile.name, position = index)
+            }
+            if (dao.getAll() != canonical) {
+                dao.replaceAll(canonical)
+            }
+            normalized
+        }
 }

@@ -130,7 +130,7 @@ fun StatsScreen(
                 categories = uiState.visibleCategories,
                 selected = uiState.trainingMode,
                 onSelect = viewModel::setTrainingMode,
-                onReorder = viewModel::reorderVisibleStatsCategories,
+                onSaveOrder = viewModel::reorderVisibleStatsCategories,
                 onHide = viewModel::hideStatsCategory,
             )
         }

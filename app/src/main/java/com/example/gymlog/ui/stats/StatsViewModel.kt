@@ -26,6 +26,7 @@ import com.example.gymlog.domain.model.calculateDietDailyAverages
 import com.example.gymlog.domain.model.AerobicStats
 import com.example.gymlog.domain.model.StatsCategorySetting
 import com.example.gymlog.domain.model.StatsTrainingMode
+import com.example.gymlog.domain.model.resolveVisibleCategoryOrder
 import com.example.gymlog.domain.model.WeightCurvePoint
 import com.example.gymlog.domain.model.WeightRecord
 import com.example.gymlog.domain.model.WaterDailyPoint
@@ -190,11 +191,29 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
     private val selectedDietNutrientFlow = MutableStateFlow<DietNutrient?>(null)
     private val aerobicTrendMetricFlow = MutableStateFlow(AerobicTrendMetric.DURATION)
 
+    /**
+     * 分类设置唯一上游（含隐藏项，供排序与显隐共用）：
+     * 观察到的设置永远经过 normalize，新分类自动追加到末尾并默认可见。
+     */
+    private val categorySettingsFlow = statsCategoryRepository.observeAll()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** 保存后等 Room 回写期间的乐观可见分类顺序；不决定有哪些分类，只决定先后。 */
+    private val pendingVisibleCategoryOrder = MutableStateFlow<List<StatsTrainingMode>?>(null)
+
     init {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { exerciseRepository.seedIfNeeded() }
             runCatching { initializeDefaultFocusExercises() }
             runCatching { statsCategoryRepository.ensureDefaults() }
+        }
+        viewModelScope.launch {
+            categorySettingsFlow.collect { settings ->
+                val pending = pendingVisibleCategoryOrder.value
+                if (pending != null && resolveVisibleCategoryOrder(settings) == pending) {
+                    pendingVisibleCategoryOrder.value = null
+                }
+            }
         }
     }
 
@@ -325,7 +344,7 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
     private val basePresentationFlow = combine(
         optionsFlow,
         statsFocusRepository.observeFocusExerciseIds(),
-        statsCategoryRepository.observeAll(),
+        categorySettingsFlow,
         selectedDietNutrientFlow,
     ) { options, focusIds, categorySettings, selectedDietNutrient ->
         StatsPresentation(
@@ -351,13 +370,23 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    /** 分类顺序 = 持久化可见分类的完整清单（必要时叠加乐观顺序），显隐与新增项都从全量设置推导。 */
+    private val presentationWithCategoryOrderFlow = combine(
+        presentationFlow,
+        pendingVisibleCategoryOrder,
+    ) { presentation, pending ->
+        val visibleCategories = resolveVisibleCategoryOrder(presentation.categorySettings, pending)
+        presentation to visibleCategories
+    }
+
     val uiState: StateFlow<StatsUiState> = combine(
         inputsFlow,
         periodFlow,
         customRangeFlow,
         anchorDateFlow,
-        presentationFlow,
-    ) { inputs, period, customRange, anchorDate, presentation ->
+        presentationWithCategoryOrderFlow,
+    ) { inputs, period, customRange, anchorDate, presentationWithCategories ->
+        val (presentation, visibleCategories) = presentationWithCategories
         val range = StatsCalculator.rangeFor(period, anchorDate, customRange)
         val previousRange = StatsCalculator.previousRange(period, range)
         val current = localize(
@@ -368,10 +397,6 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
             StatsCalculator.calculate(inputs.records, inputs.exercises, previousRange, inputs.sessions),
             inputs.exercises,
         )
-        val visibleCategories = presentation.categorySettings
-            .filter { it.isVisible }
-            .sortedWith(compareBy<StatsCategorySetting> { it.sortOrder }.thenBy { it.mode.ordinal })
-            .map { it.mode }
         val effectiveMode = presentation.options.trainingMode.takeIf { it in visibleCategories }
             ?: visibleCategories.firstOrNull()
             ?: presentation.options.trainingMode
@@ -468,13 +493,34 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         aerobicTrendMetricFlow.value = metric
     }
 
+    /**
+     * 排序模式点保存：只调整可见分类先后，先乐观更新避免闪回，再交给 Repository 持久化；
+     * 隐藏分类与显隐状态完全不动；写入失败回退到持久化顺序。
+     */
     fun reorderVisibleStatsCategories(orderedVisible: List<StatsTrainingMode>) {
+        val current = resolveVisibleCategoryOrder(
+            categorySettingsFlow.value,
+            pendingVisibleCategoryOrder.value,
+        )
+        if (current.isEmpty()) return
+        val requested = orderedVisible.filter { it in current }.distinct()
+        if (requested.isEmpty()) return
+        val normalized = requested + current.filter { it !in requested }
+        if (normalized == current) return
+        pendingVisibleCategoryOrder.value = normalized
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { statsCategoryRepository.reorderVisible(orderedVisible) }
+            runCatching { statsCategoryRepository.reorderVisible(normalized) }
+                .onFailure {
+                    if (pendingVisibleCategoryOrder.value == normalized) {
+                        pendingVisibleCategoryOrder.value = null
+                    }
+                }
         }
     }
 
+    /** 隐藏分类只走原有显隐开关逻辑，从可见顺序里移除由持久化设置驱动，不删除任何数据。 */
     fun hideStatsCategory(mode: StatsTrainingMode) {
+        pendingVisibleCategoryOrder.value = null
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { statsCategoryRepository.setVisible(mode, false) }
         }

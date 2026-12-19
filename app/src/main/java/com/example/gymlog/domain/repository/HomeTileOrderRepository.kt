@@ -8,4 +8,7 @@ interface HomeTileOrderRepository {
     val order: Flow<List<HomeTile>>
 
     suspend fun move(from: HomeTile, target: HomeTile): List<HomeTile>
+
+    /** 保存完整的新顺序（仅 ID 顺序）：缺失磁贴自动追加到末尾，返回标准化后的结果。 */
+    suspend fun reorder(ordered: List<HomeTile>): List<HomeTile>
 }

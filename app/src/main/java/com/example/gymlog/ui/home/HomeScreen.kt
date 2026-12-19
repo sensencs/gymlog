@@ -8,7 +8,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +41,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,7 +57,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -76,6 +75,10 @@ import com.example.gymlog.domain.model.MealType
 import com.example.gymlog.ui.achievements.AchievementViewModel
 import com.example.gymlog.ui.achievements.AchievementWallCategory
 import com.example.gymlog.ui.calendar.formatAmount
+import com.example.gymlog.ui.components.SortModeBar
+import com.example.gymlog.ui.components.SortMoveButtons
+import com.example.gymlog.ui.components.rememberSortModeState
+import com.example.gymlog.ui.components.sortModeLongPress
 import com.example.gymlog.ui.aerobic.AerobicRecordDialogHost
 import com.example.gymlog.ui.aerobic.AerobicRecordViewModel
 import com.example.gymlog.ui.weight.HomeWeightCard
@@ -83,10 +86,13 @@ import com.example.gymlog.ui.weight.WeightFormDialog
 import com.example.gymlog.ui.weight.WeightViewModel
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+
+private const val HOME_TILE_KEY_PREFIX = "home-tile:"
+
+private fun HomeTile.lazyListKey(): String = HOME_TILE_KEY_PREFIX + name
 
 @Composable
 fun HomeScreen(
@@ -136,138 +142,140 @@ fun HomeScreen(
 
     val listState = rememberLazyListState()
     val haptics = LocalHapticFeedback.current
-    val density = LocalDensity.current
-    val reorderState = remember(listState, viewModel) {
-        HomeTileReorderState(listState) { from, target ->
-            viewModel.moveHomeTile(from, target)
-        }
-    }
-    val edgeThresholdPx = with(density) { 92.dp.toPx() }
-    val scrollStepPx = with(density) { 22.dp.toPx() }
-
-    // 长按/拖拽结束后短暂抑制点击，确保长按松手不会误触发卡片原跳转。
-    LaunchedEffect(reorderState.draggingTile, reorderState.suppressClickTile) {
-        val suppressed = reorderState.suppressClickTile
-        if (suppressed != null && reorderState.draggingTile == null) {
-            delay(400)
-            reorderState.clearClickSuppression(suppressed)
-        }
+    val sortState = rememberSortModeState<HomeTile>()
+    // 排序模式显示草稿顺序；普通模式显示持久化顺序（始终是包含全部磁贴的完整清单）。
+    val displayTiles = if (sortState.active) {
+        sortState.displayOrder(HomeTile.DEFAULT_ORDER)
+    } else {
+        uiState.tileOrder
     }
 
-    // 拖到视口上下边缘附近时自动滚动，保证上下所有磁贴都可拖到。
-    LaunchedEffect(reorderState.draggingTile) {
-        if (reorderState.draggingTile == null) return@LaunchedEffect
-        while (true) {
-            val bounds = reorderState.draggedBounds() ?: break
-            val layout = listState.layoutInfo
-            val topEdge = layout.viewportStartOffset + edgeThresholdPx
-            val bottomEdge = layout.viewportEndOffset - edgeThresholdPx
-            val delta = when {
-                bounds.start < topEdge -> -scrollStepPx
-                bounds.endInclusive > bottomEdge -> scrollStepPx
-                else -> 0f
-            }
-            if (delta == 0f) {
-                delay(40)
-            } else {
-                val consumed = listState.scrollBy(delta)
-                reorderState.onListScrolled(consumed)
-                delay(16)
-            }
+    Column(modifier = modifier.fillMaxSize()) {
+        if (sortState.active) {
+            SortModeBar(
+                hint = stringResource(R.string.home_tile_sort_hint),
+                onSave = {
+                    sortState.finish(HomeTile.DEFAULT_ORDER)?.let(viewModel::reorderHomeTiles)
+                },
+                onCancel = { sortState.cancel() },
+            )
         }
-    }
-
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        state = listState,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item(key = "home-header") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.home_title),
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                IconButton(onClick = onOpenSettings) {
-                    Icon(
-                        imageVector = Icons.Filled.Settings,
-                        contentDescription = stringResource(R.string.home_open_settings),
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            state = listState,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item(key = "home-header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.home_title),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
                     )
+                    if (!sortState.active) {
+                        TextButton(
+                            onClick = {
+                                sortState.enter(uiState.tileOrder, HomeTile.DEFAULT_ORDER)
+                            },
+                        ) {
+                            Text(stringResource(R.string.home_tile_sort_entry))
+                        }
+                    }
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(
+                            imageVector = Icons.Filled.Settings,
+                            contentDescription = stringResource(R.string.home_open_settings),
+                        )
+                    }
                 }
             }
-        }
 
-        items(
-            items = uiState.tileOrder,
-            key = { it.lazyListKey() },
-        ) { tile ->
-            val isDragging = reorderState.draggingTile == tile
-            val isTarget = reorderState.targetTile == tile && !isDragging
-            val tileShape = RoundedCornerShape(20.dp)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .homeTileReorderable(
-                        tile = tile,
-                        state = reorderState,
-                        onLongPress = {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        },
-                    )
-                    .then(
-                        if (isTarget) {
-                            Modifier.border(
-                                width = 2.dp,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
-                                shape = tileShape,
-                            )
-                        } else {
-                            Modifier
-                        },
-                    ),
-            ) {
-                HomeTileHost(
-                    tile = tile,
-                    uiState = uiState,
-                    achievementUiState = achievementUiState,
-                    weightUiState = weightUiState,
-                    clickBlocked = reorderState.isClickSuppressed(tile),
-                    onOpenTodayWorkout = onOpenTodayWorkout,
-                    onStartTodayWorkout = onStartTodayWorkout,
-                    onOpenMonthlyChallenge = {
-                        onOpenAchievements(AchievementWallCategory.MONTHLY_CHALLENGE)
-                    },
-                    onOpenAchievementSummary = {
-                        onOpenAchievements(AchievementWallCategory.ALL)
-                    },
-                    onOpenDiet = onOpenDiet,
-                    onOpenDietMeal = onOpenDietMeal,
-                    onOpenDietSearch = onOpenDietSearch,
-                    onEditDietGoals = { viewModel.openDietGoalEditor() },
-                    onOpenAerobic = { aerobicViewModel.openForDate(LocalDate.now()) },
-                    onAddWeight = { weightViewModel.openAddForm(LocalDate.now()) },
-                    onOpenWeightHistory = onOpenWeightHistory,
-                )
+            items(
+                items = displayTiles,
+                key = { it.lazyListKey() },
+            ) { tile ->
+                val index = displayTiles.indexOf(tile)
+                val tileShape = RoundedCornerShape(20.dp)
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .sortModeLongPress(enabled = !sortState.active) {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                sortState.enter(uiState.tileOrder, HomeTile.DEFAULT_ORDER)
+                            }
+                            .then(
+                                if (sortState.active) {
+                                    Modifier.border(
+                                        width = 2.dp,
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+                                        shape = tileShape,
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                    ) {
+                        HomeTileHost(
+                            tile = tile,
+                            uiState = uiState,
+                            achievementUiState = achievementUiState,
+                            weightUiState = weightUiState,
+                            clickBlocked = sortState.active,
+                            onOpenTodayWorkout = onOpenTodayWorkout,
+                            onStartTodayWorkout = onStartTodayWorkout,
+                            onOpenMonthlyChallenge = {
+                                onOpenAchievements(AchievementWallCategory.MONTHLY_CHALLENGE)
+                            },
+                            onOpenAchievementSummary = {
+                                onOpenAchievements(AchievementWallCategory.ALL)
+                            },
+                            onOpenDiet = onOpenDiet,
+                            onOpenDietMeal = onOpenDietMeal,
+                            onOpenDietSearch = onOpenDietSearch,
+                            onEditDietGoals = { viewModel.openDietGoalEditor() },
+                            onOpenAerobic = { aerobicViewModel.openForDate(LocalDate.now()) },
+                            onAddWeight = { weightViewModel.openAddForm(LocalDate.now()) },
+                            onOpenWeightHistory = onOpenWeightHistory,
+                        )
+                    }
+                    if (sortState.active) {
+                        SortMoveButtons(
+                            canPrevious = index > 0,
+                            canNext = index < displayTiles.lastIndex,
+                            previousDescription = stringResource(R.string.home_tile_move_up),
+                            nextDescription = stringResource(R.string.home_tile_move_down),
+                            onMovePrevious = {
+                                sortState.move(tile, -1, HomeTile.DEFAULT_ORDER)
+                            },
+                            onMoveNext = {
+                                sortState.move(tile, +1, HomeTile.DEFAULT_ORDER)
+                            },
+                            modifier = Modifier.align(Alignment.End),
+                        )
+                    }
+                }
             }
-        }
 
-        item(key = "home-image-section") {
-            HomeImageSection(
-                homeImagePath = homeImagePath,
-                isImporting = isImporting,
-                onPickImage = {
-                    photoPicker.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                    )
-                },
-            )
-            Spacer(Modifier.height(8.dp))
+            item(key = "home-image-section") {
+                HomeImageSection(
+                    homeImagePath = homeImagePath,
+                    isImporting = isImporting,
+                    onPickImage = {
+                        photoPicker.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                        )
+                    },
+                )
+                Spacer(Modifier.height(8.dp))
+            }
         }
     }
 

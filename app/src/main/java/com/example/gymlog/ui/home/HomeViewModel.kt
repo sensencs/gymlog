@@ -9,6 +9,7 @@ import com.example.gymlog.data.local.shownName
 import com.example.gymlog.domain.model.DietDashboard
 import com.example.gymlog.domain.model.DietGoals
 import com.example.gymlog.domain.model.HomeTile
+import com.example.gymlog.domain.model.normalizeHomeTileOrder
 import com.example.gymlog.domain.usecase.DietDashboardCalculator
 import com.example.gymlog.domain.usecase.DietGoalDraft
 import com.example.gymlog.domain.usecase.DietGoalValidation
@@ -74,6 +75,23 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val waterRepository = GymLogRepositories.water(application)
     private val dietGoalRepository = GymLogRepositories.dietGoals(application)
     private val dietGoalEditor = MutableStateFlow<DietGoalEditorState?>(null)
+
+    /** 保存后等 Room 回写期间的乐观顺序；仅用于保持界面不回弹，不参与“有哪些磁贴”的判断。 */
+    private val pendingTileOrder = MutableStateFlow<List<HomeTile>?>(null)
+    private val effectiveTileOrder: Flow<List<HomeTile>> = combine(
+        homeTileOrderRepository.order,
+        pendingTileOrder,
+    ) { persisted, pending ->
+        normalizeHomeTileOrder(pending ?: persisted)
+    }
+
+    init {
+        viewModelScope.launch {
+            homeTileOrderRepository.order.collect { persisted ->
+                if (pendingTileOrder.value == persisted) pendingTileOrder.value = null
+            }
+        }
+    }
     private val summaryUseCase = ObserveTodayWorkoutSummaryUseCase(
         workoutRepository = workoutRepository,
         workoutSessionRepository = sessionRepository,
@@ -136,7 +154,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     val uiState: StateFlow<HomeUiState> = combine(
         workoutUiState,
-        homeTileOrderRepository.order,
+        effectiveTileOrder,
         dietHomeFlow,
         dietGoalEditor,
     ) { state, order, dietHome, goalEditor ->
@@ -152,11 +170,19 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         initialValue = HomeUiState(),
     )
 
-    /** 拖拽松手后调用：排序规则/持久化统一由 Repository 处理，UI 不保存顺序。 */
-    fun moveHomeTile(from: HomeTile, target: HomeTile) {
-        if (from == target) return
+    /**
+     * 排序模式点保存时调用：先乐观更新界面顺序，再交给 Repository 持久化；
+     * 写入失败回退到持久化顺序，绝不增删磁贴。
+     */
+    fun reorderHomeTiles(ordered: List<HomeTile>) {
+        val normalized = normalizeHomeTileOrder(ordered)
+        if (normalized == uiState.value.tileOrder) return
+        pendingTileOrder.value = normalized
         viewModelScope.launch {
-            homeTileOrderRepository.move(from, target)
+            runCatching { homeTileOrderRepository.reorder(normalized) }
+                .onFailure {
+                    if (pendingTileOrder.value == normalized) pendingTileOrder.value = null
+                }
         }
     }
 

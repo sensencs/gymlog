@@ -27,6 +27,25 @@ internal fun normalizeStatsCategorySettings(
     return result.sortedWith(compareBy<StatsCategorySetting> { it.sortOrder }.thenBy { it.mode.ordinal })
 }
 
+/**
+ * 由分类设置解析当前应显示的可见分类顺序（排序只决定顺序，绝不决定有哪些项）：
+ * - 基础顺序来自全量标准化设置：缺失的新分类由 [normalizeStatsCategorySettings] 追加到末尾并默认可见；
+ * - [optimistic] 仅在恰好覆盖同一组可见分类时生效，用于保存后等 Room 回写期间避免顺序闪回；
+ * - 否则始终返回持久化顺序，任何情况下都不漏项。
+ */
+fun resolveVisibleCategoryOrder(
+    settings: List<StatsCategorySetting>,
+    optimistic: List<StatsTrainingMode>? = null,
+): List<StatsTrainingMode> {
+    val persisted = normalizeStatsCategorySettings(settings)
+        .filter { it.isVisible }
+        .sortedWith(compareBy<StatsCategorySetting> { it.sortOrder }.thenBy { it.mode.ordinal })
+        .map { it.mode }
+    if (optimistic == null) return persisted
+    val requested = optimistic.filter { it in persisted }.distinct()
+    return if (requested.size == persisted.size) requested else persisted
+}
+
 internal fun reorderVisibleStatsCategories(
     settings: List<StatsCategorySetting>,
     orderedVisible: List<StatsTrainingMode>,
