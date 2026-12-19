@@ -2,6 +2,15 @@
 
 本文件按**日期 + 版本**归纳已完成的重要功能与修复；版本号来自 `app/build.gradle.kts` 的 git 历史。完整逐提交记录以 `git log` 为准；数据库结构变化以 [DATABASE.md](DATABASE.md) 为准。当前版本：`1.0.0`（versionCode 60）。
 
+## 2026-12-20
+
+### 2026-12-20 · feat · 全部曲线图增加股票图式单指游标选日期（无 DB 变更）
+- 模块：新增 `ui/components/CurveChartCursor.kt`（`curveCursorIndexForX` / `curveCursorVisible` / `curveCursorTitle` / `curveCursorReadings` / `formatCurveValue` 游标吸附、可见性、日期标题与带单位读数纯逻辑）；`ui/components/CurveChart.kt`（游标状态替代旧单点 tooltip；Canvas 绘制竖向指示线与各曲线高亮圆点；tooltip 显示日期与当日单/多指标带单位数值，空值显示 `--`；点击/长按按 X 坐标吸附最近日期；单指横滑移动游标；双指缩放/平移沿用；放大后单指横滑平移时间轴；双击或重置按钮恢复全范围并清除游标）
+- 摘要：所有复用 `CurveChart` 的曲线（主页体重、统计体重、饮食卡路里、蛋白/脂肪/碳水同图、饮水、有氧趋势）统一获得股票式游标；单指左右滑动/点击实时吸附切换日期与 tooltip，松手保留选中态；与图例/曲线点击高亮兼容（高亮系列加粗、其余弱化并仍展示当日各指标值）；缩放/平移后刻度、单位、图例与 tooltip 随可见视口联动；空数据、单点、极窄缩放窗口安全不崩溃；横向手势仅在图表内水平滑动超过阈值且以水平为主时消费，不阻塞纵向滚动，不触发主页切 Tab、二级页右滑返回与磁贴长按拖拽；主页体重曲线在磁贴拖拽/点击抑制期间禁用图表手势。
+- Room Migration：无（表结构、包名与数据库文件名均未变，`DATABASE.md` 未改）
+- 测试：`assembleDebug` + `testDebugUnitTest` 通过（73 个测试类 / 248 个单测 / 0 失败；新增 `CurveChartCursorTest` 覆盖全范围/缩放/极窄窗口吸附、越界与非法输入、空与单点安全、缩放后可见性、日期标题优先级、双轴单位与空值 `--` 格式化）；APK `app/build/outputs/apk/debug/gymcat.apk`；真机手测待做
+- Commit：`b48fe07`
+
 ## 2026-12-19
 
 ### 2026-12-19 · feat · 全部曲线图统一缩放、应用更名 GymCat 与 gymcat.apk 输出（无 DB 变更）

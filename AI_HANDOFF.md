@@ -10,7 +10,7 @@
 - **包名**：`com.example.gymlog`；`minSdk 26`、`compileSdk/targetSdk 35`。
 - **技术栈**：Kotlin 2.0.21、Jetpack Compose BOM 2024.12.01 + Material 3、Room 2.7.2 + KSP、Coil 2.7.0（compose/gif）、AGP 8.7.3、Gradle 8.11.1、JUnit 4.13.2 + kxml2；Java 17 target。
 - **基础形态**：单 Activity + `GymLogApp`；底部 3 Tab（主页/日历/统计）+ 二级页面（由 `SwipeBackContainer` 管返回）；无 Hilt、无 Navigation Compose、无其他架构框架。
-- **仓库**：<https://github.com/sensencs/gymlog>。当前验证：`assembleDebug` + `testDebugUnitTest` 通过，243 个 JVM 单测。
+- **仓库**：<https://github.com/sensencs/gymlog>。当前验证：`assembleDebug` + `testDebugUnitTest` 通过，248 个 JVM 单测。
 
 ## 2. 功能现状（按模块）
 
